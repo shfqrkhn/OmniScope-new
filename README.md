@@ -29,7 +29,7 @@ Using the pinned Node v26.15.1 binary:
 & "C:\Users\user\scoop\apps\nodejs-lts\current\node.exe" --test tests/domain/*.test.mjs tests/schema3/*.test.mjs tests/publisher/*.test.mjs tests/privacy/*.test.mjs tests/private/*.test.mjs tests/e2e/*.test.mjs
 ```
 
-Regenerate the signed offline alpha fixture and run the dual-origin loopback server:
+Regenerate the signed offline alpha fixture and run the dual-origin loopback server (`http://127.0.0.1:4810` Public, `http://127.0.0.1:4811` Private):
 
 ```powershell
 & "C:\Users\user\scoop\apps\nodejs-lts\current\node.exe" tools/generate-alpha-fixture.mjs

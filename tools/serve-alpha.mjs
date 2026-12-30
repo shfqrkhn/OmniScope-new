@@ -30,8 +30,8 @@ function send(res, status, headers, body) {
 export function createAlphaServers({
   rootDir = resolve(fileURLToPath(new URL('..', import.meta.url))),
   host = '127.0.0.1',
-  publicPort = 4173,
-  privatePort = 4174,
+  publicPort = 4810,
+  privatePort = 4811,
 } = {}) {
   const publicTraffic = [];
   const privateTraffic = [];
@@ -77,6 +77,9 @@ export function createAlphaServers({
     }
 
     const [pathname, query] = rawUrl.split('?');
+    if (pathname === '/favicon.ico') {
+      return send(res, 204, { 'Referrer-Policy': 'no-referrer' });
+    }
     if (pathname.startsWith('/public/')) {
       if (query !== undefined) {
         return send(res, 400, { 'Content-Type': 'text/plain; charset=utf-8' }, 'Query parameters forbidden on /public/*');
@@ -119,6 +122,9 @@ export function createAlphaServers({
     }
 
     const [pathname] = rawUrl.split('?');
+    if (pathname === '/favicon.ico') {
+      return send(res, 204, { ...privateHeadersBase });
+    }
     const filePath = privateStaticMap.get(pathname);
     if (!filePath || !existsSync(filePath)) {
       return send(res, 404, { ...privateHeadersBase, 'Content-Type': 'text/plain; charset=utf-8' }, 'Not Found');
