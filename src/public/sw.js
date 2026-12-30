@@ -3,7 +3,7 @@
  * Caches ONLY uniform static public shell assets (never /public/* dynamic snapshots so
  * app.mjs explicitly distinguishes live verified refresh vs dated offline state / suspension).
  */
-const CACHE_NAME = 'omniscope-public-v3-globe1';
+const CACHE_NAME = 'omniscope-public-v3-globe2';
 const SHELL_ASSETS = [
   '/',
   '/index.html',
@@ -20,6 +20,9 @@ const SHELL_ASSETS = [
   '/globe/globe.mjs',
   '/globe/countries.json',
   '/globe/labels.json',
+  '/globe/areas.json',
+  '/globe/cities.json',
+  '/globe/provinces.json',
   '/vendor/maplibre-gl.mjs',
   '/vendor/maplibre-gl-worker.mjs',
   '/vendor/maplibre-gl.css',

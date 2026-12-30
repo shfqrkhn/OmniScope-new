@@ -1,7 +1,10 @@
 /**
- * Writes src/public/globe/{countries,labels}.json: country outlines and one label point per country,
- * from Natural Earth 1:50m (public domain) as packaged by world-atlas. Deterministic.
+ * Writes src/public/globe/{countries,labels,provinces,cities,areas}.json from Natural Earth 1:50m
+ * (public domain). Countries come from world-atlas; provinces and cities from the Natural Earth
+ * v5.1.2 release, downloaded once into tmp/geo and checked against the digests below.
+ * Deterministic.
  */
+import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -9,6 +12,32 @@ import { feature } from 'topojson-client';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const OUT = resolve(ROOT, 'src/public/globe');
+
+const NE = 'https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson';
+const SOURCES = {
+  ne_50m_admin_1_states_provinces: '69a0e06e640b2d505858ae1cb63034e4677f3000b35a98e16312932b98c426b9',
+  ne_50m_populated_places_simple: '8e70756b39fae9bcdc1e332bfc510c024c5edd3a13203ffd20092ee37b61d978',
+};
+
+// Areas named in signed bundles that are drawn as shapes. Cities stay points.
+const COUNTRY_AREAS = { CA: 'Canada', GB: 'United Kingdom' };
+const PROVINCE_AREAS = { CA_QC: 'CA-QC', CA_ON: 'CA-ON' };
+
+async function naturalEarth(name) {
+  const path = resolve(ROOT, 'tmp/geo', `${name}.geojson`);
+  let bytes;
+  try {
+    bytes = readFileSync(path);
+  } catch {
+    const res = await fetch(`${NE}/${name}.geojson`);
+    if (!res.ok) throw new Error(`${name}: HTTP ${res.status}`);
+    bytes = Buffer.from(await res.arrayBuffer());
+    mkdirSync(resolve(ROOT, 'tmp/geo'), { recursive: true });
+    writeFileSync(path, bytes);
+  }
+  if (createHash('sha256').update(bytes).digest('hex') !== SOURCES[name]) throw new Error(`${name}: digest differs`);
+  return JSON.parse(bytes.toString('utf8')).features;
+}
 
 const round = (c) => (typeof c === 'number' ? Math.round(c * 100) / 100 : c.map(round));
 
@@ -48,11 +77,19 @@ function ringStats(ring) {
 const topology = JSON.parse(readFileSync(resolve(ROOT, 'node_modules/world-atlas/countries-50m.json'), 'utf8'));
 const countries = [];
 const labels = [];
+const multiPolygon = (geometry) => {
+  const source = geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates;
+  return { type: 'MultiPolygon', coordinates: round(source.map((rings) => rings.map(unwrap))) };
+};
+const shape = (geometry, properties = {}) => ({ type: 'Feature', properties, geometry });
+const areas = [];
 for (const f of feature(topology, topology.objects.countries).features) {
-  const source = f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates;
-  const polygons = round(source.map((rings) => rings.map(unwrap)));
-  countries.push({ type: 'Feature', properties: {}, geometry: { type: 'MultiPolygon', coordinates: polygons } });
-  const best = polygons
+  const geometry = multiPolygon(f.geometry);
+  countries.push(shape(geometry));
+  for (const [areaId, name] of Object.entries(COUNTRY_AREAS)) {
+    if (f.properties.name === name) areas.push(shape(geometry, { areaId }));
+  }
+  const best = geometry.coordinates
     .map((p) => ringStats(p[0]))
     .filter(Boolean)
     .sort((a, b) => b.area - a.area)[0];
@@ -65,9 +102,32 @@ for (const f of feature(topology, topology.objects.countries).features) {
   });
 }
 
+const provinces = [];
+for (const f of await naturalEarth('ne_50m_admin_1_states_provinces')) {
+  const geometry = multiPolygon(f.geometry);
+  provinces.push(shape(geometry));
+  for (const [areaId, code] of Object.entries(PROVINCE_AREAS)) {
+    if (f.properties.iso_3166_2 === code) areas.push(shape(geometry, { areaId }));
+  }
+}
+const wanted = [...Object.keys(COUNTRY_AREAS), ...Object.keys(PROVINCE_AREAS)];
+const missing = wanted.filter((id) => !areas.some((a) => a.properties.areaId === id));
+if (missing.length) throw new Error(`No shape for ${missing.join(', ')}`);
+areas.sort((a, b) => a.properties.areaId.localeCompare(b.properties.areaId));
+
+const cities = (await naturalEarth('ne_50m_populated_places_simple')).map((f) => {
+  const { name, scalerank } = f.properties;
+  return shape(
+    { type: 'Point', coordinates: round(f.geometry.coordinates) },
+    { name, rank: scalerank <= 1 ? 1 : scalerank <= 4 ? 2 : 3 },
+  );
+});
+
 // Separate files so the renderer's worker fetches and parses them, off the main thread.
 mkdirSync(OUT, { recursive: true });
-for (const [name, features] of Object.entries({ countries, labels })) {
+for (const [name, features] of Object.entries({ countries, labels, provinces, cities, areas })) {
   writeFileSync(resolve(OUT, `${name}.json`), `${JSON.stringify({ type: 'FeatureCollection', features })}\n`, 'utf8');
 }
-console.log(`Wrote ${countries.length} countries, ${labels.length} labels`);
+console.log(
+  `Wrote ${countries.length} countries, ${labels.length} labels, ${provinces.length} provinces, ${cities.length} cities, ${areas.length} areas`,
+);

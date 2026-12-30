@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { writeRunRecord } from './run-record.mjs';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
-const dirs = ['domain', 'schema3', 'client', 'publisher', 'privacy', 'private', 'property', 'tools', 'e2e'];
+const dirs = ['domain', 'schema3', 'client', 'publisher', 'privacy', 'private', 'property', 'tools', 'public', 'e2e'];
 const testFiles = [];
 for (const d of dirs) {
   const dirPath = resolve(ROOT, 'tests', d);

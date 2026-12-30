@@ -61,7 +61,7 @@ export function buildDualOriginRelease({ isLive = false, distDir = resolve(ROOT,
   for (const f of ['index.html', 'styles.css', 'app.mjs', 'sw.js', 'manifest.webmanifest']) {
     cpSync(resolve(ROOT, 'src/public', f), resolve(pubOut, f));
   }
-  for (const f of ['globe.mjs', 'countries.json', 'labels.json']) {
+  for (const f of ['globe.mjs', 'countries.json', 'labels.json', 'areas.json', 'cities.json', 'provinces.json']) {
     cpSync(resolve(ROOT, 'src/public/globe', f), resolve(pubOut, 'globe', f));
   }
   for (const f of ['maplibre-gl.mjs', 'maplibre-gl-worker.mjs', 'maplibre-gl.css']) {
