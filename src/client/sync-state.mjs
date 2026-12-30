@@ -26,7 +26,10 @@ export function migrateLegacyCache(legacyCache) {
       state: createClientState(),
     };
   }
-  return { quarantined: false, state: createClientState() };
+  if (legacyCache.schema === 3) {
+    return { quarantined: false, state: { ...legacyCache } };
+  }
+  return { quarantined: true, requiresTrustedBaseline: true, state: createClientState() };
 }
 
 export function createClientState() {
@@ -51,7 +54,7 @@ export function createClientState() {
  * Compatible shell rollback preserves persisted epoch floor, lastAuthorityIssued, pending, and private schema 1.
  */
 export function rollbackShell(persistedState, targetShellSchema) {
-  if (targetShellSchema < 3) {
+  if (!Number.isInteger(targetShellSchema) || targetShellSchema < 3) {
     return { ok: false, error: 'Incompatible shell cannot read schema 3 public state' };
   }
   return {
@@ -137,9 +140,12 @@ function verifyCrossGenChains(prevManifest, prevBundle, nextManifest, nextBundle
     if (nextMaxRev < prevMaxRev) {
       return { ok: false, error: `Revision regression/truncation detected on ${chainKey}` };
     }
-    const nextTipAtPrevRev = nextRevMap.get(prevMaxRev);
-    if (!nextTipAtPrevRev || nextTipAtPrevRev.id !== prevTip.id) {
-      return { ok: false, error: `Previous tip missing or renumbered on ${chainKey}` };
+    // Verify every retained prior revision remains intact and unrenumbered.
+    for (const [rev, prevRec] of prevRevMap) {
+      const nextRecAtRev = nextRevMap.get(rev);
+      if (!nextRecAtRev || nextRecAtRev.id !== prevRec.id) {
+        return { ok: false, error: `Prior revision ${rev} missing or renumbered on ${chainKey}` };
+      }
     }
   }
 
@@ -161,7 +167,12 @@ export function applyRefresh(prevState, input) {
     expectedSpec: input.expectedSpec,
   });
   if (!authCheck.ok) {
-    return { ok: false, state, error: authCheck.error };
+    return {
+      ok: false,
+      ...(authCheck.unknownTime ? { unknownTime: true } : {}),
+      state,
+      error: authCheck.error,
+    };
   }
   const auth = authCheck.statement;
 
@@ -175,6 +186,37 @@ export function applyRefresh(prevState, input) {
 
   // Handle authenticated suspension -> durably commit pending + suspendedAt + suspendedEpoch + suspendedAtEpochBoundary (RC8 M-1)
   if (auth.state === 'suspended') {
+    const sameEpoch = auth.epoch === state.localEpochFloor;
+    if (sameEpoch) {
+      // Reject forged empty epochChain if we already observed a generation or mid-epoch suspension in this epoch.
+      if (
+        auth.epochChain.length === 0 &&
+        (state.currentGeneration !== null || (state.suspendedEpoch === auth.epoch && !state.suspendedAtEpochBoundary))
+      ) {
+        return { ok: false, state, error: 'Forged same-epoch empty epochChain on mid-epoch suspension rejected' };
+      }
+      // Verify same-epoch continuity against retained pre-suspension anchor if present.
+      if (state.currentGeneration !== null && auth.epochChain.length > 0) {
+        const equiv = auth.epochChain.find(
+          (e) =>
+            e.generation === state.currentGeneration &&
+            (e.manifestSha256 !== state.currentManifestSha256 || e.issued !== state.currentIssued),
+        );
+        if (equiv) {
+          return { ok: false, state, error: 'Same-epoch fork: generation ID equivocation in suspended epochChain' };
+        }
+        const matchIdx = auth.epochChain.findIndex(
+          (e) =>
+            e.generation === state.currentGeneration &&
+            e.manifestSha256 === state.currentManifestSha256 &&
+            e.issued === state.currentIssued,
+        );
+        const agedOut = !auth.epochChainComplete && parseUtcSec(state.currentIssued) < parseUtcSec(auth.epochChain[0].issued);
+        if (matchIdx === -1 && !agedOut) {
+          return { ok: false, state, error: 'Same-epoch fork: stored checkpoint missing from suspended epochChain' };
+        }
+      }
+    }
     const nextState = {
       ...state,
       localEpochFloor: auth.epoch,
@@ -183,11 +225,16 @@ export function applyRefresh(prevState, input) {
       suspendedAt: auth.issued,
       suspendedEpoch: auth.epoch,
       suspendedAtEpochBoundary: auth.epochChain.length === 0,
-      currentGeneration: null,
-      currentManifestSha256: null,
-      currentIssued: null,
-      currentManifest: null,
-      currentBundle: null,
+      // On higher-epoch suspension clear prior-epoch anchor; on same-epoch suspension retain continuity anchor while pending=true blocks display.
+      ...(sameEpoch
+        ? {}
+        : {
+            currentGeneration: null,
+            currentManifestSha256: null,
+            currentIssued: null,
+            currentManifest: null,
+            currentBundle: null,
+          }),
     };
     return { ok: true, suspended: true, state: nextState };
   }
@@ -318,6 +365,15 @@ export function applyRefresh(prevState, input) {
       return { ok: false, state: workingState, error: 'Unauthorized same-epoch initial/purge reset rejected' };
     }
 
+    const equiv = auth.epochChain.find(
+      (e) =>
+        e.generation === workingState.currentGeneration &&
+        (e.manifestSha256 !== workingState.currentManifestSha256 || e.issued !== workingState.currentIssued),
+    );
+    if (equiv) {
+      return { ok: false, state: workingState, error: 'Same-epoch fork: generation ID equivocation in epochChain' };
+    }
+
     const matchIdx = auth.epochChain.findIndex(
       (e) =>
         e.generation === workingState.currentGeneration &&
@@ -328,7 +384,7 @@ export function applyRefresh(prevState, input) {
     const windowStartMs = parseUtcSec(auth.epochChain[0].issued);
 
     if (matchIdx !== -1) {
-      // Branch (a): in-window ancestor -> verify local -> prior (if distinct) AND prior -> current!
+      // Branch (a): in-window ancestor -> verify local -> prior, prior -> current, AND direct local -> current!
       if (priorSnap && workingState.currentGeneration !== priorSnap.manifest.generation) {
         const lp = verifyCrossGenChains(
           workingState.currentManifest,
@@ -337,6 +393,13 @@ export function applyRefresh(prevState, input) {
           priorSnap.bundle,
         );
         if (!lp.ok) return { ok: false, state: workingState, error: lp.error };
+        const lc = verifyCrossGenChains(
+          workingState.currentManifest,
+          workingState.currentBundle,
+          manifest,
+          bundle,
+        );
+        if (!lc.ok) return { ok: false, state: workingState, error: lc.error };
       }
     } else if (!auth.epochChainComplete && localIssuedMs < windowStartMs) {
       // Branch (b): aged out of 256-entry sliding window -> fail closed on history continuity and re-baseline cleanly

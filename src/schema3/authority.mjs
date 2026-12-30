@@ -72,8 +72,15 @@ export function signAuthorityStatement(statement, privateKey) {
 }
 
 function rawPublicKeyToKeyObject(rawKey) {
-  if (rawKey instanceof crypto.KeyObject) return rawKey;
-  const buf = Buffer.isBuffer(rawKey) ? rawKey : Buffer.from(rawKey);
+  if (rawKey instanceof crypto.KeyObject) {
+    return rawKey.type === 'public' && rawKey.asymmetricKeyType === 'ed25519' ? rawKey : null;
+  }
+  let buf;
+  try {
+    buf = Buffer.isBuffer(rawKey) ? rawKey : Buffer.from(rawKey);
+  } catch {
+    return null;
+  }
   if (buf.length !== 32) return null;
   return crypto.createPublicKey({
     key: Buffer.concat([ED25519_SPKI_PREFIX, buf]),
@@ -118,13 +125,6 @@ export function verifyAuthorityStatement(rawJson, pinnedKeys, nowIso, opts = {})
   }
   if (validUntilMs <= issuedMs || validUntilMs - issuedMs > MAX_VALIDITY_MS) {
     return { ok: false, error: 'AuthorityStatement validUntil must be strictly after issued and <= 48h' };
-  }
-  // Backward clock skew > 5 min fails closed on freshness.
-  if (nowMs < issuedMs - 5 * 60 * 1000) {
-    return { ok: false, unknownTime: true, error: 'Device clock precedes AuthorityStatement.issued by >5 minutes' };
-  }
-  if (nowMs >= validUntilMs) {
-    return { ok: false, error: 'AuthorityStatement expired (now >= validUntil)' };
   }
 
   if (typeof stmt.epochChainComplete !== 'boolean') {
@@ -209,6 +209,14 @@ export function verifyAuthorityStatement(rawJson, pinnedKeys, nowIso, opts = {})
   const validSig = crypto.verify(null, preimage, pubKeyObj, sigBuf);
   if (!validSig) {
     return { ok: false, error: 'Ed25519 signature verification failed' };
+  }
+
+  // Verify clock skew and freshness ONLY after Ed25519 signature is authenticated.
+  if (nowMs < issuedMs - 5 * 60 * 1000) {
+    return { ok: false, unknownTime: true, error: 'Device clock precedes AuthorityStatement.issued by >5 minutes' };
+  }
+  if (nowMs >= validUntilMs) {
+    return { ok: false, error: 'AuthorityStatement expired (now >= validUntil)' };
   }
 
   return { ok: true, statement: stmt, issuedMs, validUntilMs };

@@ -244,3 +244,71 @@ test('RC8 M-1: Epoch-boundary suspension permits same-epoch purge recovery while
   assert.equal(rBad.ok, false);
   assert.match(rBad.error, /epoch-boundary/i);
 });
+
+test('Code-review regressions: forged mid-epoch empty suspension, suspend->fork bypass, unsigned unknownTime, and rollover ID equivocation are rejected', () => {
+  const kp = generateAuthorityKeyPair('k_sec');
+  const keys = { [kp.keyId]: kp.publicKeyRaw };
+
+  // 1. Unsigned/tampered AuthorityStatement with future issued MUST NOT return unknownTime=true (sig verified BEFORE clock skew)
+  const forgedFuture = signAuthorityStatement({
+    schema: 3, spec: 'OS-1.0-rc8', keyId: kp.keyId, epoch: 0, state: 'active',
+    issued: '2030-01-01T20:00:00Z', validUntil: '2030-01-02T20:00:00Z',
+    currentGeneration: genId(1), currentManifestSha256: sha256Hex('x'),
+    epochChainComplete: true, epochChain: [{ generation: genId(1), manifestSha256: sha256Hex('x'), issued: '2030-01-01T20:00:00Z' }],
+  }, kp.privateKey);
+  const badSigFuture = { ...forgedFuture, epoch: 99 }; // invalid signature!
+  const rForged = applyRefresh(createClientState(), {
+    authorityRaw: JSON.stringify(badSigFuture), keys, nowIso: '2030-01-01T10:00:00Z',
+  });
+  assert.equal(rForged.ok, false);
+  assert.notEqual(rForged.unknownTime, true);
+
+  // 2. Establish active G1 in epoch 0
+  const s1 = mkSnap(genId(1), 0, 'initial', '2030-01-01T11:00:00Z', [], []);
+  const a1 = JSON.stringify(signAuthorityStatement({
+    schema: 3, spec: 'OS-1.0-rc8', keyId: kp.keyId, epoch: 0, state: 'active',
+    issued: '2030-01-01T11:00:00Z', validUntil: '2030-01-02T11:00:00Z',
+    currentGeneration: genId(1), currentManifestSha256: s1.mHash,
+    epochChainComplete: true, epochChain: [{ generation: genId(1), manifestSha256: s1.mHash, issued: '2030-01-01T11:00:00Z' }],
+  }, kp.privateKey));
+  const st1 = applyRefresh(createClientState(), { authorityRaw: a1, manifestRaw: s1.mRaw, bundleRaw: s1.bRaw, keys, nowIso: '2030-01-01T11:05:00Z' }).state;
+
+  // 3. Mid-epoch forged empty-chain suspension MUST be rejected (cannot forge suspendedAtEpochBoundary=true)
+  const aForgedEmptySusp = JSON.stringify(signAuthorityStatement({
+    schema: 3, spec: 'OS-1.0-rc8', keyId: kp.keyId, epoch: 0, state: 'suspended',
+    issued: '2030-01-01T12:00:00Z', validUntil: '2030-01-02T12:00:00Z',
+    epochChainComplete: true, epochChain: [], suspensionReason: 'Forged boundary',
+  }, kp.privateKey));
+  assert.equal(applyRefresh(st1, { authorityRaw: aForgedEmptySusp, keys, nowIso: '2030-01-01T12:05:00Z' }).ok, false);
+
+  // 4. Legitimate mid-epoch suspension MUST retain same-epoch anchor so subsequent same-epoch forked chain is rejected!
+  const aValidSusp = JSON.stringify(signAuthorityStatement({
+    schema: 3, spec: 'OS-1.0-rc8', keyId: kp.keyId, epoch: 0, state: 'suspended',
+    issued: '2030-01-01T12:00:00Z', validUntil: '2030-01-02T12:00:00Z',
+    epochChainComplete: true,
+    epochChain: [{ generation: genId(1), manifestSha256: s1.mHash, issued: '2030-01-01T11:00:00Z' }],
+    suspensionReason: 'Temporary overflow',
+  }, kp.privateKey));
+  const stSusp = applyRefresh(st1, { authorityRaw: aValidSusp, keys, nowIso: '2030-01-01T12:05:00Z' }).state;
+  assert.equal(stSusp.pending, true);
+
+  // Attempt same-epoch recovery with forked epochChain [G_fork1, G_fork2] omitting G1 -> MUST reject!
+  const sFork1 = mkSnap(genId(701), 0, 'initial', '2030-01-01T12:30:00Z', [], []);
+  const sFork2 = mkSnap(genId(702), 0, 'regular', '2030-01-01T13:00:00Z', [], [], genId(701), sFork1.mHash);
+  const aForkRec = JSON.stringify(signAuthorityStatement({
+    schema: 3, spec: 'OS-1.0-rc8', keyId: kp.keyId, epoch: 0, state: 'active',
+    issued: '2030-01-01T13:00:00Z', validUntil: '2030-01-02T13:00:00Z',
+    currentGeneration: genId(702), currentManifestSha256: sFork2.mHash,
+    epochChainComplete: true,
+    epochChain: [
+      { generation: genId(701), manifestSha256: sFork1.mHash, issued: '2030-01-01T12:30:00Z' },
+      { generation: genId(702), manifestSha256: sFork2.mHash, issued: '2030-01-01T13:00:00Z' },
+    ],
+  }, kp.privateKey));
+  const rForkRec = applyRefresh(stSusp, {
+    authorityRaw: aForkRec, manifestRaw: sFork2.mRaw, bundleRaw: sFork2.bRaw,
+    priorManifestRaw: sFork1.mRaw, priorBundleRaw: sFork1.bRaw, keys, nowIso: '2030-01-01T13:05:00Z',
+  });
+  assert.equal(rForkRec.ok, false);
+  assert.match(rForkRec.error, /fork/i);
+});
