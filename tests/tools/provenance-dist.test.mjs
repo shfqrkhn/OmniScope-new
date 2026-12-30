@@ -58,8 +58,33 @@ test('C5: live-mode inventory reads the data root public tree and live detection
       failures.join('\n'),
     );
     assert.equal(existsSync(join(distDir, 'public-site', 'public', 'extra.json')), false);
+    // P2-7: planted file under public/ in BOTH data root and dist (so the
+    // set comparison alone passes) must fail the allow-list pattern check.
+    writeFileSync(join(distDir, 'public-site', 'public', 'evil.json'), '{}');
+    writeFileSync(join(dataRoot, 'public', 'evil.json'), '{}');
+    const patterned = distInventoryFailures({ distDir, live: true, dataRoot });
+    assert.ok(
+      patterned.some((f) => f.includes('evil.json')),
+      patterned.join('\n'),
+    );
   } finally {
     rmSync(distDir, { recursive: true, force: true });
     rmSync(dataRoot, { recursive: true, force: true });
+  }
+});
+
+test('P2-7: tampered dist copy of a ledgered source fails inventory drift check', () => {
+  const distDir = mkdtempSync(join(tmpdir(), 'omniscope-dist-'));
+  try {
+    buildDualOriginRelease({ distDir });
+    assert.deepEqual(distInventoryFailures({ distDir, live: false }), []);
+    writeFileSync(join(distDir, 'public-site', 'domain', 'selection.mjs'), '// tampered copy\n');
+    const failures = distInventoryFailures({ distDir, live: false });
+    assert.ok(
+      failures.some((f) => f.includes('selection.mjs') && f.includes('drift')),
+      failures.join('\n'),
+    );
+  } finally {
+    rmSync(distDir, { recursive: true, force: true });
   }
 });

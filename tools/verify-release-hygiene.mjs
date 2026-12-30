@@ -282,20 +282,59 @@ const PRIVATE_DIST_FILES = [
  * copy lists + generated edge files + data-root public tree). Unexpected
  * files shipping unnoticed, or missing expected files, fail hygiene.
  */
-export function distInventoryFailures({ distDir = resolve(ROOT, 'dist'), live = null, dataRoot = null } = {}) {
+const PUBLIC_TREE_PATTERN = /^(?:authority|current)\.json$|^(?:manifests|bundles)\/[0-9a-f]{32}\.json$/;
+
+const DIST_COPY_PAIRS = [
+  ['src/domain/selection.mjs', 'public-site/domain/selection.mjs'],
+  ['src/domain/selection.mjs', 'private-site/domain/selection.mjs'],
+  ['src/schema3/jcs.mjs', 'public-site/schema3/jcs.mjs'],
+  ['src/schema3/jcs.mjs', 'private-site/schema3/jcs.mjs'],
+  ['src/schema3/validate-core.mjs', 'public-site/schema3/validate-core.mjs'],
+  ['src/schema3/validate-core.mjs', 'private-site/schema3/validate-core.mjs'],
+  ['src/schema3/web-verify.mjs', 'public-site/schema3/web-verify.mjs'],
+  ['src/schema3/web-verify.mjs', 'private-site/schema3/web-verify.mjs'],
+  ['src/client/sync-core.mjs', 'public-site/client/sync-core.mjs'],
+  ['src/client/web-sync.mjs', 'public-site/client/web-sync.mjs'],
+  ['src/client/storage.mjs', 'private-site/lib/storage.mjs'],
+  ['node_modules/maplibre-gl/dist/maplibre-gl.mjs', 'public-site/vendor/maplibre-gl.mjs'],
+  ['node_modules/maplibre-gl/dist/maplibre-gl-worker.mjs', 'public-site/vendor/maplibre-gl-worker.mjs'],
+  ['node_modules/maplibre-gl/dist/maplibre-gl.css', 'public-site/vendor/maplibre-gl.css'],
+  ['node_modules/maplibre-gl/LICENSE.txt', 'public-site/vendor/maplibre-gl.LICENSE.txt'],
+  ['node_modules/lucide-static/LICENSE', 'public-site/vendor/lucide-static.LICENSE.txt'],
+  ['node_modules/lucide-static/LICENSE', 'private-site/vendor/lucide-static.LICENSE.txt'],
+  ['src/public/styles.css', 'public-site/styles.css'],
+  ['src/public/app.mjs', 'public-site/app.mjs'],
+  ['src/public/sw.js', 'public-site/sw.js'],
+  ['src/public/manifest.webmanifest', 'public-site/manifest.webmanifest'],
+  ['src/public/globe/globe.mjs', 'public-site/globe/globe.mjs'],
+  ['src/private/styles.css', 'private-site/styles.css'],
+  ['src/private/app.mjs', 'private-site/app.mjs'],
+  ['src/private/runtime-lockdown.mjs', 'private-site/runtime-lockdown.mjs'],
+  ['src/private/practice.mjs', 'private-site/lib/practice.mjs'],
+  ['src/private/lessons.mjs', 'private-site/lib/lessons.mjs'],
+  ['src/private/crypto-backup.mjs', 'private-site/lib/crypto-backup.mjs'],
+];
+
+export function distInventoryFailures({
+  distDir = resolve(ROOT, 'dist'),
+  live = null,
+  dataRoot = null,
+  rootDir = ROOT,
+} = {}) {
   const isLive = live === null ? isLiveDist(distDir) : live;
-  const root = dataRoot || (isLive ? resolve(ROOT, '.live') : resolve(ROOT, 'src/public'));
+  const root = dataRoot || (isLive ? resolve(rootDir, '.live') : resolve(rootDir, 'src/public'));
   const dataPublic = resolve(root, 'public');
   const failures = [];
   const expectedPublic = new Set([
     ...PUBLIC_DIST_FILES,
     ...walkFiles(dataPublic).map((f) => `public/${relative(dataPublic, f).replace(/\\/g, '/')}`),
   ]);
+  let actualPublic = new Set();
   const check = (site, expected) => {
     const dir = resolve(distDir, site);
     if (!existsSync(dir)) {
       failures.push(`dist/${site} missing — run node tools/build-release.mjs first`);
-      return;
+      return new Set();
     }
     const actual = new Set(walkFiles(dir).map((f) => relative(dir, f).replace(/\\/g, '/')));
     for (const f of actual) {
@@ -304,9 +343,55 @@ export function distInventoryFailures({ distDir = resolve(ROOT, 'dist'), live = 
     for (const f of expected) {
       if (!actual.has(f)) failures.push(`dist/${site}/${f}: expected file missing from dist`);
     }
+    return actual;
   };
-  check('public-site', expectedPublic);
+  actualPublic = check('public-site', expectedPublic);
   check('private-site', new Set(PRIVATE_DIST_FILES));
+
+  // The public/ subtree is copied wholesale, so set equality alone would
+  // bless anything planted there: every shipped file must match the pattern.
+  for (const f of actualPublic) {
+    if (f.startsWith('public/') && !PUBLIC_TREE_PATTERN.test(f.slice('public/'.length))) {
+      failures.push(`dist/public-site/${f}: not in public allow-list pattern`);
+    }
+  }
+
+  // Identity copies must hash-identical to their sources (post-build tamper
+  // detection). Transformed files (index.html icon inlining) are excluded;
+  // the fixture pinned key is identity only in fixture mode (live mode is
+  // covered by live: ledger rows hashed from dist).
+  const driftCheck = (srcAbs, distRel, label) => {
+    const distPath = resolve(distDir, distRel);
+    if (!existsSync(srcAbs) || !existsSync(distPath)) return;
+    if (sha256OfFile(srcAbs) !== sha256OfFile(distPath)) {
+      failures.push(`dist/${distRel}: drift from ${label}`);
+    }
+  };
+  for (const [srcRel, distRel] of DIST_COPY_PAIRS) {
+    driftCheck(resolve(rootDir, srcRel), distRel, srcRel);
+  }
+  const globeSrcRoot = resolve(rootDir, 'src/public/globe');
+  for (const f of walkFiles(globeSrcRoot)) {
+    const rel = relative(globeSrcRoot, f).replace(/\\/g, '/');
+    if (rel === 'globe.mjs') continue;
+    driftCheck(f, `public-site/globe/${rel}`, `src/public/globe/${rel}`);
+  }
+  for (const f of walkFiles(dataPublic)) {
+    const rel = relative(dataPublic, f).replace(/\\/g, '/');
+    driftCheck(f, `public-site/public/${rel}`, `public/${rel}`);
+  }
+  if (!isLive) {
+    driftCheck(
+      resolve(rootDir, 'src/public/pinned-key.mjs'),
+      'public-site/pinned-key.mjs',
+      'src/public/pinned-key.mjs',
+    );
+    driftCheck(
+      resolve(rootDir, 'src/public/pinned-key.mjs'),
+      'private-site/pinned-key.mjs',
+      'src/public/pinned-key.mjs',
+    );
+  }
   return failures;
 }
 

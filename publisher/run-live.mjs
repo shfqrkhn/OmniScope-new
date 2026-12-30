@@ -9,7 +9,7 @@
  * sources sign a 24h drill reviewDue (never a fabricated review horizon).
  */
 import crypto from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BUNDLED_LESSONS } from '../src/private/lessons.mjs';
@@ -239,13 +239,17 @@ export async function fetchGovUk(
           continue;
         }
         const doc = JSON.parse(itemRes.text);
-        storeDoc(doc);
+        // The stored baseline advances ONLY on accepted outcomes below
+        // (fresh published, unchanged, revised, withdrawn). A held edit must
+        // never become its own baseline or the review hold silently clears.
         const safeId = String(doc.content_id || '')
           .replace(/[^A-Za-z0-9_-]/g, '_')
           .slice(0, 48);
+        const priorCandidates = priorReports.filter(
+          (r) => (doc.content_id && r.eventId === `evt_govuk_${safeId}`) || r.url === `https://www.gov.uk${basePath}`,
+        );
         const priorReport =
-          (doc.content_id && priorReports.find((r) => r.eventId === `evt_govuk_${safeId}`)) ||
-          priorReports.find((r) => r.url === `https://www.gov.uk${basePath}`);
+          priorCandidates.length > 0 ? priorCandidates.reduce((a, b) => (b.revision > a.revision ? b : a)) : undefined;
         const orgs = (Array.isArray(doc.links?.organisations) ? doc.links.organisations : [])
           .map((o) => (o && typeof o.title === 'string' ? o.title : null))
           .filter(Boolean);
@@ -256,6 +260,7 @@ export async function fetchGovUk(
           if (priorReport && priorDoc) {
             const cmp = compareGovUkEdit(priorDoc, doc, priorReport, { retrieved, expires });
             if (cmp.state === 'withdrawn') {
+              storeDoc(doc);
               reports.push({ ...cmp.report, reason: `${cmp.report.reason}${orgSuffix}` });
             } else {
               partial = true;
@@ -279,8 +284,10 @@ export async function fetchGovUk(
           }
           const cmp = compareGovUkEdit(priorDoc, doc, priorReport, { retrieved, expires });
           if (cmp.state === 'unchanged') {
-            // Carried prior revision stands; nothing new to publish.
+            // Carried prior revision stands; baseline may advance to this doc.
+            storeDoc(doc);
           } else if (cmp.state === 'revised') {
+            storeDoc(doc);
             reports.push({ ...cmp.report, reason: `${cmp.report.reason}${orgSuffix}` });
           } else {
             partial = true;
@@ -305,6 +312,7 @@ export async function fetchGovUk(
         }
         const pubMs = Date.parse(norm.report.published);
         if (pubMs <= Date.parse(retrieved) && Date.parse(norm.report.expires) > Date.parse(issued)) {
+          storeDoc(doc);
           reports.push(norm.report);
         }
       } catch (err) {
@@ -352,6 +360,13 @@ export async function fetchTsunami(issued, retrieved, { fetcher = safeFetchText 
       if (!parsed.ok) {
         anyFailed = true;
         diagnostics.push(`Tsunami parse failed (${url}): ${parsed.error}`);
+        continue;
+      }
+      if (parsed.latestEntryInvalid) {
+        anyFailed = true;
+        diagnostics.push(
+          `Tsunami newest bulletin in ${series} feed is invalid; series held (older bulletin not resurrected)`,
+        );
         continue;
       }
       const rubric = scoreTsunami({ title: parsed.report.title, summary: parsed.report.summary });
@@ -481,7 +496,7 @@ function loadPublisherState(liveDir) {
   return JSON.parse(readFileSync(STATE_FILE, 'utf8'));
 }
 
-export async function runLiveDryRun({ liveDir = LIVE_DIR, env = process.env } = {}) {
+async function runLiveDryRunLocked({ liveDir = LIVE_DIR, env = process.env } = {}) {
   assertLiveDrillAllowed(env);
   const PUB_DIR = resolve(liveDir, 'public');
   const STATE_FILE = resolve(liveDir, 'publisher-state.json');
@@ -834,6 +849,26 @@ export async function runLiveDryRun({ liveDir = LIVE_DIR, env = process.env } = 
   };
   writeFileSync(resolve(liveDir, 'last-run-summary.json'), JSON.stringify(summary, null, 2), 'utf8');
   return summary;
+}
+
+export async function runLiveDryRun(opts = {}) {
+  const liveDir = opts.liveDir ?? LIVE_DIR;
+  mkdirSync(liveDir, { recursive: true });
+  const lockPath = resolve(liveDir, 'publisher.lock');
+  try {
+    writeFileSync(lockPath, `${process.pid}\n`, { encoding: 'utf8', flag: 'wx' });
+  } catch {
+    throw new Error(
+      `Publisher lock held (${lockPath}); another dry run may be in progress — remove it only if no publisher process is running`,
+    );
+  }
+  try {
+    return await runLiveDryRunLocked({ liveDir, env: opts.env ?? process.env });
+  } finally {
+    try {
+      unlinkSync(lockPath);
+    } catch {}
+  }
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

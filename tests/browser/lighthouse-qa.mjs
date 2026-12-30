@@ -226,7 +226,10 @@ async function runViewportPseudoL10nPixelAndChaos(publicOrigin, privateOrigin) {
       await ctx.close();
     }
 
-    // Pixelmatch visual stability check (World -> Place -> World round-trip)
+    // Pixelmatch visual stability check (World -> Place -> World round-trip).
+    // Scroll is normalized to the shot-A position because the tab handler
+    // scrolls the destination heading into view by design; this check asserts
+    // content stability, not app scroll restoration (pass-2 residual).
     const pmCtx = await browser.newContext({ viewport: { width: 390, height: 844 } });
     const pmPage = await pmCtx.newPage();
     await pmPage.goto(publicOrigin, { waitUntil: 'networkidle' });

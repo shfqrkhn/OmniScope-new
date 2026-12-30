@@ -42,9 +42,14 @@ function isPlausibleSchema3Cache(c) {
   if (hasManifest !== hasBundle) return false;
   if (hasManifest) {
     if (typeof c.currentManifest !== 'object' || Array.isArray(c.currentManifest)) return false;
-    if (typeof c.currentManifest.generation !== 'string') return false;
+    if (typeof c.currentManifest.generation !== 'string' || !/^[0-9a-f]{32}$/.test(c.currentManifest.generation))
+      return false;
     if (typeof c.currentBundle !== 'object' || Array.isArray(c.currentBundle)) return false;
     if (!Array.isArray(c.currentBundle.reports) || !Array.isArray(c.currentBundle.assessments)) return false;
+    // Cross-field identity: scalars must describe the cached manifest (P2-6).
+    if (c.currentBundle.generation !== c.currentManifest.generation) return false;
+    if (c.currentGeneration !== null && c.currentGeneration !== c.currentManifest.generation) return false;
+    if (c.currentIssued !== null && c.currentIssued !== c.currentManifest.issued) return false;
   }
   return true;
 }

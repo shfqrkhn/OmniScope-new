@@ -350,3 +350,216 @@ test('B6: packer drops decisions citing omitted optional evidence instead of fai
   assert.deepEqual(packed.bundle.decisions, []);
   assert.equal(packed.manifest.coverage[0].completeness, 'partial');
 });
+
+test('P2-1: held GOV.UK edit does not advance the stored baseline; next run still holds', async () => {
+  const original = govDoc(1);
+  const priorReport = gov.normalizeGovUkContent(original, {
+    retrieved: ISSUED,
+    expires: '2030-01-03T15:00:00Z',
+  }).report;
+  const edited = { ...original, public_updated_at: '2030-01-01T14:00:00Z', details: { body: '<p>Claim two.</p>' } };
+  const routes = {
+    'https://www.gov.uk/search/news-and-communications.atom': atomWithLinks(['/news/pilot1']),
+    'https://www.gov.uk/api/content/news/pilot1': edited,
+  };
+  const first = await fetchGovUk(ISSUED, ISSUED, {
+    fetcher: fetcherFrom(routes),
+    priorReports: [priorReport],
+    priorDocs: { pilot1: original },
+  });
+  assert.equal(first.completeness, 'partial');
+  assert.notEqual(first.fetchedDocs.pilot1?.details?.body, edited.details.body);
+  const second = await fetchGovUk(ISSUED, ISSUED, {
+    fetcher: fetcherFrom(routes),
+    priorReports: [priorReport],
+    priorDocs: first.fetchedDocs.pilot1 ? { pilot1: first.fetchedDocs.pilot1 } : { pilot1: original },
+  });
+  assert.equal(second.reports.length, 0);
+  assert.equal(second.completeness, 'partial');
+  assert.match(second.diagnostics.join(' '), /held for human review/);
+});
+
+test('P2-1: GOV.UK prior selection uses the highest revision tip', async () => {
+  const original = govDoc(1);
+  const rev1 = gov.normalizeGovUkContent(original, { retrieved: ISSUED, expires: '2030-01-03T15:00:00Z' }).report;
+  const rev2 = gov.normalizeGovUkContent(original, {
+    retrieved: ISSUED,
+    expires: '2030-01-03T15:00:00Z',
+    revision: 2,
+    supersedesId: rev1.id,
+    substantiveRevision: true,
+    eventId: rev1.eventId,
+  }).report;
+  const withdrawn = {
+    ...original,
+    public_updated_at: '2030-01-01T14:00:00Z',
+    withdrawn_notice: { withdrawn_at: '2030-01-01T14:00:00Z', explanation: 'Withdrawn fixture.' },
+  };
+  const res = await fetchGovUk(ISSUED, ISSUED, {
+    fetcher: fetcherFrom({
+      'https://www.gov.uk/search/news-and-communications.atom': atomWithLinks(['/news/pilot1']),
+      'https://www.gov.uk/api/content/news/pilot1': withdrawn,
+    }),
+    priorReports: [rev1, rev2],
+    priorDocs: { pilot1: original },
+  });
+  assert.equal(res.reports.length, 1);
+  assert.equal(res.reports[0].revision, 3);
+  assert.equal(res.reports[0].supersedesId, rev2.id);
+});
+
+test('P2-4: invalid newest tsunami entry does not resurrect the older bulletin as complete', async () => {
+  const badNewest = `<entry><id>urn:9</id><title>Tsunami Warning</title><updated>2030-01-01T13:00:00Z</updated><summary>Tsunami Warning.</summary><link rel="alternate" href="https://example.org/evil"/></entry>`;
+  const feed = `<feed><author><name>NOAA</name></author>${atomEntry('urn:1', '2030-01-01T10:00:00Z', 'Tsunami Warning issued', 'Tsunami Warning in effect.')}${badNewest}</feed>`;
+  const res = await fetchTsunami(ISSUED, ISSUED, {
+    fetcher: fetcherFrom({
+      'https://www.tsunami.gov/events/xml/PHEBAtom.xml': feed,
+      'https://www.tsunami.gov/events/xml/PAAQAtom.xml': feed,
+    }),
+  });
+  assert.equal(res.reports.length, 0);
+  assert.equal(res.completeness, 'partial');
+});
+
+test('P2-5: publisher lock rejects concurrent runs and is released after a run', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'omniscope-lock-'));
+  const real = globalThis.fetch;
+  try {
+    writeFileSync(join(dir, 'publisher.lock'), 'held-by-other-run\n', 'utf8');
+    await assert.rejects(runLiveDryRun({ liveDir: dir, env: ACK }), /lock/);
+    rmSync(join(dir, 'publisher.lock'));
+    globalThis.fetch = async () => new Response('', { status: 404 });
+    await runLiveDryRun({ liveDir: dir, env: ACK });
+    assert.equal(existsSync(join(dir, 'publisher.lock')), false);
+  } finally {
+    globalThis.fetch = real;
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('P2-3: packer drops structurally invalid decisions with partial coverage, never hard-fails', () => {
+  const kp = generateAuthorityKeyPair('k_b6b');
+  const baseReport = {
+    id: 'r_1',
+    eventId: 'e_1',
+    revision: 1,
+    originId: 'gov_uk',
+    sourceId: 'src_govuk',
+    domain: 'publicAffairs',
+    areaIds: ['GB'],
+    title: 'Title 1',
+    summary: 'Summary.',
+    reason: 'Reason 1',
+    url: 'https://www.gov.uk/news/1',
+    timeBasis: 'declared',
+    occurred: '2030-01-01T09:00:00Z',
+    published: '2030-01-01T09:00:00Z',
+    retrieved: '2030-01-01T09:05:00Z',
+    expires: '2030-01-02T09:00:00Z',
+    kind: 'observation',
+    issuerState: 'active',
+    impact: 2,
+    reach: 2,
+  };
+  const packed = packGeneration({
+    spec: 'OS-1.0-rc8',
+    epoch: 0,
+    mode: 'initial',
+    generation: '00000000000000000000000000000001',
+    issued: '2030-01-01T11:00:00Z',
+    validUntil: '2030-01-02T11:00:00Z',
+    areas: [
+      { id: 'W', label: 'World', level: 'world' },
+      { id: 'GB', label: 'UK', level: 'country', parentId: 'W' },
+    ],
+    sources: [
+      {
+        id: 'src_govuk',
+        label: 'GOV.UK',
+        allowedHosts: ['www.gov.uk'],
+        isPrimaryAuthority: true,
+        reportingGranularity: 'country',
+        rightsURL: 'https://www.gov.uk/licence',
+        credit: 'GOV.UK',
+        checked: '2030-01-01T09:00:00Z',
+        reviewDue: '2030-06-01T00:00:00Z',
+        maxAgeSec: 86400,
+      },
+    ],
+    coverage: [
+      {
+        sourceId: 'src_govuk',
+        areaId: 'GB',
+        domain: 'publicAffairs',
+        checked: '2030-01-01T10:00:00Z',
+        state: 'ok',
+        completeness: 'complete',
+      },
+    ],
+    mandatoryGroups: [
+      {
+        reports: [baseReport],
+        assessments: [
+          {
+            id: 'a_1',
+            reportId: 'r_1',
+            basis: 'authority',
+            independentOriginsVerified: false,
+            evidenceIds: ['r_1'],
+            checked: '2030-01-01T09:10:00Z',
+            until: '2030-01-02T09:00:00Z',
+            rationale: 'Primary authority.',
+          },
+        ],
+      },
+    ],
+    optionalGroups: [],
+    links: [],
+    lessons: [],
+    decisions: [
+      {
+        id: 'dec_empty',
+        eventId: 'e_1',
+        evidenceIds: [],
+        options: ['Wait'],
+        nextCheck: '2030-01-01T14:00:00Z',
+        expires: '2030-01-02T09:00:00Z',
+      },
+      {
+        id: 'dec_wrong',
+        eventId: 'e_other',
+        evidenceIds: ['r_1'],
+        options: ['Wait'],
+        nextCheck: '2030-01-01T14:00:00Z',
+        expires: '2030-01-02T09:00:00Z',
+      },
+      {
+        id: 'dec_unknown',
+        eventId: 'e_1',
+        evidenceIds: ['r_missing'],
+        options: ['Wait'],
+        nextCheck: '2030-01-01T14:00:00Z',
+        expires: '2030-01-02T09:00:00Z',
+      },
+      {
+        id: 'dec_good',
+        eventId: 'e_1',
+        evidenceIds: ['r_1'],
+        options: ['Wait and recheck'],
+        nextCheck: '2030-01-01T14:00:00Z',
+        expires: '2030-01-02T09:00:00Z',
+      },
+    ],
+    epochChainPrev: [],
+    epochChainComplete: true,
+    signingKey: kp,
+  });
+  assert.equal(packed.ok, true, packed.error);
+  assert.equal(packed.suspended, false);
+  assert.deepEqual(
+    packed.bundle.decisions.map((d) => d.id),
+    ['dec_good'],
+  );
+  assert.equal(packed.droppedDecisionCount, 3);
+  assert.equal(packed.manifest.coverage[0].completeness, 'partial');
+});

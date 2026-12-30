@@ -95,15 +95,79 @@ export function packGeneration(params) {
     return { bundle, bundleRaw, bundleBytes, manifest, manifestRaw, manifestBytes };
   }
 
-  // Decisions citing reports outside the admitted set are dropped (with a
-  // partial-coverage mark), never allowed to fail the whole generation (B6).
-  const decisionsFor = (reportList) => {
-    const ids = new Set(reportList.map((r) => r.id));
-    return decisions.filter((d) => (d.evidenceIds || []).every((id) => ids.has(id)));
+  // Decisions citing reports outside the admitted set — or citing evidence
+  // that is not latest/current/confirmed — are dropped (with a partial-coverage
+  // mark), never allowed to fail the whole generation (B6, P2-3). Mirrors the
+  // validate-core Decision rules at pack time.
+  const LEVEL_RANK_LOCAL = new Map(
+    ['world', 'country', 'subdivision', 'municipality', 'local', 'hyperlocal'].map((l, i) => [l, i]),
+  );
+  const sourceByIdLocal = new Map(sources.map((s) => [s.id, s]));
+  const areaByIdLocal = new Map(areas.map((a) => [a.id, a]));
+  const covByKeyLocal = new Map(coverage.map((c) => [`${c.sourceId}\0${c.areaId}\0${c.domain}`, c]));
+  const packInTime = (report) => {
+    const src = sourceByIdLocal.get(report.sourceId);
+    if (!src) return false;
+    return (
+      Date.parse(issued) <
+      Math.min(
+        Date.parse(report.expires),
+        Date.parse(src.reviewDue),
+        Date.parse(report.retrieved) + src.maxAgeSec * 1000,
+      )
+    );
+  };
+  const packCovered = (report) => {
+    const src = sourceByIdLocal.get(report.sourceId);
+    if (!src) return false;
+    const maxRank = LEVEL_RANK_LOCAL.get(src.reportingGranularity);
+    return report.areaIds.every((areaId) => {
+      let cur = areaId;
+      while (cur) {
+        const area = areaByIdLocal.get(cur);
+        if (!area || LEVEL_RANK_LOCAL.get(area.level) < maxRank) return false;
+        const row = covByKeyLocal.get(`${report.sourceId}\0${cur}\0${report.domain}`);
+        if (row) return row.state === 'ok' && (row.completeness === 'complete' || row.completeness === 'partial');
+        if (LEVEL_RANK_LOCAL.get(area.level) === maxRank) return false;
+        cur = area.parentId || null;
+      }
+      return false;
+    });
+  };
+  const decisionsFor = (reportList, assessmentList) => {
+    const byId = new Map(reportList.map((r) => [r.id, r]));
+    const tipByChain = new Map();
+    for (const r of reportList) {
+      const k = `${r.eventId}\0${r.originId}`;
+      const cur = tipByChain.get(k);
+      if (!cur || r.revision > cur.revision) tipByChain.set(k, r);
+    }
+    const tipIds = new Set([...tipByChain.values()].map((r) => r.id));
+    const asmtByReport = new Map((assessmentList || []).map((a) => [a.reportId, a]));
+    return decisions.filter((d) => {
+      if (!Array.isArray(d.evidenceIds) || d.evidenceIds.length === 0) return false;
+      if (new Set(d.evidenceIds).size !== d.evidenceIds.length) return false;
+      const decExpMs = Date.parse(d.expires);
+      return d.evidenceIds.every((eId) => {
+        const ev = byId.get(eId);
+        if (!ev || ev.eventId !== d.eventId) return false;
+        if (!tipIds.has(eId) || ev.issuerState !== 'active') return false;
+        if (Date.parse(ev.published) > Date.parse(issued) || decExpMs > Date.parse(ev.expires)) return false;
+        const asmt = asmtByReport.get(eId);
+        if (!asmt || (asmt.basis !== 'authority' && asmt.basis !== 'corroborated')) return false;
+        if (!(Date.parse(asmt.until) > Date.parse(issued))) return false;
+        return packInTime(ev) && packCovered(ev);
+      });
+    });
   };
 
   // Step 1: Verify mandatory payload alone fits within caps
-  const mandatoryCheck = serializeCandidate(baseReports, baseAssessments, coverage, decisionsFor(baseReports));
+  const mandatoryCheck = serializeCandidate(
+    baseReports,
+    baseAssessments,
+    coverage,
+    decisionsFor(baseReports, baseAssessments),
+  );
   if (
     mandatoryCheck.bundleBytes > maxBundleBytes ||
     mandatoryCheck.manifestBytes > maxManifestBytes ||
@@ -122,7 +186,7 @@ export function packGeneration(params) {
   for (const grp of optionalGroups) {
     const candReports = [...admittedReports, ...(grp.reports || [])];
     const candAssessments = [...admittedAssessments, ...(grp.assessments || [])];
-    const cand = serializeCandidate(candReports, candAssessments, coverage, decisionsFor(candReports));
+    const cand = serializeCandidate(candReports, candAssessments, coverage, decisionsFor(candReports, candAssessments));
     if (
       cand.bundleBytes <= maxBundleBytes &&
       cand.manifestBytes <= maxManifestBytes &&
@@ -139,15 +203,24 @@ export function packGeneration(params) {
     }
   }
 
-  const finalDecisions = decisionsFor(admittedReports);
+  const finalDecisions = decisionsFor(admittedReports, admittedAssessments);
   const droppedDecisionCount = decisions.length - finalDecisions.length;
   if (droppedDecisionCount > 0) {
     const pool = new Map([...baseReports, ...optionalGroups.flatMap((g) => g.reports || [])].map((r) => [r.id, r]));
+    let unknownEvidenceDropped = false;
     for (const d of decisions) {
       if (finalDecisions.includes(d)) continue;
+      if (!Array.isArray(d.evidenceIds) || d.evidenceIds.length === 0) unknownEvidenceDropped = true;
       for (const eId of d.evidenceIds || []) {
         const r = pool.get(eId);
         if (r) affectedScopes.add(`${r.sourceId}\0${r.domain}`);
+        else unknownEvidenceDropped = true;
+      }
+    }
+    if (unknownEvidenceDropped) {
+      // Evidence identity unknown: no scope can be proven unaffected.
+      for (const c of coverage) {
+        if (c.state === 'ok') affectedScopes.add(`${c.sourceId}\0${c.domain}`);
       }
     }
   }

@@ -19,6 +19,7 @@ function sha256File(path) {
 
 const MAX_RUN_AGE_MS = 24 * 3600 * 1000;
 const EXPECTED_ENGINE = { 'chromium-mcp-qa': 'chromium', 'webkit-mcp-qa': 'webkit' };
+const DUAL_ENGINE_RUNS = new Set(['practice-flow', 'storage-budget']);
 
 export function loadBoundRun(
   runId,
@@ -56,6 +57,12 @@ export function loadBoundRun(
   const expectedEngine = EXPECTED_ENGINE[runId];
   if (expectedEngine && rec.browserEngine !== expectedEngine) {
     return stale(`Browser engine mismatch for ${runId}`);
+  }
+  if (DUAL_ENGINE_RUNS.has(runId)) {
+    const engines = rec.details?.engines;
+    if (!Array.isArray(engines) || !engines.includes('chromium') || !engines.includes('webkit')) {
+      return stale(`Dual-engine record ${runId} must list chromium and webkit in details.engines`);
+    }
   }
   if (
     runId === 'stryker-core-mutation' &&

@@ -119,3 +119,77 @@ test('A2: purge recovery after non-boundary suspension is rejected; after bounda
   });
   assert.equal(boundary.ok, true, boundary.error);
 });
+
+test('P2-2: checkpoint must appear exactly in epochChain (same-epoch continuity)', () => {
+  const exact = checkSnapshotChain({
+    manifest: manifestRegular,
+    authority: authRegular,
+    manifestSha256: SHA_B,
+    checkpoint: { generation: G1, manifestSha256: SHA_A, issued: '2030-01-01T10:00:00Z', epoch: 1 },
+  });
+  assert.equal(exact.ok, true, exact.error);
+
+  const absent = checkSnapshotChain({
+    manifest: manifestRegular,
+    authority: authRegular,
+    manifestSha256: SHA_B,
+    checkpoint: {
+      generation: '00000000000000000000000000000009',
+      manifestSha256: SHA_A,
+      issued: '2030-01-01T10:00:00Z',
+      epoch: 1,
+    },
+  });
+  assert.equal(absent.ok, false);
+  assert.match(absent.error, /epochChain|continuity/);
+
+  const equivocated = checkSnapshotChain({
+    manifest: manifestRegular,
+    authority: authRegular,
+    manifestSha256: SHA_B,
+    checkpoint: { generation: G1, manifestSha256: SHA_B, issued: '2030-01-01T10:00:00Z', epoch: 1 },
+  });
+  assert.equal(equivocated.ok, false);
+});
+
+test('P2-2: same-epoch fork with non-monotonic issued is rejected; aged-out checkpoint rebaselines', () => {
+  const staleIssued = checkSnapshotChain({
+    manifest: manifestRegular,
+    authority: authRegular,
+    manifestSha256: SHA_B,
+    checkpoint: { generation: G1, manifestSha256: SHA_A, issued: '2030-01-01T12:00:00Z', epoch: 1 },
+  });
+  assert.equal(staleIssued.ok, false);
+
+  const agedOut = checkSnapshotChain({
+    manifest: manifestRegular,
+    authority: { ...authRegular, epochChainComplete: false },
+    manifestSha256: SHA_B,
+    checkpoint: {
+      generation: '00000000000000000000000000000009',
+      manifestSha256: SHA_A,
+      issued: '2030-01-01T09:00:00Z',
+      epoch: 1,
+    },
+  });
+  assert.equal(agedOut.ok, true, agedOut.error);
+});
+
+test('P2-2: epoch-advanced checkpoint does not block initial-mode import', () => {
+  const manifestPurge = { mode: 'purge', epoch: 2, generation: G2, issued: '2030-01-01T13:00:00Z' };
+  const authPurge = {
+    epoch: 2,
+    issued: '2030-01-01T13:30:00Z',
+    epochChainComplete: true,
+    currentGeneration: G2,
+    currentManifestSha256: SHA_B,
+    epochChain: [{ generation: G2, manifestSha256: SHA_B, issued: '2030-01-01T13:00:00Z' }],
+  };
+  const res = checkSnapshotChain({
+    manifest: manifestPurge,
+    authority: authPurge,
+    manifestSha256: SHA_B,
+    checkpoint: { generation: G1, manifestSha256: SHA_A, issued: '2030-01-01T10:00:00Z', epoch: 1 },
+  });
+  assert.equal(res.ok, true, res.error);
+});

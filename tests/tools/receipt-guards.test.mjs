@@ -94,3 +94,16 @@ test('C1: missing record is NOT_RUN; commit mismatch stays STALE', () => {
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('C1: dual-engine records must list both engines in details', () => {
+  const root = fixtureRoot({
+    'practice-flow': base({ runId: 'practice-flow', details: { engines: ['chromium'] } }),
+    'storage-budget': base({ runId: 'storage-budget', details: { engines: ['chromium', 'webkit'] } }),
+  });
+  try {
+    assert.equal(loadBoundRun('practice-flow', COMMIT, ARTIFACT, { ...opts, rootDir: root }).status, 'STALE');
+    assert.equal(loadBoundRun('storage-budget', COMMIT, ARTIFACT, { ...opts, rootDir: root }).status, 'PASS');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

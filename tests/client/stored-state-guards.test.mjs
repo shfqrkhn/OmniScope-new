@@ -12,8 +12,8 @@ const validCache = () => ({
   currentGeneration: '00000000000000000000000000000001',
   currentManifestSha256: 'a'.repeat(64),
   currentIssued: '2030-01-01T10:00:00Z',
-  currentManifest: { generation: '00000000000000000000000000000001' },
-  currentBundle: { reports: [], assessments: [] },
+  currentManifest: { generation: '00000000000000000000000000000001', issued: '2030-01-01T10:00:00Z' },
+  currentBundle: { generation: '00000000000000000000000000000001', reports: [], assessments: [] },
 });
 
 test('A4: plausible schema-3 cache passes through migration', () => {
@@ -44,6 +44,18 @@ test('A4: malformed scalar fields quarantine', () => {
     assert.equal(res.quarantined, true, JSON.stringify(patch));
     assert.equal(res.requiresTrustedBaseline, true);
     assert.deepEqual(res.state, createClientState());
+  }
+});
+
+test('P2-6: cross-field generation/issued mismatches quarantine', () => {
+  for (const patch of [
+    { currentManifest: { generation: '00000000000000000000000000000002', issued: '2030-01-01T10:00:00Z' } },
+    { currentBundle: { generation: '00000000000000000000000000000002', reports: [], assessments: [] } },
+    { currentIssued: '2030-01-01T11:00:00Z' },
+    { currentManifest: { generation: '00000000000000000000000000000001', issued: '2030-01-01T11:00:00Z' } },
+  ]) {
+    const res = migrateLegacyCache({ ...validCache(), ...patch });
+    assert.equal(res.quarantined, true, JSON.stringify(patch));
   }
 });
 

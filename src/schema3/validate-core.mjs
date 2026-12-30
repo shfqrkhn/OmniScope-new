@@ -788,6 +788,28 @@ export function checkSnapshotChain({ manifest, authority, manifestSha256, checkp
     if (checkpoint.issued === manifest.issued && checkpoint.generation !== manifest.generation) {
       return fail('Same-issued forked generation rejected (checkpoint equivocation)');
     }
+    // Same-epoch continuity (mirrors sync-core): a different-generation
+    // checkpoint must appear exactly in epochChain, with strictly monotonic
+    // issued stamps. Epoch-advanced checkpoints skip continuity (the new
+    // epoch chain legitimately starts fresh); an aged-out checkpoint missing
+    // from a rolled-over incomplete window rebaselines.
+    if (checkpoint.generation !== manifest.generation) {
+      const sameEpoch = checkpoint.epoch === undefined || checkpoint.epoch === authority.epoch;
+      if (sameEpoch) {
+        if (!(parseUtcSec(manifest.issued) > parseUtcSec(checkpoint.issued))) {
+          return fail('Manifest.issued must be strictly after checkpoint.issued');
+        }
+        const entry = chain.find((e) => e.generation === checkpoint.generation);
+        if (entry && (entry.manifestSha256 !== checkpoint.manifestSha256 || entry.issued !== checkpoint.issued)) {
+          return fail('Checkpoint generation equivocation in epochChain');
+        }
+        if (!entry) {
+          const agedOut =
+            authority.epochChainComplete !== true && parseUtcSec(checkpoint.issued) < parseUtcSec(chain[0].issued);
+          if (!agedOut) return fail('Stored checkpoint missing from epochChain (continuity violation)');
+        }
+      }
+    }
   }
   if (suspension && suspension.suspendedAt && authority.epoch === suspension.suspendedEpoch) {
     const suspMs = parseUtcSec(suspension.suspendedAt);

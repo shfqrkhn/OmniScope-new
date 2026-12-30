@@ -84,6 +84,7 @@ function loadImportFloor() {
       isUtcSecStr(cp.issued)
     ) {
       floor.checkpoint = { generation: cp.generation, manifestSha256: cp.manifestSha256, issued: cp.issued };
+      if (Number.isInteger(cp.epoch) && cp.epoch >= 0) floor.checkpoint.epoch = cp.epoch;
     }
     const s = v.suspension;
     if (
@@ -592,6 +593,7 @@ els.snapshotFile.addEventListener('change', async () => {
         generation: snap.manifest.generation,
         manifestSha256: auth.currentManifestSha256,
         issued: snap.manifest.issued,
+        epoch: auth.epoch,
       },
       suspension: null,
     });

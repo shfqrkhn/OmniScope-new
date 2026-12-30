@@ -97,9 +97,17 @@ export function parseTsunamiAtomXml(xmlText, opts = {}) {
   }
 
   let best = null;
+  let invalidMaxMs = null;
   for (const block of entryBlocks) {
     const parsed = parseEntry(block);
-    if (!parsed) continue;
+    if (!parsed) {
+      const rawUpdated = toUtcIsoFloor(extractTag(block, 'updated'));
+      if (rawUpdated) {
+        const ms = Date.parse(rawUpdated);
+        if (invalidMaxMs === null || ms > invalidMaxMs) invalidMaxMs = ms;
+      }
+      continue;
+    }
     if (
       !best ||
       parsed.updatedMs > best.updatedMs ||
@@ -108,6 +116,9 @@ export function parseTsunamiAtomXml(xmlText, opts = {}) {
       best = parsed;
     }
   }
+  // Newest entry invalid (e.g. cancellation with a bad URL): surface it so
+  // callers hold the series instead of resurrecting the older bulletin (P2-4).
+  const latestEntryInvalid = invalidMaxMs !== null && (best === null || invalidMaxMs > best.updatedMs);
   if (!best) return { ok: false, error: 'Tsunami Atom entry missing required fields' };
 
   const { idRaw, bulletinUrl, updatedUtc } = best;
@@ -120,6 +131,7 @@ export function parseTsunamiAtomXml(xmlText, opts = {}) {
   return {
     ok: true,
     bulletinId: idRaw,
+    latestEntryInvalid,
     report: {
       id: `tsunami_${shortHash}`,
       eventId: opts.eventId || `evt_tsunami_${shortHash}`,
