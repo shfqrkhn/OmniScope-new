@@ -55,6 +55,33 @@ export function scanTextForViolations(text, label, { checkEmails = false } = {})
   return issues;
 }
 
+export function scanRepoFiles(root) {
+  const listed = execFileSync('git', ['ls-files', '-co', '--exclude-standard'], { cwd: root, encoding: 'utf8' });
+  const issues = [];
+  for (const rel of listed.split(/\r?\n/).filter(Boolean)) {
+    if (rel === 'tools/verify-release-hygiene.mjs' || rel === 'package-lock.json') continue;
+    const full = resolve(root, rel);
+    if (!existsSync(full) || statSync(full).isDirectory()) continue;
+    const text = readFileSync(full, 'utf8');
+    // Enforce email PII scanning strictly on shipped src/ & docs/ (exclude third-party test fixture strings)
+    const checkEmails = rel.startsWith('src/') || rel.startsWith('docs/') || rel === 'README.md';
+    issues.push(...scanTextForViolations(text, rel, { checkEmails }));
+  }
+  return issues;
+}
+
+/** Size targets belong to the optimization phase (constitution rule 4): reported, never blocking. */
+export function budgetWarnings({ publicJsGzipBytes, globeGzipBytes }) {
+  const warnings = [];
+  if (publicJsGzipBytes > 150 * 1024) {
+    warnings.push(`Public gzipped JS ${publicJsGzipBytes} bytes exceeds the 150 KiB target`);
+  }
+  if (globeGzipBytes > 900 * 1024) {
+    warnings.push(`Globe gzipped assets ${globeGzipBytes} bytes exceed the 900 KiB target`);
+  }
+  return warnings;
+}
+
 /**
  * Shipped asset provenance ledger covering 100% of files shipped into dist/public-site
  * and dist/private-site (mapped back to their canonical source files + dist output).
@@ -152,18 +179,8 @@ export async function runReleaseHygiene({ updateProvenance = false } = {}) {
     failures.push(`Runtime dependencies forbidden by constitution: ${unexpected.join(', ')}`);
   }
 
-  // 2. Scan ALL git-tracked files (docs, README, src, publisher, tools) + built dist/
-  const trackedRaw = execFileSync('git', ['ls-files'], { cwd: ROOT, encoding: 'utf8' });
-  const trackedFiles = trackedRaw.split(/\r?\n/).filter(Boolean);
-  for (const rel of trackedFiles) {
-    if (rel === 'tools/verify-release-hygiene.mjs' || rel === 'package-lock.json') continue;
-    const full = resolve(ROOT, rel);
-    if (!existsSync(full) || statSync(full).isDirectory()) continue;
-    const text = readFileSync(full, 'utf8');
-    // Enforce email PII scanning strictly on shipped src/ & docs/ (exclude third-party test fixture strings)
-    const checkEmails = rel.startsWith('src/') || rel.startsWith('docs/') || rel === 'README.md';
-    failures.push(...scanTextForViolations(text, rel, { checkEmails }));
-  }
+  // 2. Scan every file git would include (tracked or untracked and not ignored) + built dist/
+  failures.push(...scanRepoFiles(ROOT));
 
   for (const dir of [resolve(ROOT, 'dist/public-site'), resolve(ROOT, 'dist/private-site')]) {
     for (const f of walkFiles(dir)) {
@@ -173,7 +190,7 @@ export async function runReleaseHygiene({ updateProvenance = false } = {}) {
     }
   }
 
-  // 3. Verify gzipped JS bundle budget <= 150 kB on dist/public-site
+  // 3. Measure gzipped sizes on dist/public-site
   let publicJsGzipBytes = 0;
   let globeGzipBytes = 0;
   const pubDist = resolve(ROOT, 'dist/public-site');
@@ -185,12 +202,6 @@ export async function runReleaseHygiene({ updateProvenance = false } = {}) {
       } else if (f.endsWith('.mjs') || f.endsWith('.js')) {
         publicJsGzipBytes += gzipSync(readFileSync(f)).byteLength;
       }
-    }
-    if (publicJsGzipBytes > 150 * 1024) {
-      failures.push(`Public gzipped JS ${publicJsGzipBytes} bytes exceeds 150 KiB constitution budget`);
-    }
-    if (globeGzipBytes > 900 * 1024) {
-      failures.push(`Globe gzipped assets ${globeGzipBytes} bytes exceed 900 KiB constitution budget`);
     }
   } else {
     failures.push('dist/public-site missing — run `node tools/build-release.mjs` first');
@@ -270,8 +281,10 @@ export async function runReleaseHygiene({ updateProvenance = false } = {}) {
   return {
     ok: failures.length === 0,
     failures,
+    warnings: budgetWarnings({ publicJsGzipBytes, globeGzipBytes }),
     runtimeDependencyCount: runtimeDeps.length,
     publicJsGzipBytes,
+    globeGzipBytes,
     provenanceFileCount: prov.count ?? 0,
     negativeControlsPassed,
     negativeControlsTotal,
