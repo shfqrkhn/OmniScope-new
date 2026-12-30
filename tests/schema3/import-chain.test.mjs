@@ -175,6 +175,22 @@ test('P2-2: same-epoch fork with non-monotonic issued is rejected; aged-out chec
   assert.equal(agedOut.ok, true, agedOut.error);
 });
 
+test('P2-2r: future-epoch checkpoint does NOT skip continuity', () => {
+  const res = checkSnapshotChain({
+    manifest: manifestRegular,
+    authority: authRegular,
+    manifestSha256: SHA_B,
+    checkpoint: {
+      generation: '00000000000000000000000000000009',
+      manifestSha256: SHA_A,
+      issued: '2030-01-01T10:00:00Z',
+      epoch: 5,
+    },
+  });
+  assert.equal(res.ok, false);
+  assert.match(res.error, /epochChain|continuity/);
+});
+
 test('P2-2: epoch-advanced checkpoint does not block initial-mode import', () => {
   const manifestPurge = { mode: 'purge', epoch: 2, generation: G2, issued: '2030-01-01T13:00:00Z' };
   const authPurge = {

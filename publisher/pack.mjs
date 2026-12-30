@@ -144,10 +144,38 @@ export function packGeneration(params) {
     }
     const tipIds = new Set([...tipByChain.values()].map((r) => r.id));
     const asmtByReport = new Map((assessmentList || []).map((a) => [a.reportId, a]));
+    // Structural mirror of validate-core Decision rules (P2-4r): anything
+    // invalid is dropped here, never left to hard-fail final validation.
+    const DECISION_KEYS = new Set(['id', 'eventId', 'evidenceIds', 'options', 'nextCheck', 'expires']);
+    const strictUtcMs = (v) => {
+      if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(v)) return NaN;
+      const ms = Date.parse(v);
+      return Number.isFinite(ms) && new Date(ms).toISOString().replace('.000Z', 'Z') === v ? ms : NaN;
+    };
+    const seenDecisionIds = new Set();
     return decisions.filter((d) => {
+      if (!d || typeof d !== 'object' || Array.isArray(d)) return false;
+      if (Object.keys(d).some((k) => !DECISION_KEYS.has(k))) return false;
+      if (typeof d.id !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(d.id) || seenDecisionIds.has(d.id)) return false;
+      seenDecisionIds.add(d.id);
+      if (!Array.isArray(d.options) || d.options.length < 1 || d.options.length > 3) return false;
+      if (
+        !d.options.every(
+          (o) =>
+            typeof o === 'string' &&
+            o.trim() === o &&
+            o.length >= 1 &&
+            o.length <= 500 &&
+            !/[\u0000-\u001f\u007f-\u009f]/.test(o),
+        )
+      )
+        return false;
+      const ncMs = strictUtcMs(d.nextCheck);
+      const decExpMs = strictUtcMs(d.expires);
+      if (!Number.isFinite(ncMs) || !Number.isFinite(decExpMs)) return false;
+      if (Date.parse(issued) > ncMs || ncMs > decExpMs) return false;
       if (!Array.isArray(d.evidenceIds) || d.evidenceIds.length === 0) return false;
       if (new Set(d.evidenceIds).size !== d.evidenceIds.length) return false;
-      const decExpMs = Date.parse(d.expires);
       return d.evidenceIds.every((eId) => {
         const ev = byId.get(eId);
         if (!ev || ev.eventId !== d.eventId) return false;
@@ -209,6 +237,10 @@ export function packGeneration(params) {
     const pool = new Map([...baseReports, ...optionalGroups.flatMap((g) => g.reports || [])].map((r) => [r.id, r]));
     let unknownEvidenceDropped = false;
     for (const d of decisions) {
+      if (!d || typeof d !== 'object') {
+        unknownEvidenceDropped = true;
+        continue;
+      }
       if (finalDecisions.includes(d)) continue;
       if (!Array.isArray(d.evidenceIds) || d.evidenceIds.length === 0) unknownEvidenceDropped = true;
       for (const eId of d.evidenceIds || []) {

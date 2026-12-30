@@ -855,18 +855,36 @@ export async function runLiveDryRun(opts = {}) {
   const liveDir = opts.liveDir ?? LIVE_DIR;
   mkdirSync(liveDir, { recursive: true });
   const lockPath = resolve(liveDir, 'publisher.lock');
+  const token = `${process.pid}:${crypto.randomBytes(8).toString('hex')}`;
+  const acquire = () => writeFileSync(lockPath, `${token}\n`, { encoding: 'utf8', flag: 'wx' });
   try {
-    writeFileSync(lockPath, `${process.pid}\n`, { encoding: 'utf8', flag: 'wx' });
+    acquire();
   } catch {
-    throw new Error(
-      `Publisher lock held (${lockPath}); another dry run may be in progress — remove it only if no publisher process is running`,
-    );
+    // Reclaim only when the recorded holder is verifiably dead.
+    let reclaimed = false;
+    try {
+      const heldPid = Number(readFileSync(lockPath, 'utf8').trim().split(':')[0]);
+      if (Number.isInteger(heldPid) && heldPid > 0 && heldPid !== process.pid) {
+        try {
+          process.kill(heldPid, 0);
+        } catch {
+          unlinkSync(lockPath);
+          acquire();
+          reclaimed = true;
+        }
+      }
+    } catch {}
+    if (!reclaimed) {
+      throw new Error(
+        `Publisher lock held (${lockPath}); another dry run may be in progress — remove it only if no publisher process is running`,
+      );
+    }
   }
   try {
     return await runLiveDryRunLocked({ liveDir, env: opts.env ?? process.env });
   } finally {
     try {
-      unlinkSync(lockPath);
+      if (readFileSync(lockPath, 'utf8').trim() === token) unlinkSync(lockPath);
     } catch {}
   }
 }

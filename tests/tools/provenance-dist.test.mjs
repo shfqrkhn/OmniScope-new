@@ -73,6 +73,43 @@ test('C5: live-mode inventory reads the data root public tree and live detection
   }
 });
 
+test('P2-7r: tampered dist index.html (built transform) fails drift check on both sites', () => {
+  const distDir = mkdtempSync(join(tmpdir(), 'omniscope-dist-'));
+  try {
+    buildDualOriginRelease({ distDir });
+    assert.deepEqual(distInventoryFailures({ distDir, live: false }), []);
+    writeFileSync(join(distDir, 'public-site', 'index.html'), '<html>tampered</html>');
+    writeFileSync(join(distDir, 'private-site', 'index.html'), '<html>tampered</html>');
+    const failures = distInventoryFailures({ distDir, live: false });
+    assert.ok(
+      failures.some((f) => f.includes('public-site/index.html') && f.includes('drift')),
+      failures.join('\n'),
+    );
+    assert.ok(
+      failures.some((f) => f.includes('private-site/index.html') && f.includes('drift')),
+      failures.join('\n'),
+    );
+  } finally {
+    rmSync(distDir, { recursive: true, force: true });
+  }
+});
+
+test('P2-7r: dist copy whose source vanished is reported as stale copy', () => {
+  const distDir = mkdtempSync(join(tmpdir(), 'omniscope-dist-'));
+  const emptyRoot = mkdtempSync(join(tmpdir(), 'omniscope-root-'));
+  try {
+    buildDualOriginRelease({ distDir });
+    const failures = distInventoryFailures({ distDir, live: false, rootDir: emptyRoot });
+    assert.ok(
+      failures.some((f) => f.includes('stale copy')),
+      failures.join('\n'),
+    );
+  } finally {
+    rmSync(distDir, { recursive: true, force: true });
+    rmSync(emptyRoot, { recursive: true, force: true });
+  }
+});
+
 test('P2-7: tampered dist copy of a ledgered source fails inventory drift check', () => {
   const distDir = mkdtempSync(join(tmpdir(), 'omniscope-dist-'));
   try {

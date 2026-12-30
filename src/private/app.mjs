@@ -86,6 +86,8 @@ function loadImportFloor() {
       floor.checkpoint = { generation: cp.generation, manifestSha256: cp.manifestSha256, issued: cp.issued };
       if (Number.isInteger(cp.epoch) && cp.epoch >= 0) floor.checkpoint.epoch = cp.epoch;
     }
+    // Legacy checkpoints written before epoch was recorded pair with the floor.
+    if (floor.checkpoint && floor.checkpoint.epoch === undefined) floor.checkpoint.epoch = floor.localEpochFloor;
     const s = v.suspension;
     if (
       s &&

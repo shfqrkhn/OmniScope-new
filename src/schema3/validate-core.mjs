@@ -794,8 +794,10 @@ export function checkSnapshotChain({ manifest, authority, manifestSha256, checkp
     // epoch chain legitimately starts fresh); an aged-out checkpoint missing
     // from a rolled-over incomplete window rebaselines.
     if (checkpoint.generation !== manifest.generation) {
-      const sameEpoch = checkpoint.epoch === undefined || checkpoint.epoch === authority.epoch;
-      if (sameEpoch) {
+      // Skip only on a genuine epoch advance (checkpoint epoch strictly older);
+      // absent epoch is same-epoch (legacy checkpoints), future epoch is not.
+      const epochAdvanced = typeof checkpoint.epoch === 'number' && checkpoint.epoch < authority.epoch;
+      if (!epochAdvanced) {
         if (!(parseUtcSec(manifest.issued) > parseUtcSec(checkpoint.issued))) {
           return fail('Manifest.issued must be strictly after checkpoint.issued');
         }

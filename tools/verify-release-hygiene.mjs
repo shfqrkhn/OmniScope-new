@@ -12,6 +12,7 @@ import { gzipSync } from 'node:zlib';
 
 import { generateAuthorityKeyPair, signAuthorityStatement } from '../src/schema3/authority.mjs';
 import { verifyAuthorityWebCrypto } from '../src/schema3/web-verify.mjs';
+import { inlineIcons } from './icons.mjs';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 
@@ -362,11 +363,31 @@ export function distInventoryFailures({
   // covered by live: ledger rows hashed from dist).
   const driftCheck = (srcAbs, distRel, label) => {
     const distPath = resolve(distDir, distRel);
-    if (!existsSync(srcAbs) || !existsSync(distPath)) return;
+    if (!existsSync(srcAbs)) {
+      if (existsSync(distPath)) failures.push(`dist/${distRel}: stale copy without source ${label}`);
+      return;
+    }
+    if (!existsSync(distPath)) return;
     if (sha256OfFile(srcAbs) !== sha256OfFile(distPath)) {
       failures.push(`dist/${distRel}: drift from ${label}`);
     }
   };
+  // Transformed files: dist index.html must equal the deterministic build
+  // transform (inlineIcons) of the ledgered source, on both sites (P2-1r).
+  const htmlDriftCheck = (srcRel, distRel) => {
+    const srcPath = resolve(rootDir, srcRel);
+    const distPath = resolve(distDir, distRel);
+    if (!existsSync(srcPath) || !existsSync(distPath)) return;
+    const expected = crypto
+      .createHash('sha256')
+      .update(inlineIcons(readFileSync(srcPath, 'utf8')), 'utf8')
+      .digest('hex');
+    if (expected !== sha256OfFile(distPath)) {
+      failures.push(`dist/${distRel}: drift from ${srcRel} (built transform)`);
+    }
+  };
+  htmlDriftCheck('src/public/index.html', 'public-site/index.html');
+  htmlDriftCheck('src/private/index.html', 'private-site/index.html');
   for (const [srcRel, distRel] of DIST_COPY_PAIRS) {
     driftCheck(resolve(rootDir, srcRel), distRel, srcRel);
   }

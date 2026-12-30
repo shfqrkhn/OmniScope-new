@@ -437,6 +437,43 @@ test('P2-5: publisher lock rejects concurrent runs and is released after a run',
   }
 });
 
+test('P2-4r: same-second invalid newest tsunami entry holds the series; untimestamped invalid entry also holds', async () => {
+  const tieFeed = `<feed><author><name>NOAA</name></author>${atomEntry('urn:1', '2030-01-01T12:00:00Z', 'Tsunami Warning issued', 'Tsunami Warning in effect.')}<entry><id>urn:2</id><title>Tsunami Warning</title><updated>2030-01-01T12:00:00Z</updated><summary>Tsunami Warning.</summary><link rel="alternate" href="https://example.org/evil"/></entry></feed>`;
+  const tie = await fetchTsunami(ISSUED, ISSUED, {
+    fetcher: fetcherFrom({
+      'https://www.tsunami.gov/events/xml/PHEBAtom.xml': tieFeed,
+      'https://www.tsunami.gov/events/xml/PAAQAtom.xml': tieFeed,
+    }),
+  });
+  assert.equal(tie.reports.length, 0);
+  assert.equal(tie.completeness, 'partial');
+
+  const untimestamped = `<feed><author><name>NOAA</name></author>${atomEntry('urn:1', '2030-01-01T10:00:00Z', 'Tsunami Warning issued', 'Tsunami Warning in effect.')}<entry><id>urn:3</id><title>Tsunami Warning</title><summary>Tsunami Warning.</summary><link rel="alternate" href="https://example.org/evil"/></entry></feed>`;
+  const held = await fetchTsunami(ISSUED, ISSUED, {
+    fetcher: fetcherFrom({
+      'https://www.tsunami.gov/events/xml/PHEBAtom.xml': untimestamped,
+      'https://www.tsunami.gov/events/xml/PAAQAtom.xml': untimestamped,
+    }),
+  });
+  assert.equal(held.reports.length, 0);
+  assert.equal(held.completeness, 'partial');
+});
+
+test('P2-5r: dead-holder publisher lock is reclaimed', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'omniscope-lock-'));
+  const real = globalThis.fetch;
+  try {
+    writeFileSync(join(dir, 'publisher.lock'), '999999999:deadbeef\n', 'utf8');
+    globalThis.fetch = async () => new Response('', { status: 404 });
+    const summary = await runLiveDryRun({ liveDir: dir, env: ACK });
+    assert.equal(summary.ok, true);
+    assert.equal(existsSync(join(dir, 'publisher.lock')), false);
+  } finally {
+    globalThis.fetch = real;
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('P2-3: packer drops structurally invalid decisions with partial coverage, never hard-fails', () => {
   const kp = generateAuthorityKeyPair('k_b6b');
   const baseReport = {
@@ -549,6 +586,40 @@ test('P2-3: packer drops structurally invalid decisions with partial coverage, n
         nextCheck: '2030-01-01T14:00:00Z',
         expires: '2030-01-02T09:00:00Z',
       },
+      {
+        id: 'dec_badorder',
+        eventId: 'e_1',
+        evidenceIds: ['r_1'],
+        options: ['Wait'],
+        nextCheck: '2030-01-01T10:00:00Z',
+        expires: '2030-01-02T09:00:00Z',
+      },
+      {
+        id: 'dec_badopt',
+        eventId: 'e_1',
+        evidenceIds: ['r_1'],
+        options: [],
+        nextCheck: '2030-01-01T14:00:00Z',
+        expires: '2030-01-02T09:00:00Z',
+      },
+      {
+        id: 'dec_extrakey',
+        eventId: 'e_1',
+        evidenceIds: ['r_1'],
+        options: ['Wait'],
+        nextCheck: '2030-01-01T14:00:00Z',
+        expires: '2030-01-02T09:00:00Z',
+        bogus: 1,
+      },
+      null,
+      {
+        id: 'dec_good',
+        eventId: 'e_1',
+        evidenceIds: ['r_1'],
+        options: ['Duplicate id'],
+        nextCheck: '2030-01-01T14:00:00Z',
+        expires: '2030-01-02T09:00:00Z',
+      },
     ],
     epochChainPrev: [],
     epochChainComplete: true,
@@ -560,6 +631,6 @@ test('P2-3: packer drops structurally invalid decisions with partial coverage, n
     packed.bundle.decisions.map((d) => d.id),
     ['dec_good'],
   );
-  assert.equal(packed.droppedDecisionCount, 3);
+  assert.equal(packed.droppedDecisionCount, 8);
   assert.equal(packed.manifest.coverage[0].completeness, 'partial');
 });
