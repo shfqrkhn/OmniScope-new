@@ -526,6 +526,11 @@ document.querySelectorAll('[data-tab]').forEach((btn) => {
     document.getElementById('view-world').hidden = tab !== 'world';
     document.getElementById('view-place').hidden = tab !== 'place';
     document.getElementById('view-sources').hidden = tab !== 'sources';
+    // The globe sits above the World list heading, so World returns to the top of the page.
+    if (tab === 'world') {
+      window.scrollTo(0, 0);
+      return;
+    }
     const heading = document.querySelector(`#view-${tab} h2`);
     const bottomNav = document.querySelector('.bottom-nav');
     const visibleBottom = bottomNav?.getBoundingClientRect().top ?? window.innerHeight;
