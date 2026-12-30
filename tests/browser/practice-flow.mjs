@@ -24,6 +24,7 @@ try {
       });
       const page = await ctx.newPage();
       const draft = page.locator('#draft-input');
+      const summary = () => page.innerText('#practice-summary');
       const read = () => page.evaluate((k) => JSON.parse(localStorage.getItem(k)), key);
       const clean = async () => {
         assert.equal(await draft.inputValue(), '');
@@ -48,21 +49,24 @@ try {
         await page.keyboard.press('Tab');
         await page.keyboard.press('Enter');
         await clean();
-        assert.equal((await read()).practice.at(-1).lessonId, lesson.id);
+        assert.match(await page.innerText('#practice-history'), new RegExp(lesson.id));
       }
       await page.press('#btn-undo', 'Enter');
-      assert.equal((await read()).practice.length, 11);
+      assert.match(await summary(), /11\/12/);
       await page.press('#chk-adaptation', 'Space');
-      assert.equal((await read()).preferences.adaptation, true);
+      assert.equal(await page.isChecked('#chk-adaptation'), true);
       await page.press('#btn-undo', 'Enter');
-      assert.equal((await read()).preferences.adaptation, false);
+      assert.equal(await page.isChecked('#chk-adaptation'), false);
+      assert.equal(await read(), null, 'G0: nothing private is written');
       await draft.fill(marker);
       await page.close();
       await ctx.setOffline(false);
       const reopened = await ctx.newPage();
       await reopened.goto(privateOrigin, { waitUntil: 'networkidle' });
       assert.equal(await reopened.inputValue('#draft-input'), '');
-      assert.equal(await reopened.evaluate((k) => JSON.parse(localStorage.getItem(k)).practice.length, key), 11);
+      assert.match(await reopened.innerText('#practice-summary'), /0\/12/);
+      await reopened.selectOption('#lesson-select', 'fr_01');
+      await reopened.click('#btn-rate-ready');
       const other = await ctx.newPage();
       await other.goto(privateOrigin, { waitUntil: 'networkidle' });
       await ctx.setOffline(true);

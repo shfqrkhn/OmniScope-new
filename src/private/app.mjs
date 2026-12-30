@@ -24,6 +24,11 @@ import { projectSnapshot, sha256HexWeb, validateSnapshotWeb, verifyAuthorityWebC
 
 const STORAGE_KEY = 'omniscope_private_v1';
 const IMPORT_FLOOR_KEY = 'omniscope_private_import_floor_v1';
+// Off until the P5 real-device audit passes: nothing private is written and export is disabled.
+// Records saved earlier are still read, and Erase removes them. The import floor (public epoch and
+// time, no personal data) is still written because it rejects replayed snapshots.
+const PERSIST_PRIVATE = false;
+const sessionNote = PERSIST_PRIVATE ? '' : ' This lasts until you close this page; it is not saved.';
 
 let lessons = [...BUNDLED_LESSONS];
 let importedManifest = null;
@@ -91,6 +96,7 @@ const atomicStore = createAtomicStore({
 });
 
 function syncLatestFromStorage() {
+  if (!PERSIST_PRIVATE) return; // stored records are older than this session's changes
   const latest = loadInitialPersisted();
   const prevUndo = state.sessionUndo;
   const prevOffer = state.offerPauseChoice;
@@ -114,6 +120,7 @@ function persistState() {
     setStatus(committed.error, true);
     return false;
   }
+  if (!PERSIST_PRIVATE) return true;
   try {
     globalThis.localStorage?.setItem(STORAGE_KEY, JSON.stringify(atomicStore.get()));
   } catch {
@@ -205,7 +212,7 @@ function renderPracticeHistory() {
 function renderPrivatePlace() {
   const saved = state.preferences.savedAreaId || '';
   els.savedAreaSelect.value = saved;
-  els.savedAreaStatus.textContent = saved ? `Saved locally: ${saved} (never transmitted)` : 'No saved Place set.';
+  els.savedAreaStatus.textContent = saved ? `Selected: ${saved} (never transmitted)` : 'No saved Place set.';
 
   if (!importedBundle || !importedManifest) {
     els.privatePlaceList.replaceChildren(textEl('p', 'No verified public snapshot imported in this session.', 'meta'));
@@ -301,7 +308,7 @@ function finishLesson(rating) {
   syncLatestFromStorage();
   state = recordPracticeAction(state, { type: 'done', lessonId, rating, nowIso: nowUtcSec() });
   if (persistState()) {
-    setStatus(`Saved local self-rating (${rating}) for ${lessonId}. Draft cleared.`);
+    setStatus(`Self-rating (${rating}) recorded for ${lessonId}. Draft cleared.${sessionNote}`);
   }
   renderAll();
 }
@@ -323,7 +330,7 @@ document.getElementById('btn-pause-yes').addEventListener('click', () => {
   syncLatestFromStorage();
   state = recordPracticeAction(state, { type: 'pause' });
   if (persistState()) {
-    setStatus('Practice prompts paused locally.');
+    setStatus(`Practice prompts paused.${sessionNote}`);
   }
   renderAll();
 });
@@ -338,7 +345,9 @@ els.chkAdaptation.addEventListener('change', () => {
   syncLatestFromStorage();
   state = toggleAdaptation(state, enabled);
   if (persistState()) {
-    setStatus(enabled ? 'Local adaptation enabled.' : 'Local adaptation disabled and skip counter reset.');
+    setStatus(
+      `${enabled ? 'Local adaptation enabled.' : 'Local adaptation disabled and skip counter reset.'}${sessionNote}`,
+    );
   }
   renderAll();
 });
@@ -373,7 +382,15 @@ globalThis.addEventListener('pagehide', clearTransientInputs);
 document.getElementById('btn-erase').addEventListener('click', () => {
   clearTransientInputs();
   state = erasePrivateData();
-  if (persistState()) {
+  let removed = true;
+  if (!PERSIST_PRIVATE) {
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      removed = false;
+    }
+  }
+  if (persistState() && removed) {
     eraseChannel?.postMessage('erase');
     // Local-file WebKit may share storage without delivering BroadcastChannel messages.
     if (location.protocol === 'file:' || !eraseChannel) {
@@ -387,6 +404,8 @@ document.getElementById('btn-erase').addEventListener('click', () => {
       }
     }
     setStatus('All local private preferences and practice records erased.');
+  } else if (!removed) {
+    setStatus("Saved records could NOT be removed. Clear this site's data in your browser.", true);
   }
   renderAll();
 });
@@ -402,7 +421,7 @@ els.savedAreaSelect.addEventListener('change', () => {
   if (val) state.preferences.savedAreaId = val;
   else delete state.preferences.savedAreaId;
   if (persistState()) {
-    setStatus(val ? `Saved Place updated locally to ${val}.` : 'Saved Place cleared.');
+    setStatus(`${val ? `Saved Place set to ${val}.` : 'Saved Place cleared.'}${sessionNote}`);
   }
   renderAll();
 });
@@ -485,6 +504,8 @@ els.snapshotFile.addEventListener('change', async () => {
   }
 });
 
+document.getElementById('btn-export-backup').disabled = !PERSIST_PRIVATE;
+document.getElementById('saving-off').hidden = PERSIST_PRIVATE;
 document.getElementById('btn-export-backup').addEventListener('click', async () => {
   try {
     const envelope = await encryptPrivateExport(
@@ -560,7 +581,7 @@ document.getElementById('btn-commit-restore').addEventListener('click', () => {
   }
   const latest = atomicStore.get();
   try {
-    globalThis.localStorage?.setItem(STORAGE_KEY, JSON.stringify(latest));
+    if (PERSIST_PRIVATE) globalThis.localStorage?.setItem(STORAGE_KEY, JSON.stringify(latest));
   } catch {
     atomicStore.replaceAtomic(prevPersisted);
     setStatus('Browser storage quota exceeded; restore was NOT committed.', true);
@@ -574,7 +595,9 @@ document.getElementById('btn-commit-restore').addEventListener('click', () => {
     sessionUndo: null,
   };
   invalidateRestore();
-  setStatus('Encrypted backup restored atomically.');
+  setStatus(
+    PERSIST_PRIVATE ? 'Encrypted backup restored atomically.' : 'Backup loaded for this session only; it is not saved.',
+  );
   renderAll();
 });
 

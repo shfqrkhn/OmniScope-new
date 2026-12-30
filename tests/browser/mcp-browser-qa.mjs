@@ -15,7 +15,7 @@ import { chromium, webkit } from 'playwright';
 
 import { packGeneration } from '../../publisher/pack.mjs';
 import { compareOutboundTraffic } from '../../src/privacy/isolation-policy.mjs';
-import { encryptPrivateExport, stageEncryptedRestore } from '../../src/private/crypto-backup.mjs';
+import { encryptPrivateExport } from '../../src/private/crypto-backup.mjs';
 import { generateAuthorityKeyPair, signAuthorityStatement } from '../../src/schema3/authority.mjs';
 import { writeRunRecord } from '../../tools/run-record.mjs';
 import { createAlphaServers } from '../../tools/serve-alpha.mjs';
@@ -178,8 +178,12 @@ async function runEngineSuite(engineName, browserType, viewport, { publicOrigin,
     await privPage.click('#btn-reveal');
     assert.equal(await privPage.locator('#model-box').isVisible(), true);
     await privPage.click('#btn-rate-ready');
-    const persisted = await privPage.evaluate(() => localStorage.getItem('omniscope_private_v1') || '');
-    assert.equal(persisted.includes('PRIVATE_DRAFT_DO_NOT_SAVE_42'), false);
+    // G0: nothing private is written until the P5 real-device audit passes.
+    const stored = () => privPage.evaluate(() => localStorage.getItem('omniscope_private_v1'));
+    const summary = () => privPage.locator('#practice-summary').innerText();
+    assert.equal(await stored(), null, 'Rating a lesson must not write private state');
+    assert.match(await summary(), /1\/12/);
+    assert.equal(await privPage.locator('#saving-off').isVisible(), true);
     await privPage.check('#chk-adaptation');
     await privPage.click('#btn-skip-lesson');
     await privPage.click('#btn-skip-lesson');
@@ -221,104 +225,100 @@ async function runEngineSuite(engineName, browserType, viewport, { publicOrigin,
     );
     report.checks.push({ label: `${engineName}-private-snapshot-handoff-replay-and-tamper-reject`, ok: true });
 
-    // P6 Encrypted Backup Export -> Erase -> Wrong Passphrase -> Staged Restore -> Commit -> Reload
+    // G0: export is off; records saved earlier stay readable and are never rewritten.
     await privPage.click('[data-tab="backup"]');
-    await privPage.fill('#backup-passphrase', 'correct-horse-battery-99');
-    const [dlBackup] = await Promise.all([privPage.waitForEvent('download'), privPage.click('#btn-export-backup')]);
-    const backupPath = join(tmpDir, `${engineName}-backup.json`);
-    await dlBackup.saveAs(backupPath);
-
-    await privPage.click('[data-tab="practice"]');
+    assert.equal(await privPage.locator('#btn-export-backup').isDisabled(), true);
+    assert.deepEqual(postBootRequests, [], `[${engineName}] Private emitted post-boot requests`);
+    booted = false;
+    const reload = async () => {
+      await privPage.reload({ waitUntil: 'networkidle' });
+      await privPage.waitForFunction(() => Boolean(document.getElementById('lesson-prompt')?.textContent));
+    };
+    const earlier = JSON.stringify({
+      preferences: { schema: 1, adaptation: false, paused: false, skips: 0, savedAreaId: 'CA' },
+      practice: [{ lessonId: 'fr_01', last: '2030-01-01T10:00:00Z', rating: 'ready' }],
+    });
+    await privPage.evaluate((v) => localStorage.setItem('omniscope_private_v1', v), earlier);
+    await reload();
+    booted = true;
+    assert.match(await summary(), /1\/12/);
+    assert.equal(await privPage.locator('#saved-area-select').inputValue(), 'CA');
+    await privPage.selectOption('#lesson-select', 'fr_02');
+    await privPage.click('#btn-rate-ready');
+    assert.match(await summary(), /2\/12/);
+    await privPage.selectOption('#lesson-select', 'fr_03');
+    await privPage.click('#btn-rate-ready');
+    assert.match(await summary(), /3\/12/, 'Session changes must accumulate without saving');
+    assert.equal(await stored(), earlier, 'Earlier records must not be rewritten');
     await privPage.click('#btn-erase');
-    const afterErase = await privPage.evaluate(() => JSON.parse(localStorage.getItem('omniscope_private_v1')));
-    assert.equal(afterErase.practice.length, 0);
+    assert.equal(await stored(), null, 'Erase must remove earlier records');
+    assert.match(await summary(), /0\/12/);
 
-    await privPage.click('[data-tab="backup"]');
-    await privPage.setInputFiles('#restore-file', backupPath);
-    await privPage.fill('#backup-passphrase', 'wrong-passphrase-000');
-    await privPage.click('#btn-stage-restore');
-    await privPage.waitForFunction(() =>
-      (document.getElementById('status-live')?.textContent || '').includes('Restore rejected'),
-    );
-    assert.equal(await privPage.locator('#restore-preview').isVisible(), false);
-
-    await privPage.fill('#backup-passphrase', 'correct-horse-battery-99');
-    await privPage.click('#btn-stage-restore');
-    await privPage.waitForFunction(() => !document.getElementById('restore-preview').hidden);
-    const stored = () => privPage.evaluate(() => localStorage.getItem('omniscope_private_v1'));
-    const erasedBytes = await stored();
+    // Restore still reads a backup, into this session only.
+    const secret = 'correct-horse-battery-99';
+    const payload = {
+      schema: 1,
+      spec: 'OS-1.0-rc8',
+      exported: '2030-01-01T10:00:00Z',
+      preferences: { schema: 1, adaptation: true, paused: false, skips: 0, savedAreaId: 'CA' },
+      practice: [{ lessonId: 'fr_01', last: '2030-01-01T10:00:00Z', rating: 'ready' }],
+    };
+    const rawBackup = await encryptPrivateExport(payload, secret);
+    const upload = (name, text) =>
+      privPage.setInputFiles('#restore-file', { name, mimeType: 'application/json', buffer: Buffer.from(text) });
+    const preview = privPage.locator('#restore-preview');
     const stage = async () => {
       await privPage.click('#btn-stage-restore');
-      await privPage.locator('#restore-preview').waitFor({ state: 'visible', timeout: 7000 });
+      await preview.waitFor({ state: 'visible', timeout: 7000 });
     };
-    await privPage.setInputFiles('#restore-file', []);
-    assert.equal(
-      await privPage.locator('#restore-preview').isVisible(),
-      false,
-      'Changing file must invalidate preview',
-    );
-    await privPage.evaluate(() => document.querySelector('#btn-commit-restore').click());
-    assert.equal(await stored(), erasedBytes);
-    assert.match(await privPage.locator('#view-backup').innerText(), /Downloaded backups remain/);
-    const secret = 'correct-horse-battery-99';
-    const rawBackup = readFileSync(backupPath, 'utf8');
-    const decoded = await stageEncryptedRestore(rawBackup, secret);
-    assert.equal(decoded.ok, true);
-    assert.equal(decoded.payload.practice.length, 1);
-    const env = JSON.parse(rawBackup);
-    for (const bad of [
-      { ...env, schema: 2 },
-      { ...env, ciphertext: (env.ciphertext[0] === 'A' ? 'B' : 'A') + env.ciphertext.slice(1) },
-    ]) {
-      await privPage.setInputFiles('#restore-file', {
-        name: 'bad.json',
-        mimeType: 'application/json',
-        buffer: Buffer.from(JSON.stringify(bad)),
-      });
+    const rejected = async () => {
       await privPage.evaluate(() => (document.querySelector('#status-live').textContent = ''));
       await privPage.click('#btn-stage-restore');
       await privPage.waitForFunction(() =>
         document.querySelector('#status-live').textContent.includes('Restore rejected'),
       );
-      assert.equal(await stored(), erasedBytes);
-      assert.equal(await privPage.locator('#restore-preview').isVisible(), false);
+      assert.equal(await preview.isVisible(), false);
+    };
+
+    await privPage.click('[data-tab="backup"]');
+    assert.match(await privPage.locator('#view-backup').innerText(), /Downloaded backups remain/);
+    await upload('backup.json', rawBackup);
+    await privPage.fill('#backup-passphrase', 'wrong-passphrase-000');
+    await rejected();
+    await privPage.fill('#backup-passphrase', secret);
+    const env = JSON.parse(rawBackup);
+    for (const bad of [
+      { ...env, schema: 2 },
+      { ...env, ciphertext: (env.ciphertext[0] === 'A' ? 'B' : 'A') + env.ciphertext.slice(1) },
+    ]) {
+      await upload('bad.json', JSON.stringify(bad));
+      await rejected();
     }
-    const prior = await encryptPrivateExport({ ...decoded.payload, spec: 'OS-1.0-rc7' }, secret);
-    await privPage.setInputFiles('#restore-file', {
-      name: 'prior.json',
-      mimeType: 'application/json',
-      buffer: Buffer.from(prior),
-    });
+    await upload('backup.json', rawBackup);
+    await stage();
+    await privPage.setInputFiles('#restore-file', []);
+    assert.equal(await preview.isVisible(), false, 'Changing file must invalidate preview');
+    await privPage.evaluate(() => document.querySelector('#btn-commit-restore').click());
+    assert.match(await summary(), /0\/12/);
+    await upload('backup.json', rawBackup);
     await stage();
     await privPage.fill('#backup-passphrase', 'changed-while-staged');
-    assert.equal(await privPage.locator('#restore-preview').isVisible(), false);
+    assert.equal(await preview.isVisible(), false);
     await privPage.fill('#backup-passphrase', secret);
     await stage();
     await privPage.click('#btn-cancel-restore');
-    assert.equal(await stored(), erasedBytes);
-    assert.equal(await privPage.locator('#restore-preview').isVisible(), false);
-    await stage();
-    await privPage.evaluate(() => {
-      const saved = Storage.prototype.setItem;
-      Storage.prototype.setItem = () => {
-        Storage.prototype.setItem = saved;
-        throw new DOMException('Synthetic quota', 'QuotaExceededError');
-      };
-    });
-    await privPage.click('#btn-commit-restore');
-    assert.match(await privPage.locator('#status-live').innerText(), /NOT committed/);
-    assert.equal(await stored(), erasedBytes);
+    assert.match(await summary(), /0\/12/);
+    assert.equal(await preview.isVisible(), false);
     await privPage.setInputFiles('#restore-file', resolve(ROOT, 'tests/fixtures/backup-e49f146.json'));
     await stage();
     await privPage.click('#btn-commit-restore');
-    const legacy = JSON.parse(await stored());
-    assert.deepEqual(legacy.practice, [{ lessonId: 'fr_01', last: '2030-01-01T10:00:00Z', rating: 'ready' }]);
-    await privPage.setInputFiles('#restore-file', backupPath);
+    assert.match(await summary(), /1\/12/);
+    await upload('backup.json', rawBackup);
     await stage();
     await privPage.click('#btn-commit-restore');
-    await privPage.waitForFunction(() =>
-      (document.getElementById('status-live')?.textContent || '').includes('restored atomically'),
-    );
+    assert.match(await privPage.locator('#status-live').innerText(), /this session only/);
+    assert.match(await summary(), /1\/12 · Adaptation: ON/);
+    assert.equal(await stored(), null, 'Restore must not write private state');
 
     assert.deepEqual(
       postBootRequests,
@@ -326,13 +326,9 @@ async function runEngineSuite(engineName, browserType, viewport, { publicOrigin,
       `[${engineName}] Private emitted post-boot requests: ${postBootRequests.join(', ')}`,
     );
     booted = false;
-    await privPage.reload({ waitUntil: 'networkidle' });
-    const restoredAfterReload = await privPage.evaluate(() => JSON.parse(localStorage.getItem('omniscope_private_v1')));
-    assert.equal(restoredAfterReload.preferences.savedAreaId, 'CA');
-    assert.equal(restoredAfterReload.preferences.adaptation, true);
-    assert.equal(restoredAfterReload.practice.length, 1);
-    assert.deepEqual(restoredAfterReload.practice, decoded.payload.practice);
-    report.checks.push({ label: `${engineName}-private-p6-backup-restore-zero-network`, ok: true });
+    await reload();
+    assert.match(await summary(), /0\/12/);
+    report.checks.push({ label: `${engineName}-private-g0-no-persistence-session-restore-zero-network`, ok: true });
 
     await privCtx.close();
   } finally {
