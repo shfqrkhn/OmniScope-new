@@ -27,24 +27,32 @@ export function canonicalizeJcs(value) {
   throw new TypeError(`Unsupported JCS type: ${t}`);
 }
 
+const utf8Encoder = new TextEncoder();
+const utf8Decoder = new TextDecoder('utf-8', { fatal: true });
+
 /**
  * Strictly parse UTF-8 JSON enforcing a byte cap BEFORE parsing and rejecting
  * duplicate object keys at any nesting depth.
+ * Browser-safe (zero Node-only Buffer dependency).
  */
 export function parseStrictJson(raw, maxBytes) {
   let str;
   if (typeof raw === 'string') {
-    if (Buffer.byteLength(raw, 'utf8') > maxBytes) {
+    if (utf8Encoder.encode(raw).byteLength > maxBytes) {
       return { ok: false, error: 'JSON exceeds byte cap' };
     }
     str = raw;
-  } else if (Buffer.isBuffer(raw) || raw instanceof Uint8Array) {
+  } else if (raw instanceof Uint8Array) {
     if (raw.byteLength > maxBytes) {
       return { ok: false, error: 'JSON exceeds byte cap' };
     }
-    str = Buffer.from(raw).toString('utf8');
+    try {
+      str = utf8Decoder.decode(raw);
+    } catch {
+      return { ok: false, error: 'Invalid UTF-8 bytes' };
+    }
   } else {
-    return { ok: false, error: 'Expected string or Buffer' };
+    return { ok: false, error: 'Expected string or Uint8Array' };
   }
 
   let i = 0;

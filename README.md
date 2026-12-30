@@ -4,18 +4,34 @@ Cleanroom implementation of the OmniScope limited briefing and offline-first sta
 
 ## Status
 
-- **Alpha / cleanroom foundation** — P1 selector, schema 3 `AuthorityStatement` / `Manifest` / `Bundle` / client state-machine verifier, offline source normalizers (ECCC MSC CAP, GOV.UK, NWS reserve), and P5 browser-isolation feasibility harness.
-- **No live scheduled collection, public deployment, or source redistribution clearance exists yet.** All tests run strictly offline against synthetic fixtures and anonymized structural samples.
+- **Alpha (offline fixture + local dual-origin loopback)** — includes:
+  - P1 deterministic World/Place/Dispute selector (`src/domain/selection.mjs`).
+  - Schema 3 `AuthorityStatement`, `Manifest`, `Bundle`, client state-machine verifier (`src/schema3/`, `src/client/sync-state.mjs`), and browser-portable Web Crypto verifier (`src/schema3/web-verify.mjs`).
+  - Offline publisher normalizers & packer (`publisher/pack.mjs`, `publisher/adapters/{eccc-cap,govuk,nws-reserve,tsunami-atom}.mjs`).
+  - P3/P4 stateless Public PWA shell + signed offline schema 3 fixture (`src/public/`, `tools/generate-alpha-fixture.mjs`).
+  - P5/P6 separate-origin network-denied Private workspace (`src/private/`) with boot-time network API lockdown (`runtime-lockdown.mjs`), local French practice (`practice.mjs`), local Saved Place with verified snapshot import, and Web Crypto PBKDF2-SHA-256 + AES-256-GCM encrypted backup & staged restore (`crypto-backup.mjs`, `src/client/storage.mjs`).
+  - Local dual-origin server (`tools/serve-alpha.mjs`).
+- **Remaining gaps (not yet done or verified):**
+  - No live scheduled collection, public hosting/deployment, or legal/owner sign-off for third-party redistribution.
+  - Not yet tested on real Android Chrome or iOS Safari devices (no two-profile device proxy capture or real screen-reader/keyboard run).
+  - No P7 human usefulness comparison against existing bookmarks/workflows.
 
 ## Requirements
 
-- Zero runtime npm dependencies (standard ES modules + Node built-ins `node:crypto`, `node:test`, `node:assert/strict`).
+- Zero third-party npm dependencies (`node_modules` is not used).
 - Pinned Node runtime: **Node v26.15.1** (see `docs/operations/runtime-pin.md`).
 
-## Running tests
+## Running tests & local alpha server
 
 Using the pinned Node v26.15.1 binary:
 
 ```powershell
-& "C:\Users\user\scoop\apps\nodejs-lts\current\node.exe" --test tests/domain/*.test.mjs tests/schema3/*.test.mjs tests/publisher/*.test.mjs tests/privacy/*.test.mjs
+& "C:\Users\user\scoop\apps\nodejs-lts\current\node.exe" --test tests/domain/*.test.mjs tests/schema3/*.test.mjs tests/publisher/*.test.mjs tests/privacy/*.test.mjs tests/private/*.test.mjs tests/e2e/*.test.mjs
+```
+
+Regenerate the signed offline alpha fixture and run the dual-origin loopback server:
+
+```powershell
+& "C:\Users\user\scoop\apps\nodejs-lts\current\node.exe" tools/generate-alpha-fixture.mjs
+& "C:\Users\user\scoop\apps\nodejs-lts\current\node.exe" tools/serve-alpha.mjs
 ```

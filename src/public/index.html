@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OmniScope — Selected World Developments (Alpha)</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <header>
+    <div>
+      <h1>OmniScope</h1>
+      <p class="meta">Selected developments · Regional pilot preview (stateless public mode)</p>
+    </div>
+    <button id="btn-export-bundle" type="button">Export verified bundle</button>
+  </header>
+
+  <main id="main-content" tabindex="-1">
+    <div id="status-live" class="banner" role="status" aria-live="polite">
+      Loading verified static briefing…
+    </div>
+    <section id="view-world" aria-labelledby="h-world">
+      <h2 id="h-world">World</h2>
+      <div id="world-list"></div>
+      <h3>Disputed signals</h3>
+      <div id="disputed-list"></div>
+      <h3>Forecasts &amp; outlooks</h3>
+      <div id="forecast-list"></div>
+    </section>
+
+    <section id="view-place" aria-labelledby="h-place" hidden>
+      <h2 id="h-place">Place (in-memory explore)</h2>
+      <p class="meta">Exploring a place here never saves data or sends location requests.</p>
+      <label for="area-select">Area</label>
+      <select id="area-select"></select>
+      <button id="btn-return-now" type="button">Return to Now</button>
+      <div id="place-list"></div>
+    </section>
+
+    <section id="view-sources" aria-labelledby="h-sources" hidden>
+      <h2 id="h-sources">Sources &amp; coverage</h2>
+      <p class="meta">Citations are non-interactive text in alpha. No user tracking or third-party requests.</p>
+      <div id="coverage-list"></div>
+      <div id="sources-list"></div>
+    </section>
+  </main>
+
+  <nav class="bottom-nav" aria-label="Primary">
+    <button type="button" data-tab="world" aria-pressed="true">World</button>
+    <button type="button" data-tab="place" aria-pressed="false">Place</button>
+    <button type="button" data-tab="sources" aria-pressed="false">Sources</button>
+  </nav>
+
+  <script type="module" src="/app.mjs"></script>
+</body>
+</html>
