@@ -6,4 +6,4 @@
 | Python | `3.15.0` | System PATH `python` | — | Used for offline verification tooling (`tools/verify-handover.py`). |
 | Git | `2.56.1` | System PATH `git` | — | Cleanroom repository VCS. |
 
-The only runtime npm dependency is `maplibre-gl` 6.22.0, for the public globe. QA tools reside in `devDependencies`.
+The runtime npm dependencies are `maplibre-gl` 6.22.0, for the public globe, and `lucide-static` 1.93.0 (ISC, released 2026-12-16), whose selected icons are inlined into the pages at build time by `tools/icons.mjs` (no icon file is ever requested). QA tools reside in `devDependencies`.

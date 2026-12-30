@@ -11,6 +11,7 @@ import http from 'node:http';
 import { extname, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildPrivateWorkspaceHeaders } from '../src/privacy/isolation-policy.mjs';
+import { inlineIcons } from './icons.mjs';
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -195,7 +196,10 @@ export function createAlphaServers({
       return send(res, 404, { 'Content-Type': 'text/plain; charset=utf-8' }, 'Not Found');
     }
 
-    const body = readFileSync(filePath);
+    const body =
+      !distMode && filePath.endsWith('index.html')
+        ? inlineIcons(readFileSync(filePath, 'utf8'))
+        : readFileSync(filePath);
     const isMutablePointer = pathname === '/public/authority.json' || pathname === '/public/current.json';
     const baseHeaders = distMode
       ? matchHeaders(pubHeaderRules, pathname)
@@ -239,7 +243,10 @@ export function createAlphaServers({
       return send(res, 404, { ...baseHeaders, 'Content-Type': 'text/plain; charset=utf-8' }, 'Not Found');
     }
 
-    const body = readFileSync(filePath);
+    const body =
+      !distMode && filePath.endsWith('index.html')
+        ? inlineIcons(readFileSync(filePath, 'utf8'))
+        : readFileSync(filePath);
     const headers = {
       ...baseHeaders,
       'Content-Type': MIME[extname(filePath)] || 'application/octet-stream',

@@ -24,17 +24,17 @@
       <p class="meta">Selected developments · Stateless public briefing</p>
     </div>
     <div class="header-actions">
-      <button id="btn-refresh" type="button">Refresh</button>
-      <button id="btn-export-bundle" type="button" class="btn-primary">Export verified bundle</button>
+      <button id="btn-refresh" type="button"><svg class="icon" data-icon="refresh-cw"></svg>Refresh</button>
+      <button id="btn-export-bundle" type="button" class="btn-primary"><svg class="icon" data-icon="download"></svg>Export verified bundle</button>
     </div>
   </header>
 
   <section id="globe-stage" aria-label="3D globe">
     <div id="globe-map"></div>
     <div class="globe-controls">
-      <button id="btn-zoom-in" type="button" aria-label="Zoom in">+</button>
-      <button id="btn-zoom-out" type="button" aria-label="Zoom out">−</button>
-      <button id="btn-whole-world" type="button" aria-label="Show whole world">◎</button>
+      <button id="btn-zoom-in" type="button" aria-label="Zoom in"><svg class="icon" data-icon="plus"></svg></button>
+      <button id="btn-zoom-out" type="button" aria-label="Zoom out"><svg class="icon" data-icon="minus"></svg></button>
+      <button id="btn-whole-world" type="button" aria-label="Show whole world"><svg class="icon" data-icon="earth"></svg></button>
     </div>
     <ul class="globe-legend" aria-label="Marker colours">
       <li class="key-confirmed">Confirmed</li>
@@ -77,9 +77,9 @@
   </main>
 
   <nav class="bottom-nav" aria-label="Primary">
-    <button type="button" data-tab="world" aria-pressed="true">World</button>
-    <button type="button" data-tab="place" aria-pressed="false">Place</button>
-    <button type="button" data-tab="sources" aria-pressed="false">Sources</button>
+    <button type="button" data-tab="world" aria-pressed="true"><svg class="icon" data-icon="globe"></svg>World</button>
+    <button type="button" data-tab="place" aria-pressed="false"><svg class="icon" data-icon="map-pin"></svg>Place</button>
+    <button type="button" data-tab="sources" aria-pressed="false"><svg class="icon" data-icon="library"></svg>Sources</button>
   </nav>
 
   <script type="module" src="/app.mjs"></script>

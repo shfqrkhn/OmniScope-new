@@ -221,6 +221,29 @@ function renderReportCard(report, areaMap, decisionList, asmtByReportId) {
     art.dataset.anchored = 'true';
     const show = textEl('button', 'Show on globe', 'show-on-globe');
     show.type = 'button';
+    // Inline Lucide map-pin (H8), built with DOM APIs so no string sink is used.
+    const pin = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    pin.setAttribute('class', 'icon');
+    pin.setAttribute('data-icon', 'map-pin');
+    pin.setAttribute('viewBox', '0 0 24 24');
+    pin.setAttribute('fill', 'none');
+    pin.setAttribute('stroke', 'currentColor');
+    pin.setAttribute('stroke-width', '2');
+    pin.setAttribute('stroke-linecap', 'round');
+    pin.setAttribute('stroke-linejoin', 'round');
+    pin.setAttribute('aria-hidden', 'true');
+    pin.setAttribute('focusable', 'false');
+    const pinPath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    pinPath.setAttribute(
+      'd',
+      'M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0',
+    );
+    const pinDot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+    pinDot.setAttribute('cx', '12');
+    pinDot.setAttribute('cy', '10');
+    pinDot.setAttribute('r', '3');
+    pin.append(pinPath, pinDot);
+    show.prepend(pin);
     show.addEventListener('click', () => {
       globe?.focusArea(report.areaIds[0]);
       els.stage.scrollIntoView({ block: 'start' });
@@ -591,24 +614,29 @@ globalThis.addEventListener?.('storage', (ev) => {
 document.querySelectorAll('[data-tab]').forEach((btn) => {
   btn.addEventListener('click', () => {
     const tab = btn.getAttribute('data-tab');
-    document.querySelectorAll('[data-tab]').forEach((b) => {
-      b.setAttribute('aria-pressed', String(b === btn));
-    });
-    document.getElementById('view-world').hidden = tab !== 'world';
-    document.getElementById('view-place').hidden = tab !== 'place';
-    document.getElementById('view-sources').hidden = tab !== 'sources';
-    // The globe sits above the World list heading, so World returns to the top of the page.
-    if (tab === 'world') {
-      window.scrollTo(0, 0);
-      return;
-    }
-    const heading = document.querySelector(`#view-${tab} h2`);
-    const bottomNav = document.querySelector('.bottom-nav');
-    const visibleBottom = bottomNav?.getBoundingClientRect().top ?? window.innerHeight;
-    const headingBounds = heading?.getBoundingClientRect();
-    if (headingBounds && (headingBounds.top < 0 || headingBounds.bottom > visibleBottom)) {
-      heading.scrollIntoView({ block: 'start' });
-    }
+    const applyTab = () => {
+      document.querySelectorAll('[data-tab]').forEach((b) => {
+        b.setAttribute('aria-pressed', String(b === btn));
+      });
+      document.getElementById('view-world').hidden = tab !== 'world';
+      document.getElementById('view-place').hidden = tab !== 'place';
+      document.getElementById('view-sources').hidden = tab !== 'sources';
+      // The globe sits above the World list heading, so World returns to the top of the page.
+      if (tab === 'world') {
+        window.scrollTo(0, 0);
+        return;
+      }
+      const heading = document.querySelector(`#view-${tab} h2`);
+      const bottomNav = document.querySelector('.bottom-nav');
+      const visibleBottom = bottomNav?.getBoundingClientRect().top ?? window.innerHeight;
+      const headingBounds = heading?.getBoundingClientRect();
+      if (headingBounds && (headingBounds.top < 0 || headingBounds.bottom > visibleBottom)) {
+        heading.scrollIntoView({ block: 'start' });
+      }
+    };
+    const reduceMotion = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (!reduceMotion && document.startViewTransition) document.startViewTransition(applyTab);
+    else applyTab();
   });
 });
 

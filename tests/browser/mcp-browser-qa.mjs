@@ -72,8 +72,10 @@ async function runEngineSuite(engineName, browserType, viewport, { publicOrigin,
     await pubAxePage.locator('#world-list details summary').first().click();
     report.checks.push(await runAxeAudit(pubAxePage, `${engineName}-public-world`));
     await pubAxePage.click('[data-tab="place"]');
+    await pubAxePage.locator('#view-place').waitFor({ state: 'visible' });
     report.checks.push(await runAxeAudit(pubAxePage, `${engineName}-public-place`));
     await pubAxePage.click('[data-tab="sources"]');
+    await pubAxePage.locator('#view-sources').waitFor({ state: 'visible' });
     report.checks.push(await runAxeAudit(pubAxePage, `${engineName}-public-sources`));
     await pubAxeCtx.close();
 
@@ -154,8 +156,10 @@ async function runEngineSuite(engineName, browserType, viewport, { publicOrigin,
     await privAxePage.waitForFunction(() => Boolean(document.getElementById('lesson-prompt')?.textContent));
     report.checks.push(await runAxeAudit(privAxePage, `${engineName}-private-practice`));
     await privAxePage.click('[data-tab="place"]');
+    await privAxePage.locator('#view-place').waitFor({ state: 'visible' });
     report.checks.push(await runAxeAudit(privAxePage, `${engineName}-private-place`));
     await privAxePage.click('[data-tab="backup"]');
+    await privAxePage.locator('#view-backup').waitFor({ state: 'visible' });
     report.checks.push(await runAxeAudit(privAxePage, `${engineName}-private-backup`));
     await privAxeCtx.close();
 

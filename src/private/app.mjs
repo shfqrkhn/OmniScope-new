@@ -308,19 +308,24 @@ els.skipBtn.addEventListener('click', () => {
 document.querySelectorAll('[data-tab]').forEach((btn) => {
   btn.addEventListener('click', () => {
     const tab = btn.getAttribute('data-tab');
-    document.querySelectorAll('[data-tab]').forEach((b) => {
-      b.setAttribute('aria-pressed', String(b === btn));
-    });
-    document.getElementById('view-practice').hidden = tab !== 'practice';
-    document.getElementById('view-place').hidden = tab !== 'place';
-    document.getElementById('view-backup').hidden = tab !== 'backup';
-    const heading = document.querySelector(`#view-${tab} h2`);
-    const bottomNav = document.querySelector('.bottom-nav');
-    const visibleBottom = bottomNav?.getBoundingClientRect().top ?? window.innerHeight;
-    const headingBounds = heading?.getBoundingClientRect();
-    if (headingBounds && (headingBounds.top < 0 || headingBounds.bottom > visibleBottom)) {
-      heading.scrollIntoView({ block: 'start' });
-    }
+    const applyTab = () => {
+      document.querySelectorAll('[data-tab]').forEach((b) => {
+        b.setAttribute('aria-pressed', String(b === btn));
+      });
+      document.getElementById('view-practice').hidden = tab !== 'practice';
+      document.getElementById('view-place').hidden = tab !== 'place';
+      document.getElementById('view-backup').hidden = tab !== 'backup';
+      const heading = document.querySelector(`#view-${tab} h2`);
+      const bottomNav = document.querySelector('.bottom-nav');
+      const visibleBottom = bottomNav?.getBoundingClientRect().top ?? window.innerHeight;
+      const headingBounds = heading?.getBoundingClientRect();
+      if (headingBounds && (headingBounds.top < 0 || headingBounds.bottom > visibleBottom)) {
+        heading.scrollIntoView({ block: 'start' });
+      }
+    };
+    const reduceMotion = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (!reduceMotion && document.startViewTransition) document.startViewTransition(applyTab);
+    else applyTab();
   });
 });
 

@@ -20,6 +20,6 @@ CesiumJS (tiled and large), Mapbox GL JS (not open source), a framework rewrite 
 
 ## Consequences
 
-- Installed today: `maplibre-gl` 6.20.0. The globe renderer plus map data has its own 900 KiB gzipped target.
+- Installed today: `maplibre-gl` 6.22.0 and `lucide-static` 1.93.0 (selected icons inlined at build time, H8). The globe renderer plus map data has its own 900 KiB gzipped target.
 - Supersedes the earlier zero-runtime-dependency rule and, for installs, waits for the owner's instruction to build.
 - ADR-002 still applies: private persistence stays behind its real-device audit, which has not run.

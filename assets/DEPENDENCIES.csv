@@ -21,6 +21,7 @@ json-stringify-pretty-compact,4.0.0,MIT,2022-05-14,transitive
 kdbush,4.1.0,ISC,2026-05-19,transitive
 knip,6.56.2,ISC,2026-12-16,dev
 lighthouse,13.8.0,Apache-2.0,2026-12-09,dev
+lucide-static,1.93.0,ISC,2026-12-16,shipped
 maplibre-gl,6.22.0,BSD-3-Clause,2026-12-10,shipped
 minimist,1.2.8,MIT,2023-02-09,transitive
 murmurhash-js,1.0.0,MIT,2014-04-29,transitive

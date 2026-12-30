@@ -99,6 +99,7 @@ export function verifyProvenanceLedger({ write = false } = {}) {
     'node_modules/maplibre-gl/dist/maplibre-gl-worker.mjs',
     'node_modules/maplibre-gl/dist/maplibre-gl.css',
     'node_modules/maplibre-gl/LICENSE.txt',
+    'node_modules/lucide-static/LICENSE',
     ...walkFiles(resolve(ROOT, 'src/public')).map((f) => relative(ROOT, f).replace(/\\/g, '/')),
     ...walkFiles(resolve(ROOT, 'src/private')).map((f) => relative(ROOT, f).replace(/\\/g, '/')),
   ];
@@ -123,6 +124,12 @@ export function verifyProvenanceLedger({ write = false } = {}) {
       if (rel.startsWith('node_modules/maplibre-gl/')) {
         rows.push(
           `${rel},MapLibre contributors,https://github.com/maplibre/maplibre-gl-js,BSD-3-Clause,true,Copyright MapLibre contributors,false,${sha}`,
+        );
+        continue;
+      }
+      if (rel.startsWith('node_modules/lucide-static/')) {
+        rows.push(
+          `${rel},Lucide Icons and Contributors,https://github.com/lucide-icons/lucide,ISC,true,Copyright Lucide Icons and Contributors,false,${sha}`,
         );
         continue;
       }
@@ -172,10 +179,10 @@ export function verifyProvenanceLedger({ write = false } = {}) {
 export async function runReleaseHygiene({ updateProvenance = false } = {}) {
   const failures = [];
 
-  // 1. Verify the only runtime npm dependency is the pinned globe renderer
+  // 1. Verify the only runtime npm dependencies are the pinned globe renderer and icon set
   const pkg = JSON.parse(readFileSync(resolve(ROOT, 'package.json'), 'utf8'));
   const runtimeDeps = Object.entries(pkg.dependencies || {}).map(([name, version]) => `${name}@${version}`);
-  const unexpected = runtimeDeps.filter((d) => d !== 'maplibre-gl@6.22.0');
+  const unexpected = runtimeDeps.filter((d) => d !== 'maplibre-gl@6.22.0' && d !== 'lucide-static@1.93.0');
   if (unexpected.length > 0) {
     failures.push(`Runtime dependencies forbidden by constitution: ${unexpected.join(', ')}`);
   }

@@ -11,6 +11,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } fr
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { auditPrivateDocumentHtml, buildPrivateWorkspaceHeaders } from '../src/privacy/isolation-policy.mjs';
+import { inlineIcons } from './icons.mjs';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 
@@ -54,13 +55,20 @@ export function buildDualOriginRelease({ isLive = false, distDir = resolve(ROOT,
   mkdirSync(resolve(pubOut, 'globe'), { recursive: true });
   mkdirSync(resolve(pubOut, 'vendor'), { recursive: true });
   mkdirSync(resolve(privOut, 'lib'), { recursive: true });
+  mkdirSync(resolve(privOut, 'vendor'), { recursive: true });
   mkdirSync(resolve(privOut, 'domain'), { recursive: true });
   mkdirSync(resolve(privOut, 'schema3'), { recursive: true });
 
-  // 1. Copy Public site files
-  for (const f of ['index.html', 'styles.css', 'app.mjs', 'sw.js', 'manifest.webmanifest']) {
+  // 1. Copy Public site files (index.html gets its Lucide icons inlined, H8)
+  for (const f of ['styles.css', 'app.mjs', 'sw.js', 'manifest.webmanifest']) {
     cpSync(resolve(ROOT, 'src/public', f), resolve(pubOut, f));
   }
+  writeFileSync(
+    resolve(pubOut, 'index.html'),
+    inlineIcons(readFileSync(resolve(ROOT, 'src/public/index.html'), 'utf8')),
+    'utf8',
+  );
+  cpSync(resolve(ROOT, 'node_modules/lucide-static/LICENSE'), resolve(pubOut, 'vendor/lucide-static.LICENSE.txt'));
   for (const f of ['globe.mjs', 'countries.json', 'labels.json', 'areas.json', 'cities.json', 'provinces.json']) {
     cpSync(resolve(ROOT, 'src/public/globe', f), resolve(pubOut, 'globe', f));
   }
@@ -123,10 +131,16 @@ export function buildDualOriginRelease({ isLive = false, distDir = resolve(ROOT,
   writeFileSync(resolve(pubOut, '_headers'), publicNetlify, 'utf8');
   writeFileSync(resolve(pubOut, 'vercel.json'), publicVercel, 'utf8');
 
-  // 2. Copy Private site files
-  for (const f of ['index.html', 'styles.css', 'app.mjs', 'runtime-lockdown.mjs']) {
+  // 2. Copy Private site files (index.html gets its Lucide icons inlined, H8)
+  for (const f of ['styles.css', 'app.mjs', 'runtime-lockdown.mjs']) {
     cpSync(resolve(ROOT, 'src/private', f), resolve(privOut, f));
   }
+  writeFileSync(
+    resolve(privOut, 'index.html'),
+    inlineIcons(readFileSync(resolve(ROOT, 'src/private/index.html'), 'utf8')),
+    'utf8',
+  );
+  cpSync(resolve(ROOT, 'node_modules/lucide-static/LICENSE'), resolve(privOut, 'vendor/lucide-static.LICENSE.txt'));
   for (const f of ['practice.mjs', 'lessons.mjs', 'crypto-backup.mjs']) {
     cpSync(resolve(ROOT, 'src/private', f), resolve(privOut, 'lib', f));
   }
