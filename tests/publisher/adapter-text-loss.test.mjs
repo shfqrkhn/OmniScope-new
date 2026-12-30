@@ -28,3 +28,16 @@ test('an unlisted area falls back to the fetched province, not the uncovered nat
   const two = xml.replace('</area>', '</area><area><areaDesc>Laval area</areaDesc></area>');
   assert.deepEqual(parseEcccCapXml(two, { url, fallbackAreaId: 'CA_QC' }).report.areaIds, ['CA_QC']);
 });
+
+test('numeric character references and CDATA reach the alert text as written', () => {
+  const xml = cap('Vents &#224; 90 km/h &#x2014; <![CDATA[rafales < 100 & grêle]]>', 'Montr&#233;al');
+  const res = parseEcccCapXml(xml, { url: 'https://fixture.invalid/a.cap', fallbackAreaId: 'CA_QC' });
+  assert.equal(res.report.verbatimAlert, 'Vents à 90 km/h — rafales < 100 & grêle');
+  assert.deepEqual(res.report.areaIds, ['CA_QC_MTL']);
+});
+
+test('an escaped reference stays escaped text, and an unclosed CDATA section is rejected', () => {
+  const opts = { url: 'https://fixture.invalid/a.cap' };
+  assert.equal(parseEcccCapXml(cap('&amp;#224;', 'x'), opts).report.verbatimAlert, '&#224;');
+  assert.equal(parseEcccCapXml(cap('<![CDATA[cut', 'x'), opts).ok, false);
+});

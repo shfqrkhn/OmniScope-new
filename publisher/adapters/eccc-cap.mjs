@@ -26,13 +26,22 @@ const MAX_CAP_XML_BYTES = 256_000;
 const FORBIDDEN_XML_RE = /<!(?:DOCTYPE|ENTITY)\b/i;
 const FORBIDDEN_PI_RE = /<\?(?!xml(?:\s|\?>))/i;
 
+const XML_ENTITIES = { lt: '<', gt: '>', quot: '"', apos: "'", amp: '&' };
+
+// One pass, so an escaped reference such as &amp;#224; stays text.
 function unescapeXml(str) {
-  return str
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&apos;/g, "'")
-    .replace(/&amp;/g, '&');
+  return str.replace(/&(?:#x([0-9a-f]{1,6})|#(\d{1,7})|(lt|gt|quot|apos|amp));/gi, (m, hex, dec, name) => {
+    if (name) return XML_ENTITIES[name.toLowerCase()];
+    const code = Number.parseInt(hex ?? dec, hex ? 16 : 10);
+    return code <= 0x10ffff ? String.fromCodePoint(code) : m;
+  });
+}
+
+// CDATA content is literal text: escape it so the tag and comment patterns below cannot read it as markup.
+function escapeCdata(xml) {
+  return xml.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, (_, text) =>
+    text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'),
+  );
 }
 
 function extractTag(xml, tag) {
@@ -85,9 +94,13 @@ export function parseEcccCapXml(xmlText, opts = {}) {
   if (FORBIDDEN_XML_RE.test(xmlText) || FORBIDDEN_PI_RE.test(xmlText)) {
     return { ok: false, error: 'Hostile DOCTYPE/ENTITY or processing instruction rejected' };
   }
-  const cleanXml = xmlText.replace(/<!--[\s\S]*?-->/g, '');
+  const cleanXml = escapeCdata(xmlText).replace(/<!--[\s\S]*?-->/g, '');
   if (cleanXml.includes('<!--')) {
     return { ok: false, error: 'Malformed unclosed XML comment rejected' };
+  }
+
+  if (cleanXml.includes('<![CDATA[')) {
+    return { ok: false, error: 'Malformed unclosed CDATA section rejected' };
   }
 
   const identifier = extractTag(cleanXml, 'identifier');
