@@ -245,7 +245,9 @@ export async function createGlobe(container, { onSelect }) {
       );
       // After WebGL context loss MapLibre drops its sources; the list remains
       // the complete view, so degrading silently is correct (no page error).
+      /** @type {import('maplibre-gl').GeoJSONSource | undefined} */
       const eventsSource = map.getSource('events');
+      /** @type {import('maplibre-gl').GeoJSONSource | undefined} */
       const areasSource = map.getSource('eventAreas');
       if (eventsSource) eventsSource.setData(points);
       if (areasSource) areasSource.setData(areas);
