@@ -741,7 +741,7 @@ export function projectSnapshot(manifest, bundle, nowIso, selectedAreaId) {
 
   // Clock skew > 5 min behind issued -> Unknown time & fail closed (P2-58).
   if (nowMs < issuedMs - 5 * 60 * 1000) {
-    return { ok: true, unknownTime: true, world: [], place: [], disputed: [], decisions: [] };
+    return { ok: true, unknownTime: true, world: [], place: [], context: [], disputed: [], decisions: [] };
   }
 
   const areaById = new Map(bundle.areas.map((a) => [a.id, a]));
@@ -897,6 +897,28 @@ export function projectSnapshot(manifest, bundle, nowIso, selectedAreaId) {
   });
   if ('error' in p1) return { ok: false, error: 'P1 projection rejected bundle' };
 
+  // Wider-area context: confirmed observations filed for an ancestor of the selected area (never the
+  // world root). The caller labels them apart; they are not local results (MPES §6).
+  const ancestors = [];
+  for (let a = areaById.get(selectedAreaId); a?.parentId; a = areaById.get(a.parentId)) {
+    if (areaById.get(a.parentId)?.parentId) ancestors.push(a.parentId);
+  }
+  let context = [];
+  if (ancestors.length > 0) {
+    const wideEvents = new Set(
+      p1Records.filter((r) => r.areaIds.some((id) => ancestors.includes(id))).map((r) => r.eventId),
+    );
+    const wide = selectBriefing({
+      now: nowIso,
+      issued: manifest.issued,
+      areas: areasTree,
+      selectedArea: ancestors.at(-1),
+      records: p1Records.filter((r) => wideEvents.has(r.eventId)),
+    });
+    if ('error' in wide) return { ok: false, error: 'P1 projection rejected bundle' };
+    context = wide.place.filter((id) => !p1.place.includes(id));
+  }
+
   const disputedSet = new Set(p1.disputed);
   // Filter active Decisions: suppress at earlier of nextCheck and expires, or if ANY cited revision is not latest/in-time/confirmed/undisputed.
   const activeDecisions = bundle.decisions.filter((dec) => {
@@ -916,6 +938,7 @@ export function projectSnapshot(manifest, bundle, nowIso, selectedAreaId) {
     unknownTime: false,
     world: p1.world,
     place: p1.place,
+    context,
     disputed: p1.disputed,
     decisions: activeDecisions,
   };

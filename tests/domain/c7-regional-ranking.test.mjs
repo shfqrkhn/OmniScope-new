@@ -392,6 +392,14 @@ test('C7 three-region ranking withholds unsupported local effects, separates dis
   // London municipal: ONLY London; national UK policy withheld as unsupported local effect
   assert.deepEqual(ldn.place, ['evt_ldn']);
 
+  // H3: a wider-area observation is offered to a place inside it, labelled apart from the place list
+  // Montreal: the two Quebec-wide alerts and the national one; Ottawa: the national one only
+  assert.equal(mtl.context.length, 3);
+  assert.ok(mtl.context.includes('evt_ca_nat'));
+  assert.deepEqual(ott.context, ['evt_ca_nat']);
+  assert.deepEqual(gb.context, []);
+  assert.deepEqual(ldn.context, ['evt_gb']);
+
   // Preview/Alpha label remains present in public shell until both domains qualify
   const pubHtml = readFileSync(new URL('../../src/public/index.html', import.meta.url), 'utf8');
   assert.match(pubHtml, /Alpha/i);

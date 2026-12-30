@@ -30,6 +30,7 @@ const els = {
   disputedList: document.getElementById('disputed-list'),
   forecastList: document.getElementById('forecast-list'),
   placeList: document.getElementById('place-list'),
+  placeContext: document.getElementById('place-context'),
   areaSelect: /** @type {HTMLSelectElement} */ (document.getElementById('area-select')),
   coverageList: document.getElementById('coverage-list'),
   sourcesList: document.getElementById('sources-list'),
@@ -237,6 +238,7 @@ function clearViews() {
   els.disputedList.replaceChildren();
   els.forecastList.replaceChildren();
   els.placeList.replaceChildren();
+  els.placeContext.replaceChildren();
   els.coverageList.replaceChildren();
   els.sourcesList.replaceChildren();
   updateGlobe([]);
@@ -338,6 +340,7 @@ function renderProjected(manifest, bundle, nowIso) {
     }
     if (!placeProj.ok || placeProj.unknownTime) {
       els.placeList.replaceChildren(textEl('p', 'Place view unavailable.'));
+      els.placeContext.replaceChildren();
       return;
     }
     const matched = placeProj.place.map((evId) => bestReportByEvent.get(evId)).filter(Boolean);
@@ -345,6 +348,16 @@ function renderProjected(manifest, bundle, nowIso) {
       ...(matched.length
         ? matched.map((r) => renderReportCard(r, areaMap, placeProj.decisions, asmtByReportId))
         : [textEl('p', 'No matching confirmed observations in this area. Check coverage under Sources.')]),
+    );
+    const wider = placeProj.context.map((evId) => bestReportByEvent.get(evId)).filter(Boolean);
+    els.placeContext.replaceChildren(
+      ...(wider.length
+        ? [
+            textEl('h3', 'Notices for a wider area'),
+            textEl('p', 'Issued for a region that contains this place. They may not affect it.', 'meta'),
+            ...wider.map((r) => renderReportCard(r, areaMap, placeProj.decisions, asmtByReportId)),
+          ]
+        : []),
     );
   };
   els.areaSelect.onchange = () => {

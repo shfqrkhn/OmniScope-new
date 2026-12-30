@@ -3,7 +3,7 @@
  * Caches ONLY uniform static public shell assets (never /public/* dynamic snapshots so
  * app.mjs explicitly distinguishes live verified refresh vs dated offline state / suspension).
  */
-const CACHE_NAME = 'omniscope-public-v3-readable1';
+const CACHE_NAME = 'omniscope-public-v3-context1';
 const SHELL_ASSETS = [
   '/',
   '/index.html',

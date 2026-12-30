@@ -152,6 +152,7 @@ const els = {
   snapshotFile: /** @type {HTMLInputElement} */ (document.getElementById('snapshot-file')),
   snapshotStatus: document.getElementById('snapshot-status'),
   privatePlaceList: document.getElementById('private-place-list'),
+  privatePlaceContext: document.getElementById('private-place-context'),
   passphrase: /** @type {HTMLInputElement} */ (document.getElementById('backup-passphrase')),
   restoreFile: /** @type {HTMLInputElement} */ (document.getElementById('restore-file')),
   restorePreview: document.getElementById('restore-preview'),
@@ -228,6 +229,7 @@ function renderPracticeHistory() {
 }
 
 function renderPrivatePlace() {
+  els.privatePlaceContext.replaceChildren();
   const saved = state.preferences.savedAreaId || '';
   els.savedAreaSelect.value = saved;
   els.savedAreaStatus.textContent = saved ? `Selected: ${areaName(saved)} (never transmitted)` : 'No saved Place set.';
@@ -256,24 +258,30 @@ function renderPrivatePlace() {
       bestByEvent.set(r.eventId, r);
     }
   }
+  const card = (r) => {
+    const art = document.createElement('article');
+    art.className = 'card';
+    const source = importedManifest.sources.find((s) => s.id === r.sourceId)?.label ?? 'Unlisted source';
+    art.appendChild(textEl('h3', r.title));
+    art.appendChild(textEl('p', `Published: ${when(r.published)} · Source: ${source}`, 'meta'));
+    art.appendChild(textEl('p', r.summary));
+    return art;
+  };
   const matched = proj.place.map((evId) => bestByEvent.get(evId)).filter(Boolean);
   els.privatePlaceList.replaceChildren(
     ...(matched.length
-      ? matched.map((r) => {
-          const card = document.createElement('article');
-          card.className = 'card';
-          card.appendChild(textEl('h3', r.title));
-          card.appendChild(
-            textEl(
-              'p',
-              `Published: ${when(r.published)} · Source: ${importedManifest.sources.find((s) => s.id === r.sourceId)?.label ?? 'Unlisted source'}`,
-              'meta',
-            ),
-          );
-          card.appendChild(textEl('p', r.summary));
-          return card;
-        })
+      ? matched.map(card)
       : [textEl('p', 'No confirmed observations match your Saved Place in this verified snapshot.', 'meta')]),
+  );
+  const wider = proj.context.map((evId) => bestByEvent.get(evId)).filter(Boolean);
+  els.privatePlaceContext.replaceChildren(
+    ...(wider.length
+      ? [
+          textEl('h3', 'Notices for a wider area'),
+          textEl('p', 'Issued for a region that contains this place. They may not affect it.', 'meta'),
+          ...wider.map(card),
+        ]
+      : []),
   );
 }
 
