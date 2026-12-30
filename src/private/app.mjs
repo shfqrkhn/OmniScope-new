@@ -14,13 +14,20 @@ import {
   createPrivateState,
   erasePrivateData,
   recordPracticeAction,
+  sanitizeStoredPrivateState,
   toggleAdaptation,
   undoLastSessionAction,
 } from '/lib/practice.mjs';
 import { createAtomicStore } from '/lib/storage.mjs';
 import { CLOCK_MODE, FIXTURE_CLOCK_ISO, PINNED_KEYS } from '/pinned-key.mjs';
 import { parseStrictJson } from '/schema3/jcs.mjs';
-import { projectSnapshot, sha256HexWeb, validateSnapshotWeb, verifyAuthorityWebCrypto } from '/schema3/web-verify.mjs';
+import {
+  checkSnapshotChain,
+  projectSnapshot,
+  sha256HexWeb,
+  validateSnapshotWeb,
+  verifyAuthorityWebCrypto,
+} from '/schema3/web-verify.mjs';
 
 const STORAGE_KEY = 'omniscope_private_v1';
 const IMPORT_FLOOR_KEY = 'omniscope_private_import_floor_v1';
@@ -44,21 +51,59 @@ function invalidateRestore() {
   els.restoreNotices.textContent = '';
 }
 
+const UTC_SEC_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
+const isUtcSecStr = (v) => {
+  if (typeof v !== 'string' || !UTC_SEC_RE.test(v)) return false;
+  const ms = Date.parse(v);
+  return Number.isFinite(ms) && new Date(ms).toISOString().replace('.000Z', 'Z') === v;
+};
+
 function loadImportFloor() {
+  const fresh = { localEpochFloor: 0, lastAuthorityIssued: null, checkpoint: null, suspension: null };
   try {
     const raw = globalThis.localStorage?.getItem(IMPORT_FLOOR_KEY);
-    if (!raw) return { localEpochFloor: 0, lastAuthorityIssued: null };
+    if (!raw) return fresh;
     const parsed = parseStrictJson(raw, 4096);
-    if (!parsed.ok || !parsed.value || typeof parsed.value !== 'object') {
-      return { localEpochFloor: 0, lastAuthorityIssued: null };
-    }
-    return {
-      localEpochFloor: Number.isInteger(parsed.value.localEpochFloor) ? parsed.value.localEpochFloor : 0,
-      lastAuthorityIssued:
-        typeof parsed.value.lastAuthorityIssued === 'string' ? parsed.value.lastAuthorityIssued : null,
+    if (!parsed.ok || !parsed.value || typeof parsed.value !== 'object' || Array.isArray(parsed.value)) return fresh;
+    const v = parsed.value;
+    const floor = {
+      localEpochFloor: Number.isInteger(v.localEpochFloor) && v.localEpochFloor >= 0 ? v.localEpochFloor : 0,
+      lastAuthorityIssued: isUtcSecStr(v.lastAuthorityIssued) ? v.lastAuthorityIssued : null,
+      checkpoint: null,
+      suspension: null,
     };
+    const cp = v.checkpoint;
+    if (
+      cp &&
+      typeof cp === 'object' &&
+      !Array.isArray(cp) &&
+      typeof cp.generation === 'string' &&
+      /^[0-9a-f]{32}$/.test(cp.generation) &&
+      typeof cp.manifestSha256 === 'string' &&
+      /^[0-9a-f]{64}$/.test(cp.manifestSha256) &&
+      isUtcSecStr(cp.issued)
+    ) {
+      floor.checkpoint = { generation: cp.generation, manifestSha256: cp.manifestSha256, issued: cp.issued };
+    }
+    const s = v.suspension;
+    if (
+      s &&
+      typeof s === 'object' &&
+      !Array.isArray(s) &&
+      isUtcSecStr(s.suspendedAt) &&
+      Number.isInteger(s.suspendedEpoch) &&
+      s.suspendedEpoch >= 0 &&
+      typeof s.suspendedAtEpochBoundary === 'boolean'
+    ) {
+      floor.suspension = {
+        suspendedAt: s.suspendedAt,
+        suspendedEpoch: s.suspendedEpoch,
+        suspendedAtEpochBoundary: s.suspendedAtEpochBoundary,
+      };
+    }
+    return floor;
   } catch {
-    return { localEpochFloor: 0, lastAuthorityIssued: null };
+    return fresh;
   }
 }
 
@@ -78,12 +123,7 @@ function loadInitialPersisted() {
     if (!raw) return fresh;
     const parsed = parseStrictJson(raw, 131_072);
     if (!parsed.ok || !parsed.value || typeof parsed.value !== 'object') return fresh;
-    return {
-      preferences: parsed.value.preferences || fresh.preferences,
-      practice: Array.isArray(parsed.value.practice) ? parsed.value.practice : [],
-      offerPauseChoice: false,
-      sessionUndo: null,
-    };
+    return sanitizeStoredPrivateState(parsed.value);
   } catch {
     return fresh;
   }
@@ -205,7 +245,10 @@ const DATE_FORMAT = new Intl.DateTimeFormat(undefined, {
   minute: '2-digit',
   timeZoneName: 'short',
 });
-const when = (iso) => DATE_FORMAT.format(new Date(iso));
+const when = (iso) => {
+  const ms = Date.parse(iso);
+  return Number.isFinite(ms) ? DATE_FORMAT.format(new Date(ms)) : String(iso ?? '');
+};
 
 function lessonName(id) {
   const at = lessons.findIndex((l) => l.id === id);
@@ -501,7 +544,20 @@ els.snapshotFile.addEventListener('change', async () => {
       throw new Error('Imported snapshot precedes persisted lastAuthorityIssued floor (replay rejected)');
     }
     if (auth.state !== 'active') {
-      saveImportFloor({ localEpochFloor: auth.epoch, lastAuthorityIssued: auth.issued });
+      const savedFloor = saveImportFloor({
+        localEpochFloor: auth.epoch,
+        lastAuthorityIssued: auth.issued,
+        checkpoint: floor.checkpoint,
+        suspension: {
+          suspendedAt: auth.issued,
+          suspendedEpoch: auth.epoch,
+          suspendedAtEpochBoundary: auth.epochChain.length === 0,
+        },
+      });
+      if (!savedFloor) {
+        els.snapshotStatus.textContent =
+          'Replay/suspension floor could not be persisted; this suspension may replay in a later session.';
+      }
       throw new Error('Imported AuthorityStatement is suspended');
     }
     if ((await sha256HexWeb(manifestRaw)) !== auth.currentManifestSha256) {
@@ -520,8 +576,29 @@ els.snapshotFile.addEventListener('change', async () => {
     if (chainTip.issued !== snap.manifest.issued) {
       throw new Error('Manifest.issued does not match authenticated epochChain tip');
     }
+    const chainCheck = checkSnapshotChain({
+      manifest: snap.manifest,
+      authority: auth,
+      manifestSha256: auth.currentManifestSha256,
+      checkpoint: floor.checkpoint,
+      suspension: floor.suspension,
+    });
+    if (!chainCheck.ok) throw new Error(chainCheck.error);
 
-    saveImportFloor({ localEpochFloor: auth.epoch, lastAuthorityIssued: auth.issued });
+    const savedFloor = saveImportFloor({
+      localEpochFloor: auth.epoch,
+      lastAuthorityIssued: auth.issued,
+      checkpoint: {
+        generation: snap.manifest.generation,
+        manifestSha256: auth.currentManifestSha256,
+        issued: snap.manifest.issued,
+      },
+      suspension: null,
+    });
+    if (!savedFloor) {
+      els.snapshotStatus.textContent =
+        'Replay floor could not be persisted; imported snapshot accepted for this session only.';
+    }
     importedManifest = snap.manifest;
     importedBundle = snap.bundle;
     importedClockIso = evalClock;
@@ -544,6 +621,10 @@ els.snapshotFile.addEventListener('change', async () => {
 /** @type {HTMLButtonElement} */ (document.getElementById('btn-export-backup')).disabled = !PERSIST_PRIVATE;
 document.getElementById('saving-off').hidden = PERSIST_PRIVATE;
 document.getElementById('btn-export-backup').addEventListener('click', async () => {
+  if (!PERSIST_PRIVATE) {
+    setStatus('Encrypted backup export is disabled until the P5 real-device audit passes.', true);
+    return;
+  }
   try {
     const envelope = await encryptPrivateExport(
       {

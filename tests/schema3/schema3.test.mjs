@@ -753,6 +753,12 @@ test('C4 uncovered known area stays unverified and explicit dispute survives exp
     explanation: 'Synthetic cross-event conflict alongside explicit dispute.',
   });
 
+  // A3 (MPES §6): a Decision citing disputed-basis evidence fails validation outright.
+  const withDecision = auditSnapshot(bundle);
+  assert.equal(withDecision.ok, false);
+  assert.match(withDecision.error, /Decision evidence lacks a current authority\/corroborated assessment/);
+  bundle.decisions = [];
+
   const data = auditSnapshot(bundle);
   assert.equal(data.ok, true, data.error);
   const bytes = JSON.stringify(data.bundle);

@@ -25,6 +25,11 @@ const ASSESSMENT_BASES = new Set(['authority', 'corroborated', 'disputed', 'unve
 const LINK_RELATIONS = new Set(['sharesPlace', 'follows', 'associated', 'reportedCause', 'contradicts']);
 const LESSON_LEVELS = new Set(['beginner', 'intermediate', 'advanced']);
 
+// typeof-guarded: RegExp.test coerces non-strings (123, null, ['CA'] all "pass").
+const isId = (v) => typeof v === 'string' && ID_RE.test(v);
+const isGenerationId = (v) => typeof v === 'string' && GEN_RE.test(v);
+const isSha256 = (v) => typeof v === 'string' && SHA256_RE.test(v);
+
 const MANIFEST_KEYS = new Set([
   'schema',
   'epoch',
@@ -133,6 +138,13 @@ function isCleanText(v, maxLen = 500, allowLf = false) {
 
 function isValidHttpsUrl(urlStr, allowedHosts) {
   if (typeof urlStr !== 'string' || urlStr.length === 0 || urlStr.length > 500) return false;
+  // Raw-text checks first: WHATWG URL parsing strips \t\r\n and elides an
+  // explicit :443, which would hide controls/ports the contract forbids.
+  if (/[\u0000-\u0020\u007f-\u009f]/.test(urlStr)) return false;
+  const schemeEnd = urlStr.indexOf('://');
+  if (schemeEnd < 0) return false;
+  const authority = urlStr.slice(schemeEnd + 3).split(/[/?#]/)[0];
+  if (authority.includes('@') || authority.includes(':')) return false;
   let u;
   try {
     u = new URL(urlStr);
@@ -145,7 +157,7 @@ function isValidHttpsUrl(urlStr, allowedHosts) {
 }
 
 function isUnknownOrigin(originId) {
-  return originId.startsWith('unknown_');
+  return typeof originId === 'string' && originId.startsWith('unknown_');
 }
 
 function resolveCoverageForArea(areaId, source, domain, covMap, areaById) {
@@ -237,8 +249,8 @@ export function validateSnapshotCore(manifestRaw, bundleRaw, actualBundleHash) {
   } else if (manifest.mode === 'regular') {
     if (
       !hasPrior ||
-      !GEN_RE.test(manifest.prior) ||
-      !SHA256_RE.test(manifest.priorHash) ||
+      !isGenerationId(manifest.prior) ||
+      !isSha256(manifest.priorHash) ||
       manifest.prior === manifest.generation
     ) {
       return { ok: false, error: 'regular mode requires valid distinct prior and priorHash' };
@@ -305,12 +317,12 @@ export function validateSnapshotCore(manifestRaw, bundleRaw, actualBundleHash) {
   let worldRoots = 0;
   for (const a of bundle.areas) {
     if (!checkAllowedKeys(a, AREA_KEYS, ['id', 'label', 'level'])) return { ok: false, error: 'Area keys invalid' };
-    if (!ID_RE.test(a.id) || areaById.has(a.id)) return { ok: false, error: 'Invalid or duplicate Area.id' };
+    if (!isId(a.id) || areaById.has(a.id)) return { ok: false, error: 'Invalid or duplicate Area.id' };
     if (!isCleanText(a.label, 500) || !LEVEL_RANK.has(a.level)) return { ok: false, error: 'Invalid Area label/level' };
     if (a.level === 'world') {
       if (a.parentId !== undefined) return { ok: false, error: 'World root must not have parentId' };
       worldRoots++;
-    } else if (typeof a.parentId !== 'string' || !ID_RE.test(a.parentId)) {
+    } else if (!isId(a.parentId)) {
       return { ok: false, error: 'Non-world Area requires parentId' };
     }
     areaById.set(a.id, a);
@@ -344,7 +356,7 @@ export function validateSnapshotCore(manifestRaw, bundleRaw, actualBundleHash) {
     ) {
       return { ok: false, error: 'Source keys invalid' };
     }
-    if (!ID_RE.test(src.id) || sourceById.has(src.id)) return { ok: false, error: 'Invalid or duplicate Source.id' };
+    if (!isId(src.id) || sourceById.has(src.id)) return { ok: false, error: 'Invalid or duplicate Source.id' };
     if (!isCleanText(src.label, 500) || !isCleanText(src.credit, 500))
       return { ok: false, error: 'Invalid Source text' };
     if (typeof src.isPrimaryAuthority !== 'boolean') return { ok: false, error: 'Invalid Source.isPrimaryAuthority' };
@@ -427,8 +439,8 @@ export function validateSnapshotCore(manifestRaw, bundleRaw, actualBundleHash) {
     ) {
       return { ok: false, error: 'Report keys invalid' };
     }
-    if (!ID_RE.test(r.id) || reportById.has(r.id)) return { ok: false, error: 'Invalid or duplicate Report.id' };
-    if (!ID_RE.test(r.eventId) || !ID_RE.test(r.originId)) return { ok: false, error: 'Invalid eventId/originId' };
+    if (!isId(r.id) || reportById.has(r.id)) return { ok: false, error: 'Invalid or duplicate Report.id' };
+    if (!isId(r.eventId) || !isId(r.originId)) return { ok: false, error: 'Invalid eventId/originId' };
     const src = sourceById.get(r.sourceId);
     if (!src) return { ok: false, error: 'Report references unknown sourceId' };
     if (!DOMAINS.has(r.domain)) return { ok: false, error: 'Invalid Report.domain' };
@@ -489,7 +501,7 @@ export function validateSnapshotCore(manifestRaw, bundleRaw, actualBundleHash) {
 
     if (r.revision === 1) {
       if (r.supersedesId !== undefined) return { ok: false, error: 'revision 1 forbids supersedesId' };
-    } else if (typeof r.supersedesId !== 'string' || !ID_RE.test(r.supersedesId) || r.supersedesId === r.id) {
+    } else if (!isId(r.supersedesId) || r.supersedesId === r.id) {
       return { ok: false, error: 'revision > 1 requires valid supersedesId' };
     }
 
@@ -551,7 +563,7 @@ export function validateSnapshotCore(manifestRaw, bundleRaw, actualBundleHash) {
     ) {
       return { ok: false, error: 'Assessment keys invalid' };
     }
-    if (!ID_RE.test(asmt.id) || assessmentById.has(asmt.id))
+    if (!isId(asmt.id) || assessmentById.has(asmt.id))
       return { ok: false, error: 'Invalid or duplicate Assessment.id' };
     if (assessmentByReportId.has(asmt.reportId)) return { ok: false, error: 'Duplicate Assessment for reportId' };
     if (!activeInTimeTipIds.has(asmt.reportId)) {
@@ -679,7 +691,7 @@ export function validateSnapshotCore(manifestRaw, bundleRaw, actualBundleHash) {
     if (!checkAllowedKeys(ls, LESSON_KEYS, ['id', 'prompt', 'model', 'level', 'credit'])) {
       return { ok: false, error: 'Lesson keys invalid' };
     }
-    if (!ID_RE.test(ls.id) || lessonIds.has(ls.id)) return { ok: false, error: 'Invalid or duplicate Lesson.id' };
+    if (!isId(ls.id) || lessonIds.has(ls.id)) return { ok: false, error: 'Invalid or duplicate Lesson.id' };
     if (
       !isCleanText(ls.prompt, 500) ||
       !isCleanText(ls.model, 500) ||
@@ -698,7 +710,7 @@ export function validateSnapshotCore(manifestRaw, bundleRaw, actualBundleHash) {
     if (!checkAllowedKeys(dec, DECISION_KEYS, ['id', 'eventId', 'evidenceIds', 'options', 'nextCheck', 'expires'])) {
       return { ok: false, error: 'Decision keys invalid' };
     }
-    if (!ID_RE.test(dec.id) || decisionIds.has(dec.id) || !eventIds.has(dec.eventId)) {
+    if (!isId(dec.id) || decisionIds.has(dec.id) || !eventIds.has(dec.eventId)) {
       return { ok: false, error: 'Invalid Decision id/eventId' };
     }
     if (!Array.isArray(dec.options) || dec.options.length < 1 || dec.options.length > 3) {
@@ -726,12 +738,81 @@ export function validateSnapshotCore(manifestRaw, bundleRaw, actualBundleHash) {
       if (evPubMs > issuedMs || expMs > evExpMs) {
         return { ok: false, error: 'Decision temporal bounds violated against cited evidence' };
       }
+      // MPES §6: every cited revision must be latest, current, confirmed, undisputed.
+      if (!latestTipIds.has(eId) || ev.issuerState !== 'active') {
+        return { ok: false, error: 'Decision.evidenceIds must cite latest active revisions' };
+      }
+      const evAsmt = assessmentByReportId.get(eId);
+      if (
+        !evAsmt ||
+        (evAsmt.basis !== 'authority' && evAsmt.basis !== 'corroborated') ||
+        !(parseUtcSec(evAsmt.until) > issuedMs)
+      ) {
+        return { ok: false, error: 'Decision evidence lacks a current authority/corroborated assessment' };
+      }
+      const evSrc = sourceById.get(ev.sourceId);
+      if (!isReportInTime(ev, evSrc, issuedMs) || !isReportCovered(ev, sourceById, covMap, areaById)) {
+        return { ok: false, error: 'Decision evidence must be in-time and covered at issued' };
+      }
       seen.add(eId);
     }
     decisionIds.add(dec.id);
   }
 
   return { ok: true, manifest, bundle, bundleSha256: actualBundleHash };
+}
+
+/**
+ * Shared snapshot-chain rules for consumers that verify a single signed
+ * snapshot without the full sync state machine (private import). Mirrors the
+ * mode/chain, prior-linkage, checkpoint-equivocation, and post-suspension
+ * checks in client sync-core so import cannot accept what refresh rejects.
+ */
+export function checkSnapshotChain({ manifest, authority, manifestSha256, checkpoint = null, suspension = null }) {
+  const fail = (error) => ({ ok: false, error });
+  if (!manifest || !authority || !Array.isArray(authority.epochChain) || authority.epochChain.length === 0) {
+    return fail('Snapshot chain inputs invalid');
+  }
+  const chain = authority.epochChain;
+  const tip = chain[chain.length - 1];
+  if (!tip || tip.issued !== manifest.issued) {
+    return fail('Manifest.issued does not match authenticated epochChain tip');
+  }
+  if (parseUtcSec(manifest.issued) > parseUtcSec(authority.issued)) {
+    return fail('Manifest.issued after AuthorityStatement.issued');
+  }
+  if (checkpoint) {
+    if (checkpoint.generation === manifest.generation && checkpoint.manifestSha256 !== manifestSha256) {
+      return fail('Same generation ID with changed manifest bytes (checkpoint equivocation)');
+    }
+    if (checkpoint.issued === manifest.issued && checkpoint.generation !== manifest.generation) {
+      return fail('Same-issued forked generation rejected (checkpoint equivocation)');
+    }
+  }
+  if (suspension && suspension.suspendedAt && authority.epoch === suspension.suspendedEpoch) {
+    const suspMs = parseUtcSec(suspension.suspendedAt);
+    if (!(parseUtcSec(authority.issued) > suspMs) || !(parseUtcSec(manifest.issued) > suspMs)) {
+      return fail('Same-epoch suspension recovery requires both issued stamps > suspendedAt');
+    }
+    if ((manifest.mode === 'initial' || manifest.mode === 'purge') && !suspension.suspendedAtEpochBoundary) {
+      return fail('Same-epoch initial/purge recovery permitted only after epoch-boundary suspension');
+    }
+  }
+  if (manifest.mode === 'initial' || manifest.mode === 'purge') {
+    if (chain.length !== 1 || authority.epochChainComplete !== true) {
+      return fail(`${manifest.mode} requires len(epochChain) === 1 and epochChainComplete === true`);
+    }
+  } else if (manifest.mode === 'regular') {
+    if (chain.length < 2) return fail('regular mode requires len(epochChain) >= 2');
+    const prev = chain[chain.length - 2];
+    if (prev.generation !== manifest.prior || prev.manifestSha256 !== manifest.priorHash) {
+      return fail('epochChain[-2] does not match prior manifest');
+    }
+    if (!(parseUtcSec(prev.issued) < parseUtcSec(manifest.issued))) {
+      return fail('epochChain[-2].issued must precede Manifest.issued');
+    }
+  }
+  return { ok: true };
 }
 
 export function projectSnapshot(manifest, bundle, nowIso, selectedAreaId) {

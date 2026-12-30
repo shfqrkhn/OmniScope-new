@@ -1,4 +1,13 @@
 const FOURTEEN_DAYS_MS = 14 * 24 * 3600 * 1000;
+const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+const UTC_SEC_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
+
+const isValidId = (v) => typeof v === 'string' && ID_RE.test(v);
+const isUtcSec = (v) => {
+  if (typeof v !== 'string' || !UTC_SEC_RE.test(v)) return false;
+  const ms = Date.parse(v);
+  return Number.isFinite(ms) && new Date(ms).toISOString().replace('.000Z', 'Z') === v;
+};
 
 function cloneLogical(state) {
   return {
@@ -98,4 +107,45 @@ export function checkLongAbsence(state, nowIso) {
 
 export function erasePrivateData() {
   return createPrivateState();
+}
+
+// Stored shapes are untrusted (quota/tamper/corruption): keep only rows and
+// preference fields that satisfy the schema-1 contract, else fresh defaults.
+export function sanitizeStoredPrivateState(value) {
+  const fresh = createPrivateState();
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return fresh;
+
+  let preferences = fresh.preferences;
+  const p = value.preferences;
+  if (
+    p &&
+    typeof p === 'object' &&
+    !Array.isArray(p) &&
+    p.schema === 1 &&
+    typeof p.adaptation === 'boolean' &&
+    typeof p.paused === 'boolean' &&
+    Number.isInteger(p.skips) &&
+    p.skips >= 0 &&
+    p.skips <= 2
+  ) {
+    preferences = { schema: 1, adaptation: p.adaptation, paused: p.paused, skips: p.skips };
+    if (isValidId(p.savedAreaId)) preferences.savedAreaId = p.savedAreaId;
+    if (isValidId(p.lessonId)) preferences.lessonId = p.lessonId;
+  }
+
+  const practice = [];
+  const seen = new Set();
+  if (Array.isArray(value.practice)) {
+    for (const row of value.practice) {
+      if (practice.length >= 500) break;
+      if (!row || typeof row !== 'object' || Array.isArray(row)) continue;
+      if (!isValidId(row.lessonId) || seen.has(row.lessonId)) continue;
+      if (!isUtcSec(row.last)) continue;
+      if (row.rating !== 'repeat' && row.rating !== 'ready') continue;
+      seen.add(row.lessonId);
+      practice.push({ lessonId: row.lessonId, last: row.last, rating: row.rating });
+    }
+  }
+
+  return { preferences, practice, offerPauseChoice: false, sessionUndo: null };
 }

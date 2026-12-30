@@ -4,9 +4,9 @@
  * and clock-skew checks identically to Node authority.mjs with zero Node-only deps.
  */
 import { canonicalizeJcs, parseStrictJson } from './jcs.mjs';
-import { projectSnapshot, validateSnapshotCore } from './validate-core.mjs';
+import { checkSnapshotChain, projectSnapshot, validateSnapshotCore } from './validate-core.mjs';
 
-export { projectSnapshot };
+export { checkSnapshotChain, projectSnapshot };
 
 const AUTHORITY_PREFIX = 'OmniScope-Authority-v3\n';
 const MAX_AUTHORITY_BYTES = 64000;

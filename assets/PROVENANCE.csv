@@ -5,14 +5,14 @@ node_modules/maplibre-gl/dist/maplibre-gl-worker.mjs,MapLibre contributors,https
 node_modules/maplibre-gl/dist/maplibre-gl.css,MapLibre contributors,https://github.com/maplibre/maplibre-gl-js,BSD-3-Clause,true,Copyright MapLibre contributors,false,6ab12996c35314b14b2d5fdb0a151bc40c20a94a3b8ef02128c8e82202ce6cf2
 node_modules/maplibre-gl/dist/maplibre-gl.mjs,MapLibre contributors,https://github.com/maplibre/maplibre-gl-js,BSD-3-Clause,true,Copyright MapLibre contributors,false,69aabd76b8f12c0ea23ad7baa1aa2450bf03779260c27cec184c17db25468dbc
 src/client/storage.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,beb46bc1aece5e90a8b388ee22dc3be07b0533c71574e31ce7d32782df401549
-src/client/sync-core.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,210370285236d4452debcc754da40775789bf1cf17266a7b5716c56a04f1b485
+src/client/sync-core.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,de888186c56b93ff515c0503240e3848448cdfb608c3a15db4f24f53e6d39d76
 src/client/web-sync.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,c368dd27d9994b51f66a175fe794605fd42261b97f3fda536911d48ea94debb7
 src/domain/selection.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,abbae235dedd95d68e4db09dd998dec0518cc356bc05c0d3cccfec42c4b06476
-src/private/app.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,49b8a57e66eff7834e038ad03c7dad295de631125fdb0d7fb4b572c09937e92f
-src/private/crypto-backup.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,44748b2e720f8775105ed3b69d01155854addeb7226bb60448905e0c2482e2f3
+src/private/app.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,8c0f24b4b561b0da7452d2707d392abac1b54a03511f22c53beac42ed0e348b8
+src/private/crypto-backup.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,6cb2445f69f705c2fe4e971a76584433c728d1c50a62bf44aaa9c5444a6e2b17
 src/private/index.html,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,54c8eef1b0357c0a0172f4b7e39b6f54063f7d936a2652a7fd0f876060ae339b
 src/private/lessons.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,423da507ccd8d10db8791bf02717cbfccdeaeed4b5ff530176beac78d02ca02e
-src/private/practice.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,b1f30f65180c4fbd4f7f458de214f25b6b80b1ce935ffc7b927d73937047ab76
+src/private/practice.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,3692e477b80207554e422f8eab7ea06578dc0f07ac9e8e04f5169982b66b95da
 src/private/runtime-lockdown.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,0ea2769b17479f8cfc8ac1f9f868e5c72d89ecb3239e1577fa9f70d0569e685d
 src/private/styles.css,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,83fd645b3cebde874e0e30d7ec36ab556155406582a80723194eb48f17af6500
 src/public/app.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,6a210129f12c6a0650a31070228adda9bd7c6178a7362a5d25e539666eff52be
@@ -34,5 +34,5 @@ src/public/public/manifests/00000000000000000000000000000002.json,OmniScope clea
 src/public/styles.css,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,6c44f046ade606920eb11c8aa7d7d95426859d811bcd15dfdb2851b4bb52cade
 src/public/sw.js,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,9029b55639646adf4b7dc45f5314dd176dac5e99c4e7e50557e39e84cee1c9ed
 src/schema3/jcs.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,eb111e95ae199ca78b7e2e9e045727700d109ea4d32cbb438f899274fbefe3fe
-src/schema3/validate-core.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,7191ee3619d5f80149bb079a7b15c001458d7393c4a3d508e580664389c4a69a
-src/schema3/web-verify.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,a3aeb64a22e4afdd1e34094b693de32da8f70d0df2512e9cb821253be357b2a0
+src/schema3/validate-core.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,6e6aa396c9c91df1f380f5a1251edd1564c27684636df9e250a7764186f4a82b
+src/schema3/web-verify.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,6900af170070d17e7c85de4cc017faacecb06c2aaa29b429489ca4795060a97d

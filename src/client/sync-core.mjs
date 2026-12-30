@@ -4,8 +4,41 @@
  */
 import { canonicalizeJcs } from '../schema3/jcs.mjs';
 
+const UTC_SEC_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
+
 function parseUtcSec(v) {
-  return Date.parse(v);
+  if (typeof v !== 'string' || !UTC_SEC_RE.test(v)) return NaN;
+  const ms = Date.parse(v);
+  if (!Number.isFinite(ms) || new Date(ms).toISOString().replace('.000Z', 'Z') !== v) return NaN;
+  return ms;
+}
+
+const strictUtcOrNull = (v) => v === null || (typeof v === 'string' && Number.isFinite(parseUtcSec(v)));
+
+// Cached state is local-storage data: validate scalar shapes before trusting
+// it for offline display; anything malformed quarantines to a fresh state.
+function isPlausibleSchema3Cache(c) {
+  if (!Number.isInteger(c.localEpochFloor) || c.localEpochFloor < 0) return false;
+  if (typeof c.pending !== 'boolean' || typeof c.suspendedAtEpochBoundary !== 'boolean') return false;
+  if (!(c.suspendedEpoch === null || (Number.isInteger(c.suspendedEpoch) && c.suspendedEpoch >= 0))) return false;
+  if (!strictUtcOrNull(c.lastAuthorityIssued) || !strictUtcOrNull(c.suspendedAt) || !strictUtcOrNull(c.currentIssued))
+    return false;
+  if (!(c.currentGeneration === null || (typeof c.currentGeneration === 'string' && /^[0-9a-f]{32}$/.test(c.currentGeneration))))
+    return false;
+  if (
+    !(c.currentManifestSha256 === null || (typeof c.currentManifestSha256 === 'string' && /^[0-9a-f]{64}$/.test(c.currentManifestSha256)))
+  )
+    return false;
+  const hasManifest = c.currentManifest !== null && c.currentManifest !== undefined;
+  const hasBundle = c.currentBundle !== null && c.currentBundle !== undefined;
+  if (hasManifest !== hasBundle) return false;
+  if (hasManifest) {
+    if (typeof c.currentManifest !== 'object' || Array.isArray(c.currentManifest)) return false;
+    if (typeof c.currentManifest.generation !== 'string') return false;
+    if (typeof c.currentBundle !== 'object' || Array.isArray(c.currentBundle)) return false;
+    if (!Array.isArray(c.currentBundle.reports) || !Array.isArray(c.currentBundle.assessments)) return false;
+  }
+  return true;
 }
 
 /**
@@ -23,6 +56,9 @@ export function migrateLegacyCache(legacyCache) {
     };
   }
   if (legacyCache.schema === 3) {
+    if (!isPlausibleSchema3Cache(legacyCache)) {
+      return { quarantined: true, requiresTrustedBaseline: true, state: createClientState() };
+    }
     return { quarantined: false, state: { ...legacyCache } };
   }
   return { quarantined: true, requiresTrustedBaseline: true, state: createClientState() };

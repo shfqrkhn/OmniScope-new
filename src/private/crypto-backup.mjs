@@ -12,6 +12,14 @@ const MAX_ENVELOPE_BYTES = 262_144; // 256 KiB bound
 const MAX_PLAINTEXT_BYTES = 131_072; // 128 KiB bound
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const UTC_ISO_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
+const SPEC_ID = 'OS-1.0-rc8';
+
+// Round-trip check: the regex alone accepts impossible dates (2030-99-99...).
+function isUtcSec(value) {
+  if (typeof value !== 'string' || !UTC_ISO_RE.test(value)) return false;
+  const ms = Date.parse(value);
+  return Number.isFinite(ms) && new Date(ms).toISOString().replace('.000Z', 'Z') === value;
+}
 
 const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder('utf-8', { fatal: true });
@@ -69,10 +77,10 @@ function validatePrivateExportPayload(payload, opts = {}) {
     if (!allowedTop.has(k)) return { ok: false, error: `Unexpected payload field: ${k}` };
   }
   if (payload.schema !== 1) return { ok: false, error: 'Private export schema must be 1' };
-  if (typeof payload.spec !== 'string' || payload.spec.length === 0 || payload.spec.length > 64) {
-    return { ok: false, error: 'Invalid export spec' };
+  if (payload.spec !== SPEC_ID) {
+    return { ok: false, error: 'Invalid export spec (pinned to OS-1.0-rc8)' };
   }
-  if (typeof payload.exported !== 'string' || !UTC_ISO_RE.test(payload.exported)) {
+  if (!isUtcSec(payload.exported)) {
     return { ok: false, error: 'Invalid export timestamp' };
   }
 
@@ -110,8 +118,7 @@ function validatePrivateExportPayload(payload, opts = {}) {
     if (!isId(row.lessonId) || seenLessons.has(row.lessonId)) {
       return { ok: false, error: 'Invalid or duplicate Practice.lessonId' };
     }
-    if (typeof row.last !== 'string' || !UTC_ISO_RE.test(row.last))
-      return { ok: false, error: 'Invalid Practice.last timestamp' };
+    if (!isUtcSec(row.last)) return { ok: false, error: 'Invalid Practice.last timestamp' };
     if (row.rating !== 'repeat' && row.rating !== 'ready') return { ok: false, error: 'Invalid Practice.rating' };
     seenLessons.add(row.lessonId);
   }
@@ -205,11 +212,14 @@ export async function stageEncryptedRestore(envelopeJson, passphrase, opts = {})
   for (const k of Object.keys(env)) {
     if (!allowedEnv.has(k)) return { ok: false, error: `Unexpected envelope field: ${k}` };
   }
-  if (env.format !== FORMAT_ID || env.schema !== 1 || typeof env.spec !== 'string') {
-    return { ok: false, error: 'Incompatible backup format or schema version' };
+  if (env.format !== FORMAT_ID || env.schema !== 1 || env.spec !== SPEC_ID) {
+    return { ok: false, error: 'Incompatible backup format, schema version, or spec' };
   }
-  if (!env.kdf || env.kdf.name !== 'PBKDF2' || env.kdf.hash !== 'SHA-256') {
+  if (!env.kdf || typeof env.kdf !== 'object' || Array.isArray(env.kdf) || env.kdf.name !== 'PBKDF2' || env.kdf.hash !== 'SHA-256') {
     return { ok: false, error: 'Unsupported KDF' };
+  }
+  if (Object.keys(env.kdf).sort().join(',') !== 'hash,iterations,name,salt') {
+    return { ok: false, error: 'KDF keys invalid' };
   }
   if (
     !Number.isInteger(env.kdf.iterations) ||
@@ -218,8 +228,11 @@ export async function stageEncryptedRestore(envelopeJson, passphrase, opts = {})
   ) {
     return { ok: false, error: 'KDF iterations outside safe resource bounds' };
   }
-  if (!env.cipher || env.cipher.name !== 'AES-256-GCM') {
+  if (!env.cipher || typeof env.cipher !== 'object' || Array.isArray(env.cipher) || env.cipher.name !== 'AES-256-GCM') {
     return { ok: false, error: 'Unsupported cipher' };
+  }
+  if (Object.keys(env.cipher).sort().join(',') !== 'iv,name') {
+    return { ok: false, error: 'cipher keys invalid' };
   }
 
   const salt = base64UrlToBytes(env.kdf.salt);
