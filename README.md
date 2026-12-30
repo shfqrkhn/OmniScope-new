@@ -4,7 +4,7 @@ Cleanroom implementation of the OmniScope limited briefing and offline-first sta
 
 ## Status (MCP — `0.2.0-mcp.0`)
 
-- **One runtime npm dependency:** `maplibre-gl` 6.22.0 for the public globe (`docs/constitution.md` rule 1). Everything else in `src/` and `publisher/` uses browser and Node built-ins. QA tools are `devDependencies`.
+- **Two runtime npm dependencies:** `maplibre-gl` 6.22.0 for the public globe and `lucide-static` 1.93.0 for build-time inlined icons (`docs/constitution.md` rule 1, `docs/operations/runtime-pin.md`). Everything else in `src/` and `publisher/` uses browser and Node built-ins. QA tools are `devDependencies`.
 - **Included & verified:**
   - P1 deterministic World / Place / Dispute selector ([src/domain/selection.mjs](src/domain/selection.mjs)).
   - Full Schema 3 `AuthorityStatement`, `Manifest`, `Bundle`, client sync/revocation state machine, and browser-portable Web Crypto `Ed25519` + `SHA-256` verifier ([src/schema3/](src/schema3/), [src/client/](src/client/)).

@@ -13,7 +13,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '26.15.1'
-      - name: Install dev-only QA harness (runtime dependencies remain zero)
+      - name: Install dependencies (exact pins; runtime set is maplibre-gl + lucide-static)
         run: npm ci
       - name: Anti-vibe-debt gate (Biome + Knip)
         run: npx biome check --diagnostic-level=error . && npx knip
