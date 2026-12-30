@@ -86,7 +86,8 @@ export function compareOutboundTraffic(profileATraffic, profileBTraffic) {
         return { ok: false, error: `Profile ${label} issued forbidden HTTP Range request` };
       }
       if ('referer' in req.headers || 'cookie' in req.headers || 'authorization' in req.headers) {
-        return { ok: false, error: `Profile ${label} leaked forbidden header` };
+        const names = Object.keys(req.headers).join(', ');
+        return { ok: false, error: `Profile ${label} leaked forbidden header (${names}) on ${req.path}` };
       }
     }
   }

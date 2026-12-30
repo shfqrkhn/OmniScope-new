@@ -25,6 +25,7 @@ const packed = packGeneration({
     { id: 'CA', label: 'Canada', level: 'country', parentId: 'W' },
     { id: 'CA_QC', label: 'Quebec', level: 'subdivision', parentId: 'CA' },
     { id: 'CA_QC_MTL', label: 'Montreal', level: 'municipality', parentId: 'CA_QC' },
+    { id: 'CA_ON', label: 'Ontario', level: 'subdivision', parentId: 'CA' },
   ],
   sources: [
     {
@@ -44,6 +45,14 @@ const packed = packGeneration({
     {
       sourceId: 'src_1',
       areaId: 'CA_QC',
+      domain: 'hazards',
+      checked: '2030-01-01T10:00:00Z',
+      state: 'ok',
+      completeness: 'complete',
+    },
+    {
+      sourceId: 'src_1',
+      areaId: 'CA_ON',
       domain: 'hazards',
       checked: '2030-01-01T10:00:00Z',
       state: 'ok',
@@ -90,6 +99,45 @@ const packed = packGeneration({
       ],
     },
   ],
+  optionalGroups: [1, 2, 3, 4, 5].map((n) => {
+    const report = {
+      id: `gb${n}`,
+      eventId: `egb${n}`,
+      revision: 1,
+      originId: `ogb${n}`,
+      sourceId: 'src_1',
+      domain: 'hazards',
+      areaIds: ['CA_ON'],
+      title: `Ontario notice ${n}`,
+      summary: 'Summary.',
+      reason: 'Reason.',
+      url: 'https://www.gov.uk/story',
+      timeBasis: 'declared',
+      occurred: '2030-01-01T09:00:00Z',
+      published: '2030-01-01T10:00:00Z',
+      retrieved: '2030-01-01T10:30:00Z',
+      expires: '2030-01-02T09:00:00Z',
+      kind: 'observation',
+      issuerState: 'active',
+      impact: 3,
+      reach: 3,
+    };
+    return {
+      reports: [report],
+      assessments: [
+        {
+          id: `agb${n}`,
+          reportId: report.id,
+          basis: 'authority',
+          independentOriginsVerified: false,
+          evidenceIds: [report.id],
+          checked: '2030-01-01T10:45:00Z',
+          until: '2030-01-02T09:00:00Z',
+          rationale: 'Primary.',
+        },
+      ],
+    };
+  }),
   epochChainPrev: [],
   epochChainComplete: true,
   signingKey: kp,
@@ -106,11 +154,14 @@ writeFileSync(join(pubDir, 'bundles', `${packed.manifest.generation}.json`), pac
 
 const servers = createAlphaServers({ dataRoot: dataDir, publicPort: 0, privatePort: 0 });
 const { publicOrigin } = await servers.start();
-const browser = await chromium.launch();
+const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 try {
   const page = await browser.newPage();
   await page.goto(publicOrigin);
   await page.locator('#area-select option').first().waitFor({ state: 'attached' });
+  assert.doesNotMatch(await page.innerText('#view-world'), /Province-wide storm warning/);
+  await page.locator('#globe-map[data-drawn]').waitFor({ state: 'attached' });
+  const marked = async () => Object.values(JSON.parse(await page.getAttribute('#globe-map', 'data-drawn'))).flat();
   await page.click('[data-tab="place"]');
   await page.selectOption('#area-select', 'CA_QC_MTL');
   const local = await page.innerText('#place-list');
@@ -118,6 +169,7 @@ try {
   const wider = await page.innerText('#place-context');
   assert.match(wider, /wider area/i);
   assert.match(wider, /Province-wide storm warning/);
+  assert.ok((await marked()).includes('r1'), 'a report listed for the place has no marker');
   await page.selectOption('#area-select', 'CA_QC');
   assert.match(await page.innerText('#place-list'), /Province-wide storm warning/);
   assert.equal(await page.locator('#place-context .card').count(), 0);

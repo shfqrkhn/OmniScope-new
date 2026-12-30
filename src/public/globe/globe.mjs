@@ -229,6 +229,12 @@ export async function createGlobe(container, { onSelect }) {
   return {
     setEvents(events, areaNames) {
       const { points, areas } = eventLayers(events, areaNames, shapes);
+      // What is on the globe, per area, for tests and assistive tooling.
+      container.dataset.drawn = JSON.stringify(
+        Object.fromEntries(
+          [...points.features, ...areas.features].map((f) => [f.properties.areaId, f.properties.ids.split(' ')]),
+        ),
+      );
       /** @type {import('maplibre-gl').GeoJSONSource} */ (map.getSource('events')).setData(points);
       /** @type {import('maplibre-gl').GeoJSONSource} */ (map.getSource('eventAreas')).setData(areas);
     },

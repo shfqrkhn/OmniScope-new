@@ -47,14 +47,16 @@ let verifiedPacket = null;
 // The globe loads after the list and is optional: if it fails, only the stage is removed.
 let globe = null;
 let globeEvents = [];
+// Reports listed for the chosen place; the World list is capped, so some are only here.
+let globePlaceEvents = [];
 let globeAreas = new Map();
 let globeAreaId = null;
 let globeStarted = false;
 
-function updateGlobe(events, areaMap = globeAreas) {
-  globeEvents = events;
-  globeAreas = areaMap;
-  globe?.setEvents(events, areaMap);
+function drawGlobe() {
+  const listed = new Set(globeEvents.map((e) => e.id));
+  const events = [...globeEvents, ...globePlaceEvents.filter((e) => !listed.has(e.id))];
+  globe?.setEvents(events, globeAreas);
   const elsewhere = events.filter((e) => !e.areaIds.some((id) => globe?.hasAnchor(id))).length;
   els.globeNote.textContent = !events.length
     ? 'No events to show'
@@ -63,15 +65,32 @@ function updateGlobe(events, areaMap = globeAreas) {
       : '';
 }
 
-function showCard(reportId) {
-  const card = [.../** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('.card'))].find(
-    (c) => c.dataset.reportId === reportId && !c.closest('[hidden]'),
+function updateGlobe(events, areaMap = globeAreas) {
+  globeEvents = events;
+  globeAreas = areaMap;
+  drawGlobe();
+}
+
+// Open every card behind a marker, in the view that lists most of them.
+function showCards(reportIds) {
+  const wanted = new Set(reportIds);
+  const cards = [.../** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('.card'))].filter((c) =>
+    wanted.has(c.dataset.reportId),
   );
-  if (!card) return;
-  card.querySelector('details').open = true;
-  card.tabIndex = -1;
-  card.scrollIntoView({ block: 'start' });
-  card.focus({ preventScroll: true });
+  const count = (view) => new Set(cards.filter((c) => view.contains(c)).map((c) => c.dataset.reportId)).size;
+  const views = [.../** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('[id^="view-"]'))];
+  const current = views.find((v) => !v.hidden);
+  const best = views.reduce((a, b) => (count(b) > count(a) ? b : a), current);
+  if (best !== current) {
+    /** @type {HTMLElement} */ (document.querySelector(`[data-tab="${best.id.slice('view-'.length)}"]`)).click();
+  }
+  const shown = cards.filter((c) => best.contains(c));
+  if (!shown.length) return;
+  for (const card of shown) card.querySelector('details').open = true;
+  if (wanted.size > 1) els.globeNote.textContent = `${wanted.size} reports here — opened in the list.`;
+  shown[0].tabIndex = -1;
+  shown[0].scrollIntoView({ block: 'start' });
+  shown[0].focus({ preventScroll: true });
 }
 
 async function startGlobe() {
@@ -82,7 +101,7 @@ async function startGlobe() {
     globe = await createGlobe(els.globeMap, {
       onSelect: (areaId, ids) => {
         globe.focusArea(areaId);
-        showCard(ids[0]);
+        showCards(ids);
       },
     });
     updateGlobe(globeEvents);
@@ -199,6 +218,7 @@ function renderReportCard(report, areaMap, decisionList, asmtByReportId) {
   art.appendChild(textEl('p', report.summary));
 
   if (report.areaIds.some((id) => globe?.hasAnchor(id) ?? areaMap.get(id)?.level !== 'world')) {
+    art.dataset.anchored = 'true';
     const show = textEl('button', 'Show on globe', 'show-on-globe');
     show.type = 'button';
     show.addEventListener('click', () => {
@@ -241,6 +261,7 @@ function clearViews() {
   els.placeContext.replaceChildren();
   els.coverageList.replaceChildren();
   els.sourcesList.replaceChildren();
+  globePlaceEvents = [];
   updateGlobe([]);
 }
 
@@ -341,6 +362,8 @@ function renderProjected(manifest, bundle, nowIso) {
     if (!placeProj.ok || placeProj.unknownTime) {
       els.placeList.replaceChildren(textEl('p', 'Place view unavailable.'));
       els.placeContext.replaceChildren();
+      globePlaceEvents = [];
+      drawGlobe();
       return;
     }
     const matched = placeProj.place.map((evId) => bestReportByEvent.get(evId)).filter(Boolean);
@@ -359,6 +382,13 @@ function renderProjected(manifest, bundle, nowIso) {
           ]
         : []),
     );
+    globePlaceEvents = [...matched, ...wider].map((r) => ({
+      id: r.id,
+      areaIds: r.areaIds,
+      impact: r.impact,
+      status: 'confirmed',
+    }));
+    drawGlobe();
   };
   els.areaSelect.onchange = () => {
     renderPlace();
