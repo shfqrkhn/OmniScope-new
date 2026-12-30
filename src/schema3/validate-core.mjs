@@ -895,7 +895,7 @@ export function projectSnapshot(manifest, bundle, nowIso, selectedAreaId) {
     selectedArea: selectedAreaId,
     records: p1Records,
   });
-  if (p1.error) return { ok: false, error: 'P1 projection rejected bundle' };
+  if ('error' in p1) return { ok: false, error: 'P1 projection rejected bundle' };
 
   const disputedSet = new Set(p1.disputed);
   // Filter active Decisions: suppress at earlier of nextCheck and expires, or if ANY cited revision is not latest/in-time/confirmed/undisputed.

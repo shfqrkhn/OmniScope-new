@@ -17,6 +17,7 @@ const ANCHORS = {
   GB: [-2.5, 54],
 };
 const AREA_ZOOM = { CA: 2.4, CA_QC: 3.6, CA_ON: 3.6, GB: 3.6 };
+/** @type {[number, number]} */
 const HOME_CENTER = [-55, 38];
 const FONT = ['sans-serif'];
 const EMPTY = { type: 'FeatureCollection', features: [] };
@@ -41,6 +42,7 @@ const reducedMotion = () => globalThis.matchMedia?.('(prefers-reduced-motion: re
 // Absolute URLs: the renderer's worker fetches these.
 const asset = (name) => new URL(`/globe/${name}.json`, globalThis.location.origin).href;
 
+/** @returns {import('maplibre-gl').StyleSpecification} */
 function style() {
   return {
     version: 8,
@@ -62,21 +64,23 @@ function style() {
         [1, 0],
         [2, 2.5],
         [3, 4],
-      ].map(([rank, minzoom]) => ({
-        id: `label-${rank}`,
-        type: 'symbol',
-        source: 'labels',
-        minzoom,
-        filter: ['==', ['get', 'rank'], rank],
-        layout: {
-          'text-field': ['get', 'name'],
-          'text-font': FONT,
-          'text-size': 11,
-          'text-transform': 'uppercase',
-          'text-letter-spacing': 0.08,
-        },
-        paint: { 'text-color': '#aab4c3', 'text-halo-color': '#0d1420', 'text-halo-width': 1.2 },
-      })),
+      ].map(
+        /** @returns {import('maplibre-gl').SymbolLayerSpecification} */ ([rank, minzoom]) => ({
+          id: `label-${rank}`,
+          type: 'symbol',
+          source: 'labels',
+          minzoom,
+          filter: ['==', ['get', 'rank'], rank],
+          layout: {
+            'text-field': ['get', 'name'],
+            'text-font': FONT,
+            'text-size': 11,
+            'text-transform': 'uppercase',
+            'text-letter-spacing': 0.08,
+          },
+          paint: { 'text-color': '#aab4c3', 'text-halo-color': '#0d1420', 'text-halo-width': 1.2 },
+        }),
+      ),
       {
         id: 'event-halo',
         type: 'circle',
@@ -179,7 +183,9 @@ export async function createGlobe(container, { onSelect }) {
 
   return {
     setEvents(events, areaNames) {
-      map.getSource('events').setData(eventFeatures(events, areaNames));
+      /** @type {import('maplibre-gl').GeoJSONSource} */ (map.getSource('events')).setData(
+        eventFeatures(events, areaNames),
+      );
     },
     focusArea(areaId) {
       move(ANCHORS[areaId] ? { center: ANCHORS[areaId], zoom: AREA_ZOOM[areaId] ?? 4.4 } : homeView(container));

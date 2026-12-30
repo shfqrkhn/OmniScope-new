@@ -136,24 +136,24 @@ const els = {
   status: document.getElementById('status-live'),
   absenceBanner: document.getElementById('absence-banner'),
   pauseBanner: document.getElementById('pause-banner'),
-  undoBtn: document.getElementById('btn-undo'),
+  undoBtn: /** @type {HTMLButtonElement} */ (document.getElementById('btn-undo')),
   skipBtn: document.getElementById('btn-skip'),
-  levelFilter: document.getElementById('level-filter'),
-  lessonSelect: document.getElementById('lesson-select'),
+  levelFilter: /** @type {HTMLSelectElement} */ (document.getElementById('level-filter')),
+  lessonSelect: /** @type {HTMLSelectElement} */ (document.getElementById('lesson-select')),
   lessonPrompt: document.getElementById('lesson-prompt'),
   lessonMeta: document.getElementById('lesson-meta'),
-  draftInput: document.getElementById('draft-input'),
+  draftInput: /** @type {HTMLTextAreaElement} */ (document.getElementById('draft-input')),
   modelBox: document.getElementById('model-box'),
-  chkAdaptation: document.getElementById('chk-adaptation'),
+  chkAdaptation: /** @type {HTMLInputElement} */ (document.getElementById('chk-adaptation')),
   practiceSummary: document.getElementById('practice-summary'),
   practiceHistory: document.getElementById('practice-history'),
-  savedAreaSelect: document.getElementById('saved-area-select'),
+  savedAreaSelect: /** @type {HTMLSelectElement} */ (document.getElementById('saved-area-select')),
   savedAreaStatus: document.getElementById('saved-area-status'),
-  snapshotFile: document.getElementById('snapshot-file'),
+  snapshotFile: /** @type {HTMLInputElement} */ (document.getElementById('snapshot-file')),
   snapshotStatus: document.getElementById('snapshot-status'),
   privatePlaceList: document.getElementById('private-place-list'),
-  passphrase: document.getElementById('backup-passphrase'),
-  restoreFile: document.getElementById('restore-file'),
+  passphrase: /** @type {HTMLInputElement} */ (document.getElementById('backup-passphrase')),
+  restoreFile: /** @type {HTMLInputElement} */ (document.getElementById('restore-file')),
   restorePreview: document.getElementById('restore-preview'),
   restorePreviewText: document.getElementById('restore-preview-text'),
   restoreNotices: document.getElementById('restore-notices'),
@@ -504,7 +504,7 @@ els.snapshotFile.addEventListener('change', async () => {
   }
 });
 
-document.getElementById('btn-export-backup').disabled = !PERSIST_PRIVATE;
+/** @type {HTMLButtonElement} */ (document.getElementById('btn-export-backup')).disabled = !PERSIST_PRIVATE;
 document.getElementById('saving-off').hidden = PERSIST_PRIVATE;
 document.getElementById('btn-export-backup').addEventListener('click', async () => {
   try {

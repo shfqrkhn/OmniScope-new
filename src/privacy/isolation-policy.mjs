@@ -52,6 +52,7 @@ export function auditPrivateDocumentHtml(html) {
 }
 
 function normalizeRequest(req) {
+  /** @type {Record<string, string>} */
   const headers = {};
   for (const [k, v] of Object.entries(req.headers || {})) {
     headers[k.toLowerCase()] = String(v);
@@ -68,13 +69,13 @@ export function compareOutboundTraffic(profileATraffic, profileBTraffic) {
   if (!Array.isArray(profileATraffic) || !Array.isArray(profileBTraffic)) {
     return { ok: false, error: 'Traffic traces must be arrays' };
   }
-  const normA = profileATraffic.map(normalizeRequest);
-  const normB = profileBTraffic.map(normalizeRequest);
+  const normA = profileATraffic.map((r) => normalizeRequest(r));
+  const normB = profileBTraffic.map((r) => normalizeRequest(r));
 
-  for (const [label, trace] of [
+  for (const [label, trace] of /** @type {const} */ ([
     ['A', normA],
     ['B', normB],
-  ]) {
+  ])) {
     for (const req of trace) {
       if (req.path.includes('?')) {
         return { ok: false, error: `Profile ${label} issued query-string request: ${req.path}` };

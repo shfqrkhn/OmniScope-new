@@ -248,11 +248,11 @@ export function createAlphaServers({
     publicTraffic,
     privateTraffic,
     async start() {
-      await new Promise((r) => publicServer.listen(publicPort, host, r));
-      await new Promise((r) => privateServer.listen(privatePort, host, r));
+      await new Promise((r) => publicServer.listen(Number(publicPort), host, () => r(undefined)));
+      await new Promise((r) => privateServer.listen(Number(privatePort), host, () => r(undefined)));
       return {
-        publicOrigin: `http://${host}:${publicServer.address().port}`,
-        privateOrigin: `http://${host}:${privateServer.address().port}`,
+        publicOrigin: `http://${host}:${/** @type {import('node:net').AddressInfo} */ (publicServer.address()).port}`,
+        privateOrigin: `http://${host}:${/** @type {import('node:net').AddressInfo} */ (privateServer.address()).port}`,
       };
     },
     async close() {

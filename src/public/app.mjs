@@ -20,11 +20,11 @@ const els = {
   disputedList: document.getElementById('disputed-list'),
   forecastList: document.getElementById('forecast-list'),
   placeList: document.getElementById('place-list'),
-  areaSelect: document.getElementById('area-select'),
+  areaSelect: /** @type {HTMLSelectElement} */ (document.getElementById('area-select')),
   coverageList: document.getElementById('coverage-list'),
   sourcesList: document.getElementById('sources-list'),
   refreshBtn: document.getElementById('btn-refresh'),
-  exportBtn: document.getElementById('btn-export-bundle'),
+  exportBtn: /** @type {HTMLButtonElement} */ (document.getElementById('btn-export-bundle')),
   returnNowBtn: document.getElementById('btn-return-now'),
   stage: document.getElementById('globe-stage'),
   globeMap: document.getElementById('globe-map'),
@@ -53,7 +53,7 @@ function updateGlobe(events, areaMap = globeAreas) {
 }
 
 function showCard(reportId) {
-  const card = [...document.querySelectorAll('.card')].find(
+  const card = [.../** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('.card'))].find(
     (c) => c.dataset.reportId === reportId && !c.closest('[hidden]'),
   );
   if (!card) return;
@@ -425,6 +425,7 @@ async function loadBriefing() {
 
     // Re-read latest persisted state right before committing so a slow tab never undoes a newer suspension.
     state = loadSyncState();
+    /** @type {{ ok: boolean, state: any, error?: string, unknownTime?: boolean, suspended?: boolean }} */
     const res = await applyRefreshWeb(state, {
       authorityRaw,
       manifestRaw,
@@ -546,7 +547,7 @@ document.getElementById('btn-zoom-out').addEventListener('click', () => globe?.z
 document.getElementById('btn-whole-world').addEventListener('click', () => globe?.reset());
 
 els.returnNowBtn.addEventListener('click', () => {
-  document.querySelector('[data-tab="world"]').click();
+  /** @type {HTMLElement} */ (document.querySelector('[data-tab="world"]')).click();
 });
 
 els.refreshBtn?.addEventListener('click', () => {
