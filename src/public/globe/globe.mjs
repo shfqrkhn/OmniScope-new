@@ -239,7 +239,7 @@ export async function createGlobe(container, { onSelect }) {
       move({ zoom: map.getZoom() + step });
     },
     reset() {
-      move({ ...homeView(container), bearing: 0 });
+      move({ ...homeView(container), bearing: 0, pitch: 0 });
     },
     hasAnchor: (areaId) => Boolean(ANCHORS[areaId]),
   };
