@@ -90,15 +90,34 @@ async function runLighthouseChecks(publicOrigin, privateOrigin) {
     // Lighthouse counts recent-input shifts during its first 500 ms viewport-change window.
     await new Promise((resolve) => setTimeout(resolve, 600));
     const pause = () => new Promise((r) => setTimeout(r, 80));
-    await summaryEl.click();
+    // Tab switches run inside startViewTransition; its overlay makes
+    // Puppeteer's click-point check fail mid-transition ("covered by
+    // <html>"). Wait until the target is the element at its own center.
+    const clickWhenReady = async (selector) => {
+      await pptrPage.waitForFunction(
+        (sel) => {
+          const el = document.querySelector(sel);
+          if (!el) return false;
+          el.scrollIntoView({ block: 'center' });
+          const r = el.getBoundingClientRect();
+          if (r.width === 0 || r.height === 0) return false;
+          const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+          return at === el || el.contains(at);
+        },
+        { timeout: 10000 },
+        selector,
+      );
+      await pptrPage.click(selector);
+    };
+    await clickWhenReady('#world-list details summary');
     await pause();
-    await pptrPage.click('[data-tab="place"]');
+    await clickWhenReady('[data-tab="place"]');
     await pause();
-    await pptrPage.click('#btn-return-now');
+    await clickWhenReady('#btn-return-now');
     await pause();
-    await pptrPage.click('[data-tab="sources"]');
+    await clickWhenReady('[data-tab="sources"]');
     await pause();
-    await pptrPage.click('[data-tab="world"]');
+    await clickWhenReady('[data-tab="world"]');
     await pause();
     await flow.endTimespan();
 

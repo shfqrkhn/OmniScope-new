@@ -95,21 +95,6 @@ function showCards(reportIds) {
 
 const GENERATION_RE = /^[0-9a-f]{32}$/;
 
-// Defer the globe's parse/eval cost until the browser is idle so first paint
-// and the briefing list never pay for decoration up front (receipts still
-// deterministic: assets are uniform shell files, fetched identically).
-function scheduleGlobe() {
-  if (globeStarted) return;
-  const kick = () => {
-    void startGlobe();
-  };
-  if (typeof globalThis.requestIdleCallback === 'function') {
-    globalThis.requestIdleCallback(kick, { timeout: 2000 });
-  } else {
-    globalThis.setTimeout(kick, 0);
-  }
-}
-
 async function startGlobe() {
   if (globeStarted) return;
   globeStarted = true;
@@ -380,7 +365,7 @@ function renderProjected(manifest, bundle, nowIso) {
     ],
     areaMap,
   );
-  scheduleGlobe();
+  startGlobe();
 
   els.areaSelect.replaceChildren(
     ...bundle.areas.map((a) => {
