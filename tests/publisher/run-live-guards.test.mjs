@@ -496,6 +496,19 @@ test('P2-1r: lock helpers — release never touches a successor lock; own releas
   }
 });
 
+test('P2-2r: release rejects path-traversal tokens without touching the lock', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'omniscope-lock-'));
+  try {
+    const lockPath = join(dir, 'publisher.lock');
+    writeFileSync(lockPath, '1:/../pwned\n', 'utf8');
+    releasePublisherLock(lockPath, '1:/../pwned');
+    assert.equal(readFileSync(lockPath, 'utf8').trim(), '1:/../pwned');
+    assert.equal(existsSync(join(dir, 'pwned')), false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('P2-5r: dead-holder publisher lock is reclaimed', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'omniscope-lock-'));
   const real = globalThis.fetch;

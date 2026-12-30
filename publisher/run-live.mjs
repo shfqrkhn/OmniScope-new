@@ -888,7 +888,15 @@ export function acquirePublisherLock(lockPath) {
     }
     if (!dead) throw publisherLockHeldError(lockPath);
     const trash = `${lockPath}.stale-${process.pid}-${crypto.randomBytes(4).toString('hex')}`;
-    renameSync(lockPath, trash);
+    try {
+      renameSync(lockPath, trash);
+    } catch {
+      if (!existsSync(lockPath)) {
+        acquire();
+        return token;
+      }
+      throw publisherLockHeldError(lockPath);
+    }
     let claimed;
     try {
       claimed = readFileSync(trash, 'utf8');
@@ -903,7 +911,12 @@ export function acquirePublisherLock(lockPath) {
       try {
         linkSync(trash, lockPath);
         unlinkSync(trash);
-      } catch {}
+      } catch {
+        try {
+          writeFileSync(lockPath, claimed, { encoding: 'utf8', flag: 'wx' });
+          unlinkSync(trash);
+        } catch {}
+      }
       throw publisherLockHeldError(lockPath);
     }
     try {
@@ -922,6 +935,8 @@ export function acquirePublisherLock(lockPath) {
 }
 
 export function releasePublisherLock(lockPath, token) {
+  // Trusted-caller API, but never let a token shape steer paths (pass-2r).
+  if (typeof token !== 'string' || !/^\d+:[A-Za-z0-9_-]+$/.test(token)) return;
   let current;
   try {
     current = readFileSync(lockPath, 'utf8');
@@ -929,7 +944,7 @@ export function releasePublisherLock(lockPath, token) {
     return; // absent: nothing to release (never throws, never touches others)
   }
   if (current.trim() !== token) return; // successor's lock: verify-before-rename no-op
-  const releaseTrash = `${lockPath}.release-${token.split(':')[1]}`;
+  const releaseTrash = `${lockPath}.release-${process.pid}-${crypto.randomBytes(4).toString('hex')}`;
   try {
     renameSync(lockPath, releaseTrash);
   } catch {
