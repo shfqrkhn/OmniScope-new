@@ -2,6 +2,9 @@
  * Runs Stryker core mutation testing across domain, crypto, schema3, and sync-core
  * modules and writes a commit- and dist-artifact-bound run record under
  * tmp/runs/stryker-core-mutation.json.
+ * stryker.config.json sets inPlace:true — Stryker 10's sandbox tsconfig
+ * preprocessor calls ts.parseConfigFileTextToJson, removed in TypeScript 7;
+ * inPlace skips that rewrite (our tsconfig has no extends/references).
  */
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';

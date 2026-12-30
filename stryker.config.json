@@ -12,6 +12,7 @@
     "src/client/sync-core.mjs",
     "src/schema3/web-verify.mjs"
   ],
+  "inPlace": true,
   "coverageAnalysis": "off",
   "concurrency": 6,
   "timeoutMS": 15000,
