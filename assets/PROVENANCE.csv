@@ -1,7 +1,8 @@
 assetPath,creatorOrTool,sourceUrl,licenceSpdx,commercialRightsVerified,attributionText,aiAssistedFlag,sha256
-node_modules/maplibre-gl/dist/maplibre-gl-worker.mjs,MapLibre contributors,https://github.com/maplibre/maplibre-gl-js,BSD-3-Clause,true,Copyright MapLibre contributors,false,03106a5a6e0cff7d459d36f6ca0c3fdea15cfcacec85b5ad19370a49512de598
-node_modules/maplibre-gl/dist/maplibre-gl.css,MapLibre contributors,https://github.com/maplibre/maplibre-gl-js,BSD-3-Clause,true,Copyright MapLibre contributors,false,a90798a1953017790e590f7e1bd35ff103a8a4263972cb47290b78adf86f8c20
-node_modules/maplibre-gl/dist/maplibre-gl.mjs,MapLibre contributors,https://github.com/maplibre/maplibre-gl-js,BSD-3-Clause,true,Copyright MapLibre contributors,false,3e7652abcc851c11130c2cf8420466a6406fa21005b7dead60c3cbd822daf5f9
+node_modules/maplibre-gl/LICENSE.txt,MapLibre contributors,https://github.com/maplibre/maplibre-gl-js,BSD-3-Clause,true,Copyright MapLibre contributors,false,ee5fc05a0677eaf69601d2c7db0d9ecd6cc27c3abc1d0733bc9ed34707cf8ef2
+node_modules/maplibre-gl/dist/maplibre-gl-worker.mjs,MapLibre contributors,https://github.com/maplibre/maplibre-gl-js,BSD-3-Clause,true,Copyright MapLibre contributors,false,14531afed0d916ee11ae33d6be255a0ed815e705f4215cf7bf742c871290f850
+node_modules/maplibre-gl/dist/maplibre-gl.css,MapLibre contributors,https://github.com/maplibre/maplibre-gl-js,BSD-3-Clause,true,Copyright MapLibre contributors,false,6ab12996c35314b14b2d5fdb0a151bc40c20a94a3b8ef02128c8e82202ce6cf2
+node_modules/maplibre-gl/dist/maplibre-gl.mjs,MapLibre contributors,https://github.com/maplibre/maplibre-gl-js,BSD-3-Clause,true,Copyright MapLibre contributors,false,69aabd76b8f12c0ea23ad7baa1aa2450bf03779260c27cec184c17db25468dbc
 src/client/storage.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,beb46bc1aece5e90a8b388ee22dc3be07b0533c71574e31ce7d32782df401549
 src/client/sync-core.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,210370285236d4452debcc754da40775789bf1cf17266a7b5716c56a04f1b485
 src/client/web-sync.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,c368dd27d9994b51f66a175fe794605fd42261b97f3fda536911d48ea94debb7

@@ -98,6 +98,7 @@ export function verifyProvenanceLedger({ write = false } = {}) {
     'node_modules/maplibre-gl/dist/maplibre-gl.mjs',
     'node_modules/maplibre-gl/dist/maplibre-gl-worker.mjs',
     'node_modules/maplibre-gl/dist/maplibre-gl.css',
+    'node_modules/maplibre-gl/LICENSE.txt',
     ...walkFiles(resolve(ROOT, 'src/public')).map((f) => relative(ROOT, f).replace(/\\/g, '/')),
     ...walkFiles(resolve(ROOT, 'src/private')).map((f) => relative(ROOT, f).replace(/\\/g, '/')),
   ];
@@ -174,7 +175,7 @@ export async function runReleaseHygiene({ updateProvenance = false } = {}) {
   // 1. Verify the only runtime npm dependency is the pinned globe renderer
   const pkg = JSON.parse(readFileSync(resolve(ROOT, 'package.json'), 'utf8'));
   const runtimeDeps = Object.entries(pkg.dependencies || {}).map(([name, version]) => `${name}@${version}`);
-  const unexpected = runtimeDeps.filter((d) => d !== 'maplibre-gl@6.20.0');
+  const unexpected = runtimeDeps.filter((d) => d !== 'maplibre-gl@6.22.0');
   if (unexpected.length > 0) {
     failures.push(`Runtime dependencies forbidden by constitution: ${unexpected.join(', ')}`);
   }
