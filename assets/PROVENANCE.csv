@@ -6,9 +6,9 @@ src/client/storage.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original 
 src/client/sync-core.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,210370285236d4452debcc754da40775789bf1cf17266a7b5716c56a04f1b485
 src/client/web-sync.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,c368dd27d9994b51f66a175fe794605fd42261b97f3fda536911d48ea94debb7
 src/domain/selection.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,abbae235dedd95d68e4db09dd998dec0518cc356bc05c0d3cccfec42c4b06476
-src/private/app.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,6002028a36fb44db0e1965ce4418e4b9ec01693233a63ec315bb9d2e1b63db02
+src/private/app.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,034ab1152a4e422e20a170fba27573e0f1382dfb8220199d3624a4248dae67c8
 src/private/crypto-backup.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,58f7b62e3374d26e1e13d7b803b3dd0a26a30fbf634b88be4735cc582479ac89
-src/private/index.html,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,88a6a34ee4b6ea2e1bea0441e976db21d54d311fae91fd7fb4cbe0fecb664b7f
+src/private/index.html,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,d2a84bcdbf5f51d04c31134d4e61e0c9ee4fdf2b2d531cee489a2c77fe202dec
 src/private/lessons.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,423da507ccd8d10db8791bf02717cbfccdeaeed4b5ff530176beac78d02ca02e
 src/private/practice.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,b1f30f65180c4fbd4f7f458de214f25b6b80b1ce935ffc7b927d73937047ab76
 src/private/runtime-lockdown.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,0ea2769b17479f8cfc8ac1f9f868e5c72d89ecb3239e1577fa9f70d0569e685d
