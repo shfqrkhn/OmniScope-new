@@ -234,9 +234,15 @@ async function runViewportPseudoL10nPixelAndChaos(publicOrigin, privateOrigin) {
       (document.getElementById('status-live')?.textContent || '').includes('Signature verified'),
     );
     console.log('[Matrix] screenshot page ready');
+    // Settle first: globe mount, tab-switch scrolling, and view transitions
+    // must finish or the round-trip comparison measures timing, not drift.
+    await pmPage.waitForSelector('#globe-stage[data-state="ready"], #globe-stage[data-state="unavailable"]');
     const shotA = PNG.sync.read(await pmPage.screenshot({ fullPage: false }));
+    const scrollYAtA = await pmPage.evaluate(() => window.scrollY);
     await pmPage.click('[data-tab="place"]');
     await pmPage.click('[data-tab="world"]');
+    await pmPage.evaluate((y) => window.scrollTo(0, y), scrollYAtA);
+    await pmPage.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {}))));
     const shotB = PNG.sync.read(await pmPage.screenshot({ fullPage: false }));
     const diff = new PNG({ width: shotA.width, height: shotA.height });
     const diffPixels = pixelmatch(shotA.data, shotB.data, diff.data, shotA.width, shotA.height, { threshold: 0.1 });
