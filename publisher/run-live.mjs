@@ -9,7 +9,7 @@
  * sources sign a 24h drill reviewDue (never a fabricated review horizon).
  */
 import crypto from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, linkSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BUNDLED_LESSONS } from '../src/private/lessons.mjs';
@@ -851,78 +851,128 @@ async function runLiveDryRunLocked({ liveDir = LIVE_DIR, env = process.env } = {
   return summary;
 }
 
-export async function runLiveDryRun(opts = {}) {
-  const liveDir = opts.liveDir ?? LIVE_DIR;
-  mkdirSync(liveDir, { recursive: true });
-  const lockPath = resolve(liveDir, 'publisher.lock');
+function publisherLockHeldError(lockPath) {
+  return new Error(
+    `Publisher lock held (${lockPath}); another dry run may be in progress — remove it only if no publisher process is running`,
+  );
+}
+
+export function acquirePublisherLock(lockPath) {
   const token = `${process.pid}:${crypto.randomBytes(8).toString('hex')}`;
   const acquire = () => writeFileSync(lockPath, `${token}\n`, { encoding: 'utf8', flag: 'wx' });
   try {
     acquire();
+    return token;
   } catch {
-    // Reclaim only when the recorded holder is verifiably dead (ESRCH), via an
-    // atomic rename-claim so two reclaimers cannot both proceed (pass-2r).
-    // The claimed file's content must still be the dead holder's: a successor
-    // that acquired in the gap is restored, never stolen.
-    let reclaimed = false;
+    // Reclaim only a verifiably dead holder (ESRCH), via atomic rename-claim.
+    // The claimed file must still hold the dead holder's exact content; a
+    // displaced live successor is linked back create-if-absent, never stolen.
+    let deadContent;
     try {
-      const deadContent = readFileSync(lockPath, 'utf8');
-      const heldPid = Number(deadContent.trim().split(':')[0]);
-      let dead = false;
-      if (Number.isInteger(heldPid) && heldPid > 0 && heldPid !== process.pid) {
-        try {
-          process.kill(heldPid, 0);
-        } catch (err) {
-          dead = Boolean(err && err.code === 'ESRCH');
-        }
+      deadContent = readFileSync(lockPath, 'utf8');
+    } catch {
+      if (!existsSync(lockPath)) {
+        acquire();
+        return token;
       }
-      if (dead) {
-        const trash = `${lockPath}.stale-${process.pid}-${crypto.randomBytes(4).toString('hex')}`;
-        renameSync(lockPath, trash);
-        try {
-          if (readFileSync(trash, 'utf8') !== deadContent) {
-            // Displaced a live successor: restore its lock, do not proceed.
-            try {
-              if (!existsSync(lockPath)) renameSync(trash, lockPath);
-            } catch {}
-          } else {
-            acquire();
-            reclaimed = true;
-          }
-        } finally {
-          try {
-            if (reclaimed) unlinkSync(trash);
-          } catch {}
-        }
-      }
-    } catch {}
-    if (!reclaimed) {
-      throw new Error(
-        `Publisher lock held (${lockPath}); another dry run may be in progress — remove it only if no publisher process is running`,
-      );
+      throw publisherLockHeldError(lockPath);
     }
+    const heldPid = Number(deadContent.trim().split(':')[0]);
+    let dead = false;
+    if (Number.isInteger(heldPid) && heldPid > 0 && heldPid !== process.pid) {
+      try {
+        process.kill(heldPid, 0);
+      } catch (err) {
+        dead = Boolean(err && err.code === 'ESRCH');
+      }
+    }
+    if (!dead) throw publisherLockHeldError(lockPath);
+    const trash = `${lockPath}.stale-${process.pid}-${crypto.randomBytes(4).toString('hex')}`;
+    renameSync(lockPath, trash);
+    let claimed;
+    try {
+      claimed = readFileSync(trash, 'utf8');
+    } catch {
+      try {
+        linkSync(trash, lockPath);
+        unlinkSync(trash);
+      } catch {}
+      throw publisherLockHeldError(lockPath);
+    }
+    if (claimed !== deadContent) {
+      try {
+        linkSync(trash, lockPath);
+        unlinkSync(trash);
+      } catch {}
+      throw publisherLockHeldError(lockPath);
+    }
+    try {
+      acquire();
+    } catch {
+      try {
+        unlinkSync(trash);
+      } catch {}
+      throw publisherLockHeldError(lockPath);
+    }
+    try {
+      unlinkSync(trash);
+    } catch {}
+    return token;
   }
+}
+
+export function releasePublisherLock(lockPath, token) {
+  let current;
+  try {
+    current = readFileSync(lockPath, 'utf8');
+  } catch {
+    return; // absent: nothing to release (never throws, never touches others)
+  }
+  if (current.trim() !== token) return; // successor's lock: verify-before-rename no-op
+  const releaseTrash = `${lockPath}.release-${token.split(':')[1]}`;
+  try {
+    renameSync(lockPath, releaseTrash);
+  } catch {
+    return;
+  }
+  let displaced;
+  try {
+    displaced = readFileSync(releaseTrash, 'utf8');
+  } catch {
+    // Restore regardless of read success, create-if-absent only.
+    try {
+      linkSync(releaseTrash, lockPath);
+      unlinkSync(releaseTrash);
+    } catch {}
+    return;
+  }
+  if (displaced.trim() === token) {
+    try {
+      unlinkSync(releaseTrash);
+    } catch {}
+    return;
+  }
+  // Successor displaced between verify and rename: restore create-if-absent.
+  try {
+    linkSync(releaseTrash, lockPath);
+    unlinkSync(releaseTrash);
+  } catch {
+    try {
+      writeFileSync(lockPath, displaced, { encoding: 'utf8', flag: 'wx' });
+      unlinkSync(releaseTrash);
+    } catch {}
+  }
+}
+
+export async function runLiveDryRun(opts = {}) {
+  const liveDir = opts.liveDir ?? LIVE_DIR;
+  mkdirSync(liveDir, { recursive: true });
+  const lockPath = resolve(liveDir, 'publisher.lock');
+  const token = acquirePublisherLock(lockPath);
   try {
     return await runLiveDryRunLocked({ liveDir, env: opts.env ?? process.env });
   } finally {
-    // Claim-then-verify release: rename first so a successor's lock content is
-    // never deleted uncaptured; on mismatch restore only into an absent path
-    // (never overwrite a third holder), else leave the displaced file visible.
-    const releaseTrash = `${lockPath}.release-${token.split(':')[1]}`;
-    try {
-      renameSync(lockPath, releaseTrash);
-      const displaced = readFileSync(releaseTrash, 'utf8');
-      if (displaced.trim() === token) {
-        unlinkSync(releaseTrash);
-      } else if (!existsSync(lockPath)) {
-        try {
-          renameSync(releaseTrash, lockPath);
-        } catch {
-          writeFileSync(lockPath, displaced, { encoding: 'utf8', flag: 'wx' });
-          unlinkSync(releaseTrash);
-        }
-      }
-    } catch {}
+    releasePublisherLock(lockPath, token);
   }
 }
 

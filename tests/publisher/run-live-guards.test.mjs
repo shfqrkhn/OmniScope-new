@@ -12,6 +12,7 @@ import test from 'node:test';
 import * as gov from '../../publisher/adapters/govuk.mjs';
 import { packGeneration } from '../../publisher/pack.mjs';
 import {
+  acquirePublisherLock,
   assertLiveDrillAllowed,
   chainTsunamiReport,
   extractEcccCapFilenames,
@@ -19,6 +20,7 @@ import {
   fetchEcccOffice,
   fetchGovUk,
   fetchTsunami,
+  releasePublisherLock,
   reviewDueFor,
   runLiveDryRun,
   tipAssessableAt,
@@ -471,6 +473,27 @@ test('P2-4r: same-second invalid newest tsunami entry holds the series; untimest
   });
   assert.equal(tiedHeld.reports.length, 0);
   assert.equal(tiedHeld.completeness, 'partial');
+});
+
+test('P2-1r: lock helpers — release never touches a successor lock; own release removes only own lock', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'omniscope-lock-'));
+  try {
+    const lockPath = join(dir, 'publisher.lock');
+    const token = acquirePublisherLock(lockPath);
+    assert.equal(readFileSync(lockPath, 'utf8').trim(), token);
+    // Successor replaces the lock content (displacement): our release is a no-op.
+    const successor = `${process.pid}:successor0successor`;
+    writeFileSync(lockPath, `${successor}\n`, 'utf8');
+    releasePublisherLock(lockPath, token);
+    assert.equal(readFileSync(lockPath, 'utf8').trim(), successor);
+    // Wrong-token release is a no-op; correct-token release removes the lock.
+    releasePublisherLock(lockPath, '9999:wrongwrongwrong1');
+    assert.equal(readFileSync(lockPath, 'utf8').trim(), successor);
+    releasePublisherLock(lockPath, successor);
+    assert.equal(existsSync(lockPath), false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('P2-5r: dead-holder publisher lock is reclaimed', async () => {
