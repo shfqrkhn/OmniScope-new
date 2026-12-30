@@ -57,6 +57,9 @@ async function deriveAesKey(passphrase, saltBytes, iterations) {
   );
 }
 
+// RegExp.test converts its argument to text, so check the type first.
+const isId = (v) => typeof v === 'string' && ID_RE.test(v);
+
 function validatePrivateExportPayload(payload, opts = {}) {
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
     return { ok: false, error: 'Export payload must be an object' };
@@ -87,10 +90,10 @@ function validatePrivateExportPayload(payload, opts = {}) {
   if (!Number.isInteger(prefs.skips) || prefs.skips < 0 || prefs.skips > 2) {
     return { ok: false, error: 'Invalid skips count (0..2)' };
   }
-  if (prefs.savedAreaId !== undefined && !ID_RE.test(prefs.savedAreaId)) {
+  if (prefs.savedAreaId !== undefined && !isId(prefs.savedAreaId)) {
     return { ok: false, error: 'Invalid savedAreaId' };
   }
-  if (prefs.lessonId !== undefined && !ID_RE.test(prefs.lessonId)) {
+  if (prefs.lessonId !== undefined && !isId(prefs.lessonId)) {
     return { ok: false, error: 'Invalid lessonId' };
   }
 
@@ -104,10 +107,11 @@ function validatePrivateExportPayload(payload, opts = {}) {
     if (ks.length !== 3 || !ks.includes('lessonId') || !ks.includes('last') || !ks.includes('rating')) {
       return { ok: false, error: 'Practice row keys invalid' };
     }
-    if (!ID_RE.test(row.lessonId) || seenLessons.has(row.lessonId)) {
+    if (!isId(row.lessonId) || seenLessons.has(row.lessonId)) {
       return { ok: false, error: 'Invalid or duplicate Practice.lessonId' };
     }
-    if (!UTC_ISO_RE.test(row.last)) return { ok: false, error: 'Invalid Practice.last timestamp' };
+    if (typeof row.last !== 'string' || !UTC_ISO_RE.test(row.last))
+      return { ok: false, error: 'Invalid Practice.last timestamp' };
     if (row.rating !== 'repeat' && row.rating !== 'ready') return { ok: false, error: 'Invalid Practice.rating' };
     seenLessons.add(row.lessonId);
   }

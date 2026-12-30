@@ -129,3 +129,24 @@ test('P5/P6 French practice enforces adaptation off by default, opt-in skip/paus
   assert.equal(erased.practice.length, 0);
   assert.equal(erased.preferences.adaptation, false);
 });
+
+test('restore fields that must be text reject numbers and arrays', async () => {
+  const stamp = '2030-01-01T10:00:00Z';
+  const base = {
+    schema: 1,
+    spec: 'OS-1.0-rc8',
+    exported: stamp,
+    preferences: { schema: 1, adaptation: false, paused: false, skips: 0 },
+    practice: [],
+  };
+  const row = { lessonId: 'fr_01', last: stamp, rating: 'ready' };
+  const bad = [
+    { ...base, preferences: { ...base.preferences, savedAreaId: 123 } },
+    { ...base, preferences: { ...base.preferences, lessonId: ['fr_01'] } },
+    { ...base, practice: [{ ...row, lessonId: 7 }] },
+    { ...base, practice: [{ ...row, last: [stamp] }] },
+  ];
+  for (const payload of bad) {
+    await assert.rejects(encryptPrivateExport(payload, 'correct-horse-battery-staple'), JSON.stringify(payload));
+  }
+});
