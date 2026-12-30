@@ -56,44 +56,66 @@ export function parseTsunamiAtomXml(xmlText, opts = {}) {
   if (cleanXml.includes('<!--')) {
     return { ok: false, error: 'Malformed unclosed XML comment rejected' };
   }
-  const entry = extractTag(cleanXml, 'entry');
-  if (!entry) return { ok: false, error: 'No <entry> in Tsunami Atom feed' };
+  const entryBlocks = [...cleanXml.matchAll(/<entry(?:\s[^>]*)?>[\s\S]*?<\/entry>/gi)].map((m) => m[0]);
+  if (!entryBlocks.length) return { ok: false, error: 'No <entry> in Tsunami Atom feed' };
 
-  const idRaw = extractTag(entry, 'id');
-  const titleRaw = extractTag(entry, 'title');
-  const updatedRaw = extractTag(entry, 'updated');
-  const summaryRaw = extractTag(entry, 'summary') || '';
   const authorBlock = extractTag(cleanXml, 'author') || '';
   const authorName = stripHtmlTags(extractTag(authorBlock, 'name') || 'NOAA NWS Tsunami Warning Center');
-  const bulletinUrl = extractLinkHref(entry, 'alternate') || extractLinkHref(entry, 'related');
 
-  const updatedUtc = toUtcIsoFloor(updatedRaw);
-  if (!idRaw || !titleRaw || !updatedUtc || !bulletinUrl) {
-    return { ok: false, error: 'Tsunami Atom entry missing required fields' };
-  }
-  let parsedUrl;
-  try {
-    parsedUrl = new URL(bulletinUrl);
-  } catch {
-    return { ok: false, error: 'Invalid Tsunami bulletin URL' };
-  }
-  if (
-    parsedUrl.protocol !== 'https:' ||
-    parsedUrl.hostname !== 'www.tsunami.gov' ||
-    parsedUrl.search ||
-    parsedUrl.hash
-  ) {
-    return { ok: false, error: 'Tsunami URL fails strict HTTPS host/no-query invariant' };
+  // A feed is a bulletin series: the latest valid entry governs the series.
+  // Older entries are history, not separate events (B3).
+  function parseEntry(entry) {
+    const idRaw = extractTag(entry, 'id');
+    const titleRaw = extractTag(entry, 'title');
+    const updatedRaw = extractTag(entry, 'updated');
+    const summaryRaw = extractTag(entry, 'summary') || '';
+    const bulletinUrl = extractLinkHref(entry, 'alternate') || extractLinkHref(entry, 'related');
+    const updatedUtc = toUtcIsoFloor(updatedRaw);
+    if (!idRaw || !titleRaw || !updatedUtc || !bulletinUrl) return null;
+    let parsedUrl;
+    try {
+      parsedUrl = new URL(bulletinUrl);
+    } catch {
+      return null;
+    }
+    if (
+      parsedUrl.protocol !== 'https:' ||
+      parsedUrl.hostname !== 'www.tsunami.gov' ||
+      parsedUrl.search ||
+      parsedUrl.hash
+    ) {
+      return null;
+    }
+    return {
+      idRaw,
+      titleRaw,
+      summaryRaw,
+      bulletinUrl,
+      updatedUtc,
+      updatedMs: Date.parse(updatedUtc),
+    };
   }
 
-  const cleanTitle = stripHtmlTags(titleRaw).slice(0, 120);
-  const cleanSummary = stripHtmlTags(summaryRaw).slice(0, 500) || cleanTitle;
+  let best = null;
+  for (const block of entryBlocks) {
+    const parsed = parseEntry(block);
+    if (!parsed) continue;
+    if (!best || parsed.updatedMs > best.updatedMs || (parsed.updatedMs === best.updatedMs && parsed.idRaw > best.idRaw)) {
+      best = parsed;
+    }
+  }
+  if (!best) return { ok: false, error: 'Tsunami Atom entry missing required fields' };
+
+  const { idRaw, bulletinUrl, updatedUtc } = best;
+  const cleanTitle = stripHtmlTags(best.titleRaw).slice(0, 120);
+  const cleanSummary = stripHtmlTags(best.summaryRaw).slice(0, 500) || cleanTitle;
   const shortHash = crypto.createHash('sha256').update(idRaw, 'utf8').digest('hex').slice(0, 16);
   const expMs = Date.parse(updatedUtc) + (opts.ttlSec ?? 86400) * 1000;
   const expiresUtc = new Date(expMs).toISOString().replace('.000Z', 'Z');
 
   return {
     ok: true,
+    bulletinId: idRaw,
     report: {
       id: `tsunami_${shortHash}`,
       eventId: opts.eventId || `evt_tsunami_${shortHash}`,

@@ -32,7 +32,7 @@ async function run(liveDir, files) {
     return new Response('', { status: 404 });
   };
   try {
-    await runLiveDryRun({ liveDir });
+    await runLiveDryRun({ liveDir, env: { OMNISCOPE_LIVE_DRILL_ACK: 'local-dry-run-only' } });
   } finally {
     globalThis.fetch = real;
   }

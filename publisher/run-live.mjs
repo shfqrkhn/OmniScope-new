@@ -5,17 +5,19 @@
  * generation, and writes output strictly under gitignored `.live/`.
  *
  * NOT a production publisher: no redistribution clearance is implied; output remains local.
+ * Live fetching requires OMNISCOPE_LIVE_DRILL_ACK=local-dry-run-only; pending-rights
+ * sources sign a 24h drill reviewDue (never a fabricated review horizon).
  */
 import crypto from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BUNDLED_LESSONS } from '../src/private/lessons.mjs';
 import { classifyEcccHourStatus, linkCapEntries, parseEcccCapXml } from './adapters/eccc-cap.mjs';
-import { normalizeGovUkContent } from './adapters/govuk.mjs';
+import { compareGovUkEdit, normalizeGovUkContent } from './adapters/govuk.mjs';
 import { parseTsunamiAtomXml } from './adapters/tsunami-atom.mjs';
 import { packGeneration } from './pack.mjs';
-import { scoreGovUk, scoreTsunami } from './rubric.mjs';
+import { isTsunamiNoThreat, scoreGovUk, scoreTsunami } from './rubric.mjs';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const LIVE_DIR = resolve(ROOT, '.live');
@@ -39,6 +41,90 @@ function nowUtcSec(offsetSec = 0) {
 
 function sha256Hex(str) {
   return crypto.createHash('sha256').update(str, 'utf8').digest('hex');
+}
+
+export const LIVE_DRILL_ACK = 'local-dry-run-only';
+
+// Mirrors docs/operations/source-rights-register.md. Change a row to
+// { status: 'approved', reviewDue } ONLY on dated owner sign-off, in both places.
+const SOURCE_REVIEW = {
+  src_eccc: { status: 'pending' },
+  src_tsunami: { status: 'pending-reserve' },
+  src_govuk: { status: 'pending' },
+};
+
+export function assertLiveDrillAllowed(env = process.env) {
+  if (!env || env.OMNISCOPE_LIVE_DRILL_ACK !== LIVE_DRILL_ACK) {
+    throw new Error(
+      'Live publisher HOLD: set OMNISCOPE_LIVE_DRILL_ACK=local-dry-run-only to acknowledge this local drill (rights sign-off still pending per docs/operations/source-rights-register.md)',
+    );
+  }
+}
+
+export function reviewDueFor(sourceId, issuedIso) {
+  const row = SOURCE_REVIEW[sourceId];
+  if (row && row.status === 'approved') {
+    if (!(Date.parse(row.reviewDue) > Date.parse(issuedIso))) {
+      throw new Error(`Approved reviewDue for ${sourceId} is not after issued; register renewal required`);
+    }
+    return row.reviewDue;
+  }
+  // Pending rights: a short drill expiry, disclosed in source credit — the
+  // snapshot self-suspends within a day instead of impersonating reviewed rights.
+  return new Date(Date.parse(issuedIso) + 24 * 3600 * 1000).toISOString().replace('.000Z', 'Z');
+}
+
+export function tipAssessableAt(report, issuedMs) {
+  return Boolean(report) && report.issuerState === 'active' && Date.parse(report.expires) > issuedMs;
+}
+
+export function verifyPriorManifestOnDisk(liveDir, priorGeneration, priorHash) {
+  const p = resolve(liveDir, 'public', 'manifests', `${priorGeneration}.json`);
+  if (!existsSync(p)) return false;
+  return sha256Hex(readFileSync(p, 'utf8')) === priorHash;
+}
+
+export function writePublisherState(stateFile, state) {
+  const tmp = `${stateFile}.tmp-${process.pid}`;
+  writeFileSync(tmp, JSON.stringify(state, null, 2), 'utf8');
+  renameSync(tmp, stateFile);
+}
+
+export function chainTsunamiReport(fresh, priorTip, { isCancellation = false } = {}) {
+  if (!priorTip) return isCancellation ? { action: 'skip' } : { action: 'fresh', report: fresh };
+  if (Date.parse(fresh.published) <= Date.parse(priorTip.published)) return { action: 'skip' };
+  const revision = priorTip.revision + 1;
+  return {
+    action: 'chain',
+    report: {
+      ...fresh,
+      id: `${fresh.id}_r${revision}`,
+      eventId: priorTip.eventId,
+      revision,
+      supersedesId: priorTip.id,
+      issuerState: isCancellation ? 'withdrawn' : 'active',
+    },
+  };
+}
+
+export function extractGovUkAlternateLinks(atomText) {
+  const links = [];
+  const re = /<link\b[^>]*rel=["']alternate["'][^>]*href=["'](https:\/\/www\.gov\.uk\/[^"'?#]+)["']/gi;
+  for (const m of atomText.matchAll(re)) {
+    const path = new URL(m[1]).pathname;
+    if (!links.includes(path)) links.push(path);
+  }
+  return links;
+}
+
+export function extractEcccCapFilenames(html) {
+  const names = [];
+  const re = /href="([^"]+\.cap)"/gi;
+  for (const m of html.matchAll(re)) {
+    const fname = m[1];
+    if (!fname.includes('/') && !fname.includes('..') && !names.includes(fname)) names.push(fname);
+  }
+  return names;
 }
 
 function loadOrCreateSigningKey(liveDir) {
@@ -95,34 +181,102 @@ async function safeFetchText(urlStr, allowedHosts, maxBytes = 512_000, timeoutMs
   }
 }
 
-async function fetchGovUk(issued, retrieved) {
+export async function fetchGovUk(issued, retrieved, { fetcher = safeFetchText, priorReports = [], priorDocs = {} } = {}) {
   const hosts = ['www.gov.uk', 'content-api.publishing.service.gov.uk', 'www.nationalarchives.gov.uk'];
   const reports = [];
   const diagnostics = [];
+  const fetchedDocs = {};
+  const storeDoc = (doc) => {
+    if (doc && typeof doc.content_id === 'string') {
+      fetchedDocs[doc.content_id] = {
+        content_id: doc.content_id,
+        base_path: doc.base_path,
+        title: doc.title,
+        description: doc.description,
+        first_published_at: doc.first_published_at,
+        public_updated_at: doc.public_updated_at,
+        withdrawn_notice: doc.withdrawn_notice ?? null,
+        details: { body: doc.details?.body },
+      };
+    }
+  };
   try {
-    const feed = await safeFetchText('https://www.gov.uk/search/news-and-communications.atom', hosts, 512_000);
+    const feed = await fetcher('https://www.gov.uk/search/news-and-communications.atom', hosts, 512_000);
     if (feed.status !== 200) {
-      return { state: 'failed', completeness: 'unknown', reports, diagnostics: [`GOV.UK Atom HTTP ${feed.status}`] };
+      return { state: 'failed', completeness: 'unknown', reports, diagnostics: [`GOV.UK Atom HTTP ${feed.status}`], fetchedDocs };
     }
-    const links = [];
-    const re = /<link\b[^>]*rel=["']alternate["'][^>]*href=["'](https:\/\/www\.gov\.uk\/[^"'?#]+)["']/gi;
-    for (const m of feed.text.matchAll(re)) {
-      if (links.length >= 5) break;
-      const path = new URL(m[1]).pathname;
-      if (!links.includes(path)) links.push(path);
+    const eligible = extractGovUkAlternateLinks(feed.text);
+    if (eligible.length === 0) {
+      return {
+        state: 'ok',
+        completeness: 'partial',
+        reports,
+        diagnostics: [...diagnostics, 'GOV.UK feed yielded no eligible items'],
+        fetchedDocs,
+      };
     }
+    let partial = eligible.length > 5;
+    if (partial) diagnostics.push(`GOV.UK feed truncated: examining 5 of ${eligible.length} eligible items`);
+    const links = eligible.slice(0, 5);
     const expires = new Date(Date.parse(issued) + 48 * 3600 * 1000).toISOString().replace('.000Z', 'Z');
-    let partial = false;
     for (const basePath of links) {
       try {
         const apiUrl = `https://www.gov.uk/api/content${basePath}`;
-        const itemRes = await safeFetchText(apiUrl, hosts, 256_000);
+        const itemRes = await fetcher(apiUrl, hosts, 256_000);
         if (itemRes.status !== 200) {
           partial = true;
           diagnostics.push(`GOV.UK item ${basePath} HTTP ${itemRes.status}`);
           continue;
         }
         const doc = JSON.parse(itemRes.text);
+        storeDoc(doc);
+        const safeId = String(doc.content_id || '')
+          .replace(/[^A-Za-z0-9_-]/g, '_')
+          .slice(0, 48);
+        const priorReport =
+          (doc.content_id && priorReports.find((r) => r.eventId === `evt_govuk_${safeId}`)) ||
+          priorReports.find((r) => r.url === `https://www.gov.uk${basePath}`);
+        const orgs = (Array.isArray(doc.links?.organisations) ? doc.links.organisations : [])
+          .map((o) => (o && typeof o.title === 'string' ? o.title : null))
+          .filter(Boolean);
+        const orgSuffix = orgs.length > 0 ? ` Issued by ${orgs.join(', ')}.` : '';
+
+        if (doc.withdrawn_notice != null) {
+          const priorDoc = doc.content_id ? priorDocs[doc.content_id] : undefined;
+          if (priorReport && priorDoc) {
+            const cmp = compareGovUkEdit(priorDoc, doc, priorReport, { retrieved, expires });
+            if (cmp.state === 'withdrawn') {
+              reports.push({ ...cmp.report, reason: `${cmp.report.reason}${orgSuffix}` });
+            } else {
+              partial = true;
+              diagnostics.push(`GOV.UK withdrawal held for ${basePath} (${cmp.state})`);
+            }
+          } else {
+            partial = true;
+            diagnostics.push(`GOV.UK withdrawal for untracked prior ${basePath}; cannot chain without reviewed predecessor`);
+          }
+          continue;
+        }
+
+        if (priorReport) {
+          const priorDoc = doc.content_id ? priorDocs[doc.content_id] : undefined;
+          if (!priorDoc) {
+            partial = true;
+            diagnostics.push(`GOV.UK prior body unavailable for ${basePath}; edit unverifiable, prior carried`);
+            continue;
+          }
+          const cmp = compareGovUkEdit(priorDoc, doc, priorReport, { retrieved, expires });
+          if (cmp.state === 'unchanged') {
+            // Carried prior revision stands; nothing new to publish.
+          } else if (cmp.state === 'revised') {
+            reports.push({ ...cmp.report, reason: `${cmp.report.reason}${orgSuffix}` });
+          } else {
+            partial = true;
+            diagnostics.push(`GOV.UK substantive edit held for human review ${basePath}`);
+          }
+          continue;
+        }
+
         const rubric = scoreGovUk({ documentType: doc.document_type, title: doc.title });
         const norm = normalizeGovUkContent(doc, {
           retrieved,
@@ -130,7 +284,7 @@ async function fetchGovUk(issued, retrieved) {
           areaIds: ['GB'],
           impact: rubric.impact,
           reach: rubric.reach,
-          reason: rubric.reason,
+          reason: `${rubric.reason}${orgSuffix}`,
         });
         if (!norm.ok) {
           partial = true;
@@ -146,13 +300,13 @@ async function fetchGovUk(issued, retrieved) {
         diagnostics.push(`GOV.UK item ${basePath} error: ${err.message}`);
       }
     }
-    return { state: 'ok', completeness: partial ? 'partial' : 'complete', reports, diagnostics };
+    return { state: 'ok', completeness: partial ? 'partial' : 'complete', reports, diagnostics, fetchedDocs };
   } catch (err) {
-    return { state: 'failed', completeness: 'unknown', reports, diagnostics: [`GOV.UK error: ${err.message}`] };
+    return { state: 'failed', completeness: 'unknown', reports, diagnostics: [`GOV.UK error: ${err.message}`], fetchedDocs };
   }
 }
 
-async function fetchTsunami(issued, retrieved) {
+export async function fetchTsunami(issued, retrieved, { fetcher = safeFetchText } = {}) {
   const hosts = ['www.tsunami.gov', 'www.weather.gov'];
   const urls = ['https://www.tsunami.gov/events/xml/PHEBAtom.xml', 'https://www.tsunami.gov/events/xml/PAAQAtom.xml'];
   const reports = [];
@@ -160,8 +314,9 @@ async function fetchTsunami(issued, retrieved) {
   let anyOk = false;
   let anyFailed = false;
   for (const url of urls) {
+    const series = url.includes('PAAQ') ? 'PAAQ' : 'PHEB';
     try {
-      const res = await safeFetchText(url, hosts, 256_000);
+      const res = await fetcher(url, hosts, 256_000);
       if (res.status !== 200) {
         anyFailed = true;
         diagnostics.push(`Tsunami ${url} HTTP ${res.status}`);
@@ -169,19 +324,23 @@ async function fetchTsunami(issued, retrieved) {
       }
       anyOk = true;
       // Only treat bulletins published within the last 7 days as active in-time alerts.
+      // One stable event per bulletin series so updates/cancels can chain (B3).
       const parsed = parseTsunamiAtomXml(res.text, {
         retrieved,
         ttlSec: 7 * 86400,
         areaIds: ['W'],
+        eventId: `evt_tsunami_${series}`,
       });
       if (!parsed.ok) {
-        diagnostics.push(`Tsunami parse note (${url}): ${parsed.error}`);
+        anyFailed = true;
+        diagnostics.push(`Tsunami parse failed (${url}): ${parsed.error}`);
         continue;
       }
       const rubric = scoreTsunami({ title: parsed.report.title, summary: parsed.report.summary });
       const r = { ...parsed.report, impact: rubric.impact, reach: rubric.reach, reason: rubric.reason };
+      const isCancellation = isTsunamiNoThreat({ title: r.title, summary: r.summary });
       if (Date.parse(r.published) <= Date.parse(retrieved) && Date.parse(r.expires) > Date.parse(issued)) {
-        reports.push(r);
+        reports.push({ report: r, series, isCancellation });
       } else {
         diagnostics.push(
           `Tsunami latest bulletin older than 7d window (${r.published}) — omitted from active headlines.`,
@@ -196,7 +355,7 @@ async function fetchTsunami(issued, retrieved) {
   return { state: 'ok', completeness: anyFailed ? 'partial' : 'complete', reports, diagnostics };
 }
 
-async function fetchEcccOffice(office, areaId, issued, retrieved) {
+export async function fetchEcccOffice(office, areaId, issued, retrieved, { fetcher = safeFetchText } = {}) {
   const hosts = ['dd.weather.gc.ca', 'eccc-msc.github.io'];
   const reports = [];
   const diagnostics = [];
@@ -209,7 +368,7 @@ async function fetchEcccOffice(office, areaId, issued, retrieved) {
 
   try {
     const officeUrl = `https://dd.weather.gc.ca/today/alerts/cap/${ymd}/${office}/`;
-    const officeRes = await safeFetchText(officeUrl, hosts, 128_000);
+    const officeRes = await fetcher(officeUrl, hosts, 128_000);
     const parentOk = officeRes.status === 200;
     let partial = false;
 
@@ -219,19 +378,16 @@ async function fetchEcccOffice(office, areaId, issued, retrieved) {
     ];
     let anyHourOk = false;
     const capUrls = [];
+    const eligibleNames = new Set();
 
     for (const hourUrl of hourCandidates) {
-      const hourRes = await safeFetchText(hourUrl, hosts, 256_000);
+      const hourRes = await fetcher(hourUrl, hosts, 256_000);
       const cls = classifyEcccHourStatus(hourRes.status, parentOk);
       if (cls === 'ok') {
         anyHourOk = true;
-        const capRe = /href="([^"]+\.cap)"/gi;
-        for (const m of hourRes.text.matchAll(capRe)) {
-          if (capUrls.length >= 3) break;
-          const fname = m[1];
-          if (!fname.includes('/') && !fname.includes('..')) {
-            capUrls.push(`${hourUrl}${fname}`);
-          }
+        for (const fname of extractEcccCapFilenames(hourRes.text)) {
+          eligibleNames.add(fname);
+          if (capUrls.length < 3) capUrls.push(`${hourUrl}${fname}`);
         }
         if (capUrls.length >= 3) break;
       } else if (cls === 'empty_hour') {
@@ -245,10 +401,16 @@ async function fetchEcccOffice(office, areaId, issued, retrieved) {
     if (!anyHourOk && !parentOk) {
       return { state: 'failed', completeness: 'unknown', reports, diagnostics };
     }
+    if (eligibleNames.size > capUrls.length) {
+      partial = true;
+      diagnostics.push(
+        `ECCC ${office} listing truncated: examining ${capUrls.length} of ${eligibleNames.size} eligible CAP files`,
+      );
+    }
 
     for (const capUrl of capUrls) {
       try {
-        const capRes = await safeFetchText(capUrl, hosts, 256_000);
+        const capRes = await fetcher(capUrl, hosts, 256_000);
         if (capRes.status !== 200) {
           partial = true;
           continue;
@@ -301,14 +463,28 @@ function loadPublisherState(liveDir) {
   return JSON.parse(readFileSync(STATE_FILE, 'utf8'));
 }
 
-export async function runLiveDryRun({ liveDir = LIVE_DIR } = {}) {
+export async function runLiveDryRun({ liveDir = LIVE_DIR, env = process.env } = {}) {
+  assertLiveDrillAllowed(env);
   const PUB_DIR = resolve(liveDir, 'public');
   const STATE_FILE = resolve(liveDir, 'publisher-state.json');
+  const prevState = loadPublisherState(liveDir);
+  if (
+    prevState.priorGeneration &&
+    !verifyPriorManifestOnDisk(liveDir, prevState.priorGeneration, prevState.priorManifestHash)
+  ) {
+    throw new Error(
+      'Prior manifest missing or hash mismatch on disk; refusing to publish from corrupt publisher state',
+    );
+  }
+  if (!existsSync(resolve(liveDir, 'signing-key.json')) && prevState.priorGeneration) {
+    throw new Error(
+      'Signing key missing after published generations; refusing silent rotation under the same keyId (restore the key file or rotate via owner act)',
+    );
+  }
   mkdirSync(resolve(PUB_DIR, 'manifests'), { recursive: true });
   mkdirSync(resolve(PUB_DIR, 'bundles'), { recursive: true });
 
   const signingKey = loadOrCreateSigningKey(liveDir);
-  const prevState = loadPublisherState(liveDir);
 
   const retrieved = nowUtcSec(-2);
   let issued = nowUtcSec(0);
@@ -320,10 +496,12 @@ export async function runLiveDryRun({ liveDir = LIVE_DIR } = {}) {
     }
   }
   const validUntil = new Date(Date.parse(issued) + 48 * 3600 * 1000).toISOString().replace('.000Z', 'Z');
-  const reviewDue = new Date(Date.parse(issued) + 180 * 86400 * 1000).toISOString().replace('.000Z', 'Z');
 
   const [govuk, tsunami, ecccQc, ecccOn] = await Promise.all([
-    fetchGovUk(issued, retrieved),
+    fetchGovUk(issued, retrieved, {
+      priorReports: prevState.priorReports || [],
+      priorDocs: prevState.govukDocs || {},
+    }),
     fetchTsunami(issued, retrieved),
     fetchEcccOffice('CWUL', 'CA_QC', issued, retrieved),
     fetchEcccOffice('CWTO', 'CA_ON', issued, retrieved),
@@ -337,9 +515,10 @@ export async function runLiveDryRun({ liveDir = LIVE_DIR } = {}) {
       isPrimaryAuthority: true,
       reportingGranularity: 'subdivision',
       rightsURL: 'https://eccc-msc.github.io/open-data/licence/readme_en/',
-      credit: 'Environment and Climate Change Canada (End-use Licence — local dry-run only)',
+      credit:
+        'Environment and Climate Change Canada (End-use Licence — local dry-run only). Redistribution rights pending owner sign-off; drill expiry only.',
       checked: issued,
-      reviewDue,
+      reviewDue: reviewDueFor('src_eccc', issued),
       maxAgeSec: 86400,
     },
     {
@@ -349,9 +528,10 @@ export async function runLiveDryRun({ liveDir = LIVE_DIR } = {}) {
       isPrimaryAuthority: true,
       reportingGranularity: 'world',
       rightsURL: 'https://www.weather.gov/disclaimer',
-      credit: 'NOAA / National Weather Service Tsunami Warning System (local dry-run only)',
+      credit:
+        'NOAA / National Weather Service Tsunami Warning System (local dry-run only). Redistribution rights pending owner sign-off; drill expiry only.',
       checked: issued,
-      reviewDue,
+      reviewDue: reviewDueFor('src_tsunami', issued),
       maxAgeSec: 86400,
     },
     {
@@ -361,9 +541,10 @@ export async function runLiveDryRun({ liveDir = LIVE_DIR } = {}) {
       isPrimaryAuthority: true,
       reportingGranularity: 'country',
       rightsURL: 'https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/',
-      credit: 'GOV.UK — Open Government Licence v3 (local dry-run only)',
+      credit:
+        'GOV.UK — Open Government Licence v3 (local dry-run only). Redistribution rights pending owner sign-off; drill expiry only.',
       checked: issued,
-      reviewDue,
+      reviewDue: reviewDueFor('src_govuk', issued),
       maxAgeSec: 86400,
     },
   ];
@@ -429,6 +610,20 @@ export async function runLiveDryRun({ liveDir = LIVE_DIR } = {}) {
     }
   }
 
+  // Tsunami bulletins chain by series: newer bulletin supersedes the prior tip,
+  // a no-threat bulletin withdraws it (B3). Computed before carry-forward so
+  // superseded priors lose their assessments below.
+  const tsunamiEntries = [];
+  for (const entry of tsunami.reports) {
+    const priors = prevState.priorReports.filter(
+      (r) => r.eventId === entry.report.eventId && r.originId === entry.report.originId,
+    );
+    const priorTip = priors.length > 0 ? priors.reduce((a, b) => (b.revision > a.revision ? b : a)) : null;
+    const chained = chainTsunamiReport(entry.report, priorTip, { isCancellation: entry.isCancellation });
+    if (chained.action === 'skip') continue;
+    tsunamiEntries.push({ report: chained.report });
+  }
+
   // Carry forward still-in-time prior reports & assessments verbatim (anti-resurrection & immutability).
   const mandatoryReports = [];
   const mandatoryAssessments = [];
@@ -437,7 +632,11 @@ export async function runLiveDryRun({ liveDir = LIVE_DIR } = {}) {
   const priorAsmtByRep = new Map(prevState.priorAssessments.map((a) => [a.reportId, a]));
 
   const chainKeyOf = (r) => `${r.eventId}\0${r.originId}`;
-  const allChained = [...prevState.priorReports, ...cap.linked.map((e) => e.report)];
+  const allChained = [
+    ...prevState.priorReports,
+    ...cap.linked.map((e) => e.report),
+    ...tsunamiEntries.map((e) => e.report),
+  ];
   const superseded = new Set(allChained.map((r) => r.supersedesId).filter(Boolean));
   // A chain is retired only once every revision is out of time (MPES §6).
   const liveEvents = new Set(
@@ -461,7 +660,7 @@ export async function runLiveDryRun({ liveDir = LIVE_DIR } = {}) {
       mandatoryReports.push(r);
       carriedChainKeys.add(`${r.eventId}\0${r.originId}`);
       carriedReportIds.add(r.id);
-      if (r.issuerState === 'active' && !superseded.has(r.id)) {
+      if (tipAssessableAt(r, issuedMs) && !superseded.has(r.id)) {
         const oldAsmt = priorAsmtByRep.get(r.id);
         const isCovered = r.areaIds.every((aId) => isAreaCovered(r.sourceId, aId, r.domain));
         if (oldAsmt && Date.parse(oldAsmt.until) > issuedMs && (oldAsmt.basis !== 'authority' || isCovered)) {
@@ -485,23 +684,20 @@ export async function runLiveDryRun({ liveDir = LIVE_DIR } = {}) {
   }
 
   // Admit newly fetched reports as optional dependency groups, deduplicating against carried chains & IDs.
-  const freshEntries = [
-    ...cap.linked,
-    ...tsunami.reports.map((report) => ({ report, officialOptions: [] })),
-    ...govuk.reports.map((report) => ({ report, officialOptions: [] })),
-  ];
+  // No live Decisions are created: CAP instruction blocks must never be split
+  // into clipped choices (C2), so officialOptions stays unused here (B6).
+  const freshEntries = [...cap.linked, ...tsunamiEntries, ...govuk.reports.map((report) => ({ report }))];
   const seenFreshChains = new Set(carriedChainKeys);
   const seenFreshIds = new Set(carriedReportIds);
   const optionalGroups = [];
-  const decisions = [];
 
-  for (const { report: r, officialOptions } of freshEntries) {
+  for (const { report: r } of freshEntries) {
     const ck = `${r.eventId}\0${r.originId}`;
     const chained = r.revision > 1 || superseded.has(r.id);
     if ((seenFreshChains.has(ck) && !chained) || seenFreshIds.has(r.id)) continue;
     const isCovered = r.areaIds.every((aId) => isAreaCovered(r.sourceId, aId, r.domain));
     const asmt =
-      r.issuerState === 'active' && !superseded.has(r.id)
+      tipAssessableAt(r, issuedMs) && !superseded.has(r.id)
         ? [
             {
               id: `asmt_${sha256Hex(`${r.id}|${issued}`).slice(0, 16)}`,
@@ -526,33 +722,14 @@ export async function runLiveDryRun({ liveDir = LIVE_DIR } = {}) {
     }
     seenFreshChains.add(ck);
     seenFreshIds.add(r.id);
-
-    if (
-      r.issuerState === 'active' &&
-      !superseded.has(r.id) &&
-      isCovered &&
-      r.impact >= 2 &&
-      officialOptions.length > 0 &&
-      decisions.length < 20
-    ) {
-      const expMs = Date.parse(r.expires);
-      const nextCheckMs = Math.min(expMs, issuedMs + 6 * 3600 * 1000);
-      if (issuedMs <= nextCheckMs && nextCheckMs <= expMs) {
-        decisions.push({
-          id: `dec_${sha256Hex(`${r.eventId}|${r.id}`).slice(0, 16)}`,
-          eventId: r.eventId,
-          evidenceIds: [r.id],
-          options: officialOptions.slice(0, 3),
-          nextCheck: new Date(nextCheckMs).toISOString().replace('.000Z', 'Z'),
-          expires: r.expires,
-        });
-      }
-    }
   }
 
   const nextSeq = prevState.generationSeq + 1;
   const generation = String(nextSeq).padStart(32, '0');
   const mode = prevState.priorGeneration ? 'regular' : 'initial';
+  // Reserve the sequence BEFORE publishing: a crash after payload writes must
+  // never reuse this generation ID with different bytes (B5).
+  writePublisherState(STATE_FILE, { ...prevState, generationSeq: nextSeq });
 
   const packed = packGeneration({
     spec: 'OS-1.0-rc8',
@@ -570,7 +747,7 @@ export async function runLiveDryRun({ liveDir = LIVE_DIR } = {}) {
     optionalGroups,
     links: [],
     lessons: [...BUNDLED_LESSONS],
-    decisions,
+    decisions: [],
     epochChainPrev: prevState.epochChain,
     epochChainComplete: prevState.epochChainComplete,
     signingKey,
@@ -580,19 +757,27 @@ export async function runLiveDryRun({ liveDir = LIVE_DIR } = {}) {
     throw new Error(`Live dry-run pack failed: ${packed.error}`);
   }
 
-  writeFileSync(resolve(PUB_DIR, 'authority.json'), packed.authorityRaw, 'utf8');
-  writeFileSync(
-    resolve(liveDir, 'pinned-key.mjs'),
-    `// Local live dry-run verification key (gitignored, non-production)\nexport const CLOCK_MODE = 'system';\nexport const FIXTURE_CLOCK_ISO = null;\nexport const PINNED_KEYS = Object.freeze({\n  ${JSON.stringify(signingKey.keyId)}: ${JSON.stringify(signingKey.publicKeyRaw.toString('hex'))},\n});\n`,
-    'utf8',
-  );
+  const writePinnedKey = () =>
+    writeFileSync(
+      resolve(liveDir, 'pinned-key.mjs'),
+      `// Local live dry-run verification key (gitignored, non-production)\nexport const CLOCK_MODE = 'system';\nexport const FIXTURE_CLOCK_ISO = null;\nexport const PINNED_KEYS = Object.freeze({\n  ${JSON.stringify(signingKey.keyId)}: ${JSON.stringify(signingKey.publicKeyRaw.toString('hex'))},\n});\n`,
+      'utf8',
+    );
 
   if (!packed.suspended) {
-    writeFileSync(resolve(PUB_DIR, 'current.json'), packed.manifestRaw, 'utf8');
-    writeFileSync(resolve(PUB_DIR, 'manifests', `${generation}.json`), packed.manifestRaw, 'utf8');
+    // Immutable payloads first, mutable pointers last, synced state final (B5).
     writeFileSync(resolve(PUB_DIR, 'bundles', `${generation}.json`), packed.bundleRaw, 'utf8');
+    writeFileSync(resolve(PUB_DIR, 'manifests', `${generation}.json`), packed.manifestRaw, 'utf8');
+    writeFileSync(resolve(PUB_DIR, 'authority.json'), packed.authorityRaw, 'utf8');
+    writeFileSync(resolve(PUB_DIR, 'current.json'), packed.manifestRaw, 'utf8');
+    writePinnedKey();
 
     const manifestHash = sha256Hex(packed.manifestRaw);
+    const packedUrls = new Set(packed.bundle.reports.map((r) => r.url));
+    const govukDocs = {};
+    for (const [cid, doc] of Object.entries({ ...(prevState.govukDocs || {}), ...govuk.fetchedDocs })) {
+      if (doc && packedUrls.has(`https://www.gov.uk${doc.base_path}`)) govukDocs[cid] = doc;
+    }
     const nextState = {
       epoch: prevState.epoch,
       generationSeq: nextSeq,
@@ -607,8 +792,12 @@ export async function runLiveDryRun({ liveDir = LIVE_DIR } = {}) {
           packed.bundle.reports.some((r) => r.id === id),
         ),
       ),
+      govukDocs,
     };
-    writeFileSync(STATE_FILE, JSON.stringify(nextState, null, 2), 'utf8');
+    writePublisherState(STATE_FILE, nextState);
+  } else {
+    writeFileSync(resolve(PUB_DIR, 'authority.json'), packed.authorityRaw, 'utf8');
+    writePinnedKey();
   }
 
   const summary = {

@@ -85,15 +85,19 @@ export function extractCapOptions(instructionText) {
   return unique;
 }
 
+export function isTsunamiNoThreat({ title = '', summary = '' } = {}) {
+  return /no\s+tsunami\s+(threat|danger)/.test(`${title} ${summary}`.toLowerCase());
+}
+
 /**
  * Deterministic NOAA PTWC/NTWC Tsunami Atom scoring rubric.
  */
 export function scoreTsunami({ title = '', summary = '' } = {}) {
   const combined = `${title} ${summary}`.toLowerCase();
-  if (/tsunami\s+warning/.test(combined) && !/no\s+tsunami\s+(threat|danger)/.test(combined)) {
+  if (/tsunami\s+warning/.test(combined) && !isTsunamiNoThreat({ title, summary })) {
     return { impact: 3, reach: 3, reason: 'Active NOAA/NWS Tsunami Warning with coastal hazard potential.' };
   }
-  if (/tsunami\s+(advisory|watch)/.test(combined) && !/no\s+tsunami\s+(threat|danger)/.test(combined)) {
+  if (/tsunami\s+(advisory|watch)/.test(combined) && !isTsunamiNoThreat({ title, summary })) {
     return { impact: 2, reach: 3, reason: 'Active NOAA/NWS Tsunami Advisory or Watch.' };
   }
   return {

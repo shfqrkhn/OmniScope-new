@@ -64,7 +64,7 @@ export function packGeneration(params) {
   const baseReports = mandatoryGroups.flatMap((g) => g.reports || []);
   const baseAssessments = mandatoryGroups.flatMap((g) => g.assessments || []);
 
-  function serializeCandidate(reports, assessments, covRows) {
+  function serializeCandidate(reports, assessments, covRows, decs = decisions) {
     const bundle = {
       schema: 3,
       generation,
@@ -73,7 +73,7 @@ export function packGeneration(params) {
       assessments,
       links,
       lessons,
-      decisions,
+      decisions: decs,
     };
     const bundleRaw = JSON.stringify(bundle);
     const bundleBytes = Buffer.byteLength(bundleRaw, 'utf8');
@@ -95,8 +95,15 @@ export function packGeneration(params) {
     return { bundle, bundleRaw, bundleBytes, manifest, manifestRaw, manifestBytes };
   }
 
+  // Decisions citing reports outside the admitted set are dropped (with a
+  // partial-coverage mark), never allowed to fail the whole generation (B6).
+  const decisionsFor = (reportList) => {
+    const ids = new Set(reportList.map((r) => r.id));
+    return decisions.filter((d) => (d.evidenceIds || []).every((id) => ids.has(id)));
+  };
+
   // Step 1: Verify mandatory payload alone fits within caps
-  const mandatoryCheck = serializeCandidate(baseReports, baseAssessments, coverage);
+  const mandatoryCheck = serializeCandidate(baseReports, baseAssessments, coverage, decisionsFor(baseReports));
   if (
     mandatoryCheck.bundleBytes > maxBundleBytes ||
     mandatoryCheck.manifestBytes > maxManifestBytes ||
@@ -115,7 +122,7 @@ export function packGeneration(params) {
   for (const grp of optionalGroups) {
     const candReports = [...admittedReports, ...(grp.reports || [])];
     const candAssessments = [...admittedAssessments, ...(grp.assessments || [])];
-    const cand = serializeCandidate(candReports, candAssessments, coverage);
+    const cand = serializeCandidate(candReports, candAssessments, coverage, decisionsFor(candReports));
     if (
       cand.bundleBytes <= maxBundleBytes &&
       cand.manifestBytes <= maxManifestBytes &&
@@ -132,14 +139,33 @@ export function packGeneration(params) {
     }
   }
 
+  const finalDecisions = decisionsFor(admittedReports);
+  const droppedDecisionCount = decisions.length - finalDecisions.length;
+  if (droppedDecisionCount > 0) {
+    const pool = new Map(
+      [...baseReports, ...optionalGroups.flatMap((g) => g.reports || [])].map((r) => [r.id, r]),
+    );
+    for (const d of decisions) {
+      if (finalDecisions.includes(d)) continue;
+      for (const eId of d.evidenceIds || []) {
+        const r = pool.get(eId);
+        if (r) affectedScopes.add(`${r.sourceId}\0${r.domain}`);
+      }
+    }
+  }
+
   const finalCov = coverage.map((c) => {
-    if (omittedOptionalCount > 0 && c.state === 'ok' && affectedScopes.has(`${c.sourceId}\0${c.domain}`)) {
+    if (
+      (omittedOptionalCount > 0 || droppedDecisionCount > 0) &&
+      c.state === 'ok' &&
+      affectedScopes.has(`${c.sourceId}\0${c.domain}`)
+    ) {
       return { ...c, completeness: 'partial' };
     }
     return { ...c };
   });
 
-  const final = serializeCandidate(admittedReports, admittedAssessments, finalCov);
+  const final = serializeCandidate(admittedReports, admittedAssessments, finalCov, finalDecisions);
   if (final.bundleBytes > maxBundleBytes || final.manifestBytes > maxManifestBytes) {
     return buildSuspended('Final serialized envelope overflowed cap after partial coverage marking');
   }
@@ -176,6 +202,7 @@ export function packGeneration(params) {
     ok: true,
     suspended: false,
     omittedOptionalCount,
+    droppedDecisionCount,
     manifest: final.manifest,
     manifestRaw: final.manifestRaw,
     bundle: final.bundle,
