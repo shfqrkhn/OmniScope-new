@@ -45,6 +45,6 @@ npm run test:browser
 # 6. Lighthouse CWV + real startFlow Timespan INP + 5-viewport + pseudo-l10n + pixelmatch + chaos QA (serves dist/)
 npm run test:lighthouse
 
-# 7. Local-only live dry-run (writes gitignored .live/) & dual-origin loopback server (4810/4811)
+# 7. Local-only live dry-run (requires OMNISCOPE_LIVE_DRILL_ACK=local-dry-run-only; writes gitignored .live/) & dual-origin loopback server (4810/4811)
 npm run publish:live-dry-run && npm run serve:live
 ```

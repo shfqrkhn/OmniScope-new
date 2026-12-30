@@ -31,7 +31,7 @@ Companion to `docs/MPES.md` (spec = intent; this file = as-built behavior). A co
 | Reproducible-build check | `npm run verify:reproducible` | Two builds byte-identical |
 | Release receipt (binds runs to HEAD + dist) | `npm run verify:receipt` | PASS only if every run record binds to current commit + artifact; else HOLD naming stale runs |
 | Synthetic alpha fixture build | `npm run fixture:alpha` | Offline fixture envelopes under `src/public/public/` |
-| Local-only live dry-run | `npm run publish:live-dry-run` | Writes gitignored `.live/`; no keys committed |
+| Local-only live dry-run | `OMNISCOPE_LIVE_DRILL_ACK=local-dry-run-only npm run publish:live-dry-run` | Ack gate required (rights HOLD); writes gitignored `.live/`; pending sources sign a 24h drill `reviewDue`; no keys committed |
 | Serve built sites locally (ports 4810/4811) | `npm run serve:alpha` / `npm run serve:live` | Public + private origins on loopback |
 | SBOM/evidence bundle | `npm run evidence` | CycloneDX SBOM + offline OSV scan under `tmp/evidence/` |
 

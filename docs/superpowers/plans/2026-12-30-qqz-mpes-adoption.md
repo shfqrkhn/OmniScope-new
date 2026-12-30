@@ -127,3 +127,9 @@
 2. Source redistribution sign-off per row (`docs/operations/source-rights-register.md`) — blocks live scheduled publishing.
 3. P7 multi-day usefulness trial + keep/cut/iterate decision — blocks public hosting.
 4. Lighthouse ≥90 optimization phase (constitution rule 4) — deferred by owner order "build first, optimize after".
+
+## Execution status (2026-12-30, qqz run)
+
+- Tasks 1–4 complete: `docs/MPES.md` + `docs/Codebase.md` adopted and committed; README/CI dependency-count corrected; red-team slices A/B/C verified-by-author and patched test-first (commits `c01535e`, `98274e2`, `cb1855e`).
+- Task 5 executed on the adoption HEAD immediately after this note: node suite, mutation, browser QA, Lighthouse, then bound receipt. Outcome lives in `tmp/release-receipt-web.json` (gitignored evidence), not in this plan.
+- Task 6: three review passes over the frozen adoption HEAD by fresh-context reviewers; any fix resets to the affected task and rebinds evidence. Claims capped per qq §8 (self-family review disclosed; device/rights/trial gates remain `BLOCKED`/`NOT_RUN`).
