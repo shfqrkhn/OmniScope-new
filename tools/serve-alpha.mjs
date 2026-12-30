@@ -29,10 +29,12 @@ function send(res, status, headers, body) {
 
 export function createAlphaServers({
   rootDir = resolve(fileURLToPath(new URL('..', import.meta.url))),
+  dataRoot = null,
   host = '127.0.0.1',
   publicPort = 4810,
   privatePort = 4811,
 } = {}) {
+  const effectiveDataRoot = dataRoot || resolve(rootDir, 'src/public');
   const publicTraffic = [];
   const privateTraffic = [];
 
@@ -42,12 +44,16 @@ export function createAlphaServers({
     ['/styles.css', resolve(rootDir, 'src/public/styles.css')],
     ['/app.mjs', resolve(rootDir, 'src/public/app.mjs')],
     ['/sw.js', resolve(rootDir, 'src/public/sw.js')],
-    ['/pinned-key.mjs', resolve(rootDir, 'src/public/pinned-key.mjs')],
+    ['/pinned-key.mjs', resolve(effectiveDataRoot, 'pinned-key.mjs')],
     ['/manifest.webmanifest', resolve(rootDir, 'src/public/manifest.webmanifest')],
+    ['/domain/selection.mjs', resolve(rootDir, 'src/domain/selection.mjs')],
     ['/schema3/jcs.mjs', resolve(rootDir, 'src/schema3/jcs.mjs')],
+    ['/schema3/validate-core.mjs', resolve(rootDir, 'src/schema3/validate-core.mjs')],
     ['/schema3/web-verify.mjs', resolve(rootDir, 'src/schema3/web-verify.mjs')],
-    ['/public/authority.json', resolve(rootDir, 'src/public/public/authority.json')],
-    ['/public/current.json', resolve(rootDir, 'src/public/public/current.json')],
+    ['/client/sync-core.mjs', resolve(rootDir, 'src/client/sync-core.mjs')],
+    ['/client/web-sync.mjs', resolve(rootDir, 'src/client/web-sync.mjs')],
+    ['/public/authority.json', resolve(effectiveDataRoot, 'public/authority.json')],
+    ['/public/current.json', resolve(effectiveDataRoot, 'public/current.json')],
   ]);
 
   const privateStaticMap = new Map([
@@ -59,9 +65,11 @@ export function createAlphaServers({
     ['/lib/practice.mjs', resolve(rootDir, 'src/private/practice.mjs')],
     ['/lib/crypto-backup.mjs', resolve(rootDir, 'src/private/crypto-backup.mjs')],
     ['/lib/storage.mjs', resolve(rootDir, 'src/client/storage.mjs')],
+    ['/domain/selection.mjs', resolve(rootDir, 'src/domain/selection.mjs')],
     ['/schema3/jcs.mjs', resolve(rootDir, 'src/schema3/jcs.mjs')],
+    ['/schema3/validate-core.mjs', resolve(rootDir, 'src/schema3/validate-core.mjs')],
     ['/schema3/web-verify.mjs', resolve(rootDir, 'src/schema3/web-verify.mjs')],
-    ['/pinned-key.mjs', resolve(rootDir, 'src/public/pinned-key.mjs')],
+    ['/pinned-key.mjs', resolve(effectiveDataRoot, 'pinned-key.mjs')],
   ]);
 
   const publicServer = http.createServer((req, res) => {
@@ -91,7 +99,7 @@ export function createAlphaServers({
 
     let filePath = publicStaticMap.get(pathname);
     if (!filePath && GEN_FILE_RE.test(pathname)) {
-      filePath = resolve(rootDir, 'src/public', pathname.slice(1));
+      filePath = resolve(effectiveDataRoot, pathname.slice(1));
     }
     if (!filePath || !existsSync(filePath)) {
       return send(res, 404, { 'Content-Type': 'text/plain; charset=utf-8' }, 'Not Found');
@@ -160,7 +168,14 @@ export function createAlphaServers({
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const servers = createAlphaServers();
+  const isLive = process.argv.includes('--live') || process.env.OMNISCOPE_MODE === 'live';
+  const rootDir = resolve(fileURLToPath(new URL('..', import.meta.url)));
+  const dataRoot = isLive ? resolve(rootDir, '.live') : null;
+  if (isLive && !existsSync(resolve(dataRoot, 'public/authority.json'))) {
+    console.error('Live snapshot not found under .live/public/. Run `node publisher/run-live.mjs` first.');
+    process.exit(1);
+  }
+  const servers = createAlphaServers({ rootDir, dataRoot });
   const { publicOrigin, privateOrigin } = await servers.start();
-  console.log(`OmniScope Alpha running:\n  Public origin:  ${publicOrigin}\n  Private origin: ${privateOrigin}`);
+  console.log(`OmniScope Alpha running (${isLive ? 'LOCAL LIVE DRY-RUN' : 'SYNTHETIC FIXTURE'}):\n  Public origin:  ${publicOrigin}\n  Private origin: ${privateOrigin}`);
 }

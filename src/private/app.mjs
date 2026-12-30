@@ -20,9 +20,9 @@ import {
   commitStagedRestore,
 } from '/lib/crypto-backup.mjs';
 import { createAtomicStore } from '/lib/storage.mjs';
-import { verifyAuthorityWebCrypto, sha256HexWeb } from '/schema3/web-verify.mjs';
+import { verifyAuthorityWebCrypto, sha256HexWeb, validateSnapshotWeb, projectSnapshot } from '/schema3/web-verify.mjs';
 import { parseStrictJson } from '/schema3/jcs.mjs';
-import { PINNED_KEYS, FIXTURE_CLOCK_ISO } from '/pinned-key.mjs';
+import { PINNED_KEYS, CLOCK_MODE, FIXTURE_CLOCK_ISO } from '/pinned-key.mjs';
 
 const STORAGE_KEY = 'omniscope_private_v1';
 const BUNDLED_LESSONS = [
@@ -50,7 +50,9 @@ const BUNDLED_LESSONS = [
 ];
 
 let lessons = [...BUNDLED_LESSONS];
+let importedManifest = null;
 let importedBundle = null;
+let importedClockIso = null;
 let stagedRestore = null;
 
 function loadInitialPersisted() {
@@ -159,7 +161,7 @@ function renderPrivatePlace() {
     ? `Saved locally: ${saved} (never transmitted)`
     : 'No saved Place set.';
 
-  if (!importedBundle) {
+  if (!importedBundle || !importedManifest) {
     els.privatePlaceList.replaceChildren(textEl('p', 'No verified public snapshot imported in this session.', 'meta'));
     return;
   }
@@ -167,32 +169,20 @@ function renderPrivatePlace() {
     els.privatePlaceList.replaceChildren(textEl('p', 'Select a Saved Place above to filter the imported snapshot locally.', 'meta'));
     return;
   }
-  const childrenByParent = new Map();
-  for (const a of importedBundle.areas) {
-    if (a.parentId) {
-      const list = childrenByParent.get(a.parentId) || [];
-      list.push(a.id);
-      childrenByParent.set(a.parentId, list);
+  const evalClock = importedClockIso || (CLOCK_MODE === 'fixture' && FIXTURE_CLOCK_ISO ? FIXTURE_CLOCK_ISO : nowUtcSec());
+  const proj = projectSnapshot(importedManifest, importedBundle, evalClock, saved);
+  if (!proj.ok || proj.unknownTime) {
+    els.privatePlaceList.replaceChildren(textEl('p', 'Imported snapshot cannot be projected at current time.', 'meta'));
+    return;
+  }
+  const bestByEvent = new Map();
+  for (const r of importedBundle.reports) {
+    const cur = bestByEvent.get(r.eventId);
+    if (!cur || r.revision > cur.revision || (r.revision === cur.revision && r.impact > cur.impact)) {
+      bestByEvent.set(r.eventId, r);
     }
   }
-  const scope = new Set([saved]);
-  const stack = [saved];
-  while (stack.length) {
-    const cur = stack.pop();
-    for (const kid of childrenByParent.get(cur) || []) {
-      if (!scope.has(kid)) {
-        scope.add(kid);
-        stack.push(kid);
-      }
-    }
-  }
-  const asmtByRep = new Map(importedBundle.assessments.map((a) => [a.reportId, a]));
-  const matched = importedBundle.reports.filter((r) => {
-    const asmt = asmtByRep.get(r.id);
-    return r.kind === 'observation' && r.issuerState === 'active' && asmt &&
-      (asmt.basis === 'authority' || asmt.basis === 'corroborated') &&
-      r.areaIds.some((id) => scope.has(id));
-  });
+  const matched = proj.place.map((evId) => bestByEvent.get(evId)).filter(Boolean);
   els.privatePlaceList.replaceChildren(...(matched.length
     ? matched.map((r) => {
       const card = document.createElement('article');
@@ -317,28 +307,32 @@ els.snapshotFile.addEventListener('change', async () => {
     const parsed = parseStrictJson(raw, 640_000);
     if (!parsed.ok) throw new Error(parsed.error);
     const { authorityRaw, manifestRaw, bundleRaw, fixtureClock } = parsed.value;
-    const authRes = await verifyAuthorityWebCrypto(authorityRaw, PINNED_KEYS, fixtureClock || FIXTURE_CLOCK_ISO);
+    const evalClock = fixtureClock || (CLOCK_MODE === 'fixture' && FIXTURE_CLOCK_ISO ? FIXTURE_CLOCK_ISO : nowUtcSec());
+    const authRes = await verifyAuthorityWebCrypto(authorityRaw, PINNED_KEYS, evalClock, { expectedSpec: 'OS-1.0-rc8' });
     if (!authRes.ok) throw new Error(authRes.error);
+    if (authRes.statement.state !== 'active') throw new Error('Imported AuthorityStatement is suspended');
     if ((await sha256HexWeb(manifestRaw)) !== authRes.statement.currentManifestSha256) {
       throw new Error('Manifest SHA-256 mismatch');
     }
-    const manParsed = parseStrictJson(manifestRaw, 64_000);
-    if (!manParsed.ok) throw new Error(manParsed.error);
-    if ((await sha256HexWeb(bundleRaw)) !== manParsed.value.sha256) {
-      throw new Error('Bundle SHA-256 mismatch');
+    const snap = await validateSnapshotWeb(manifestRaw, bundleRaw);
+    if (!snap.ok) throw new Error(snap.error);
+    if (snap.manifest.generation !== authRes.statement.currentGeneration || snap.manifest.epoch !== authRes.statement.epoch) {
+      throw new Error('Manifest generation/epoch mismatch against AuthorityStatement');
     }
-    const bunParsed = parseStrictJson(bundleRaw, 512_000);
-    if (!bunParsed.ok) throw new Error(bunParsed.error);
 
-    importedBundle = bunParsed.value;
+    importedManifest = snap.manifest;
+    importedBundle = snap.bundle;
+    importedClockIso = evalClock;
     if (Array.isArray(importedBundle.lessons) && importedBundle.lessons.length > 0) {
       lessons = importedBundle.lessons;
     }
-    els.snapshotStatus.textContent = `Verified imported snapshot gen=${manParsed.value.generation} (epoch ${manParsed.value.epoch}).`;
-    setStatus('Imported public snapshot verified locally via Web Crypto Ed25519.');
+    els.snapshotStatus.textContent = `Verified imported snapshot gen=${snap.manifest.generation} (epoch ${snap.manifest.epoch}).`;
+    setStatus('Imported public snapshot verified locally via Web Crypto Ed25519 + full Schema 3 validator.');
     renderAll();
   } catch (err) {
+    importedManifest = null;
     importedBundle = null;
+    importedClockIso = null;
     els.snapshotStatus.textContent = `Rejected snapshot: ${err.message}`;
     setStatus(`Snapshot import rejected: ${err.message}`, true);
     renderPrivatePlace();

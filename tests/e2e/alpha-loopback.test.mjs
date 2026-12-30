@@ -29,8 +29,12 @@ test('Loopback dual-origin: Public origin verifies signed fixture, blocks query/
       '/sw.js',
       '/pinned-key.mjs',
       '/manifest.webmanifest',
+      '/domain/selection.mjs',
       '/schema3/jcs.mjs',
+      '/schema3/validate-core.mjs',
       '/schema3/web-verify.mjs',
+      '/client/sync-core.mjs',
+      '/client/web-sync.mjs',
     ];
     let totalShellBytes = 0;
     for (const p of shellPaths) {
@@ -100,7 +104,9 @@ test('Loopback dual-origin: Private origin enforces network-denied CSP headers, 
       '/lib/practice.mjs',
       '/lib/crypto-backup.mjs',
       '/lib/storage.mjs',
+      '/domain/selection.mjs',
       '/schema3/jcs.mjs',
+      '/schema3/validate-core.mjs',
       '/schema3/web-verify.mjs',
       '/pinned-key.mjs',
     ];
@@ -154,7 +160,11 @@ test('Browser portability & static accessibility checks across Public and Privat
     'src/private/practice.mjs',
     'src/private/crypto-backup.mjs',
     'src/client/storage.mjs',
+    'src/client/sync-core.mjs',
+    'src/client/web-sync.mjs',
+    'src/domain/selection.mjs',
     'src/schema3/jcs.mjs',
+    'src/schema3/validate-core.mjs',
     'src/schema3/web-verify.mjs',
   ];
   for (const rel of browserFiles) {

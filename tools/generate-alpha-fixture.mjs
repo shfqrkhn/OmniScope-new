@@ -303,7 +303,7 @@ writeFileSync(resolve(pubDir, 'manifests', `${gen}.json`), packed.manifestRaw, '
 writeFileSync(resolve(pubDir, 'bundles', `${gen}.json`), packed.bundleRaw, 'utf8');
 writeFileSync(
   resolve(outRoot, 'pinned-key.mjs'),
-  `// Auto-generated fixture verification key (non-production alpha fixture only)\nexport const FIXTURE_CLOCK_ISO = '2030-01-01T12:00:00Z';\nexport const PINNED_KEYS = Object.freeze({\n  ${JSON.stringify(kp.keyId)}: ${JSON.stringify(kp.publicKeyRaw.toString('hex'))},\n});\n`,
+  `// Auto-generated fixture verification key (non-production alpha fixture only)\nexport const CLOCK_MODE = 'fixture';\nexport const FIXTURE_CLOCK_ISO = '2030-01-01T12:00:00Z';\nexport const PINNED_KEYS = Object.freeze({\n  ${JSON.stringify(kp.keyId)}: ${JSON.stringify(kp.publicKeyRaw.toString('hex'))},\n});\n`,
   'utf8',
 );
 

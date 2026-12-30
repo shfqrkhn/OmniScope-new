@@ -1,11 +1,21 @@
 /**
- * P3 Stateless Public PWA Controller (OS-1.0-rc8).
- * Fetches ONLY documented static paths (/public/authority.json, /public/current.json,
- * /public/bundles/{gen}.json) with zero user-dependent parameters or private storage.
+ * P3/P4 Stateless-User Public PWA Controller (OS-1.0-rc8).
+ * - Fetches ONLY documented static paths (/public/authority.json, /public/current.json,
+ *   /public/manifests/{gen}.json, /public/bundles/{gen}.json) with zero user-dependent parameters.
+ * - Persists ONLY uniform public schema 3 sync/revocation state (zero personal data).
+ * - Runs full Web Crypto Ed25519 + Schema 3 structural validation + sync-core anti-rollback/epoch-floor
+ *   + deterministic P1/RC8 projection (projectSnapshot).
  */
-import { PINNED_KEYS, FIXTURE_CLOCK_ISO } from './pinned-key.mjs';
-import { verifyAuthorityWebCrypto, sha256HexWeb } from '/schema3/web-verify.mjs';
+import { PINNED_KEYS, CLOCK_MODE, FIXTURE_CLOCK_ISO } from './pinned-key.mjs';
 import { parseStrictJson } from '/schema3/jcs.mjs';
+import { projectSnapshot } from '/schema3/web-verify.mjs';
+import {
+  applyRefreshWeb,
+  migrateLegacyCache,
+  openOffline,
+} from '/client/web-sync.mjs';
+
+const SYNC_STORAGE_KEY = 'omniscope_public_sync_v3';
 
 const els = {
   status: document.getElementById('status-live'),
@@ -21,6 +31,31 @@ const els = {
 };
 
 let verifiedPacket = null;
+
+function currentClockIso() {
+  if (CLOCK_MODE === 'fixture' && FIXTURE_CLOCK_ISO) return FIXTURE_CLOCK_ISO;
+  return new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
+}
+
+function loadSyncState() {
+  try {
+    const raw = globalThis.localStorage?.getItem(SYNC_STORAGE_KEY);
+    if (!raw) return migrateLegacyCache(null).state;
+    const parsed = parseStrictJson(raw, 768_000);
+    if (!parsed.ok) return migrateLegacyCache(null).state;
+    return migrateLegacyCache(parsed.value).state;
+  } catch {
+    return migrateLegacyCache(null).state;
+  }
+}
+
+function saveSyncState(state) {
+  try {
+    globalThis.localStorage?.setItem(SYNC_STORAGE_KEY, JSON.stringify(state));
+  } catch {
+    // Ignore storage quota failure on public cache; in-memory verification still applies.
+  }
+}
 
 function textEl(tag, text, className) {
   const node = document.createElement(tag);
@@ -59,20 +94,57 @@ function renderReportCard(report, areaMap, decisionList) {
   return art;
 }
 
-function renderAll(manifest, bundle) {
+function clearViews() {
+  els.worldList.replaceChildren();
+  els.disputedList.replaceChildren();
+  els.forecastList.replaceChildren();
+  els.placeList.replaceChildren();
+  els.coverageList.replaceChildren();
+  els.sourcesList.replaceChildren();
+}
+
+function renderProjected(manifest, bundle, nowIso) {
   const areaMap = new Map(bundle.areas.map((a) => [a.id, a]));
-  const asmtByRep = new Map(bundle.assessments.map((a) => [a.reportId, a]));
+  const rootArea = bundle.areas.find((a) => a.level === 'world')?.id || bundle.areas[0].id;
+  const worldProj = projectSnapshot(manifest, bundle, nowIso, rootArea);
+  if (!worldProj.ok) {
+    clearViews();
+    els.status.className = 'banner banner--warn';
+    els.status.textContent = `Projection failed: ${worldProj.error}`;
+    return;
+  }
+  if (worldProj.unknownTime) {
+    clearViews();
+    els.status.className = 'banner banner--warn';
+    els.status.textContent = 'Device clock is more than 5 minutes behind AuthorityStatement.issued — briefing display held.';
+    return;
+  }
 
-  const confirmedObs = bundle.reports.filter((r) => {
-    const asmt = asmtByRep.get(r.id);
-    return r.kind === 'observation' && r.issuerState === 'active' && asmt && (asmt.basis === 'authority' || asmt.basis === 'corroborated');
-  }).slice(0, 5);
-  const disputed = bundle.reports.filter((r) => r.issuerState === 'disputed');
-  const forecasts = bundle.reports.filter((r) => r.kind === 'forecast');
+  // Latest tips per event for clean card lookup
+  const bestReportByEvent = new Map();
+  for (const r of bundle.reports) {
+    const cur = bestReportByEvent.get(r.eventId);
+    if (!cur || r.revision > cur.revision || (r.revision === cur.revision && r.impact > cur.impact)) {
+      bestReportByEvent.set(r.eventId, r);
+    }
+  }
 
-  els.worldList.replaceChildren(...(confirmedObs.length ? confirmedObs.map((r) => renderReportCard(r, areaMap, bundle.decisions)) : [textEl('p', 'No confirmed observations in current scope.')]));
-  els.disputedList.replaceChildren(...(disputed.length ? disputed.map((r) => renderReportCard(r, areaMap, [])) : [textEl('p', 'No active disputed signals.')]));
-  els.forecastList.replaceChildren(...(forecasts.length ? forecasts.map((r) => renderReportCard(r, areaMap, [])) : [textEl('p', 'No current forecasts.')]));
+  const worldReports = worldProj.world.map((evId) => bestReportByEvent.get(evId)).filter(Boolean);
+  const disputedReports = worldProj.disputed.map((evId) => bestReportByEvent.get(evId)).filter(Boolean);
+  const nowMs = Date.parse(nowIso);
+  const forecastReports = bundle.reports.filter(
+    (r) => r.kind === 'forecast' && r.issuerState === 'active' && Date.parse(r.expires) > nowMs,
+  );
+
+  els.worldList.replaceChildren(...(worldReports.length
+    ? worldReports.map((r) => renderReportCard(r, areaMap, worldProj.decisions))
+    : [textEl('p', 'No confirmed observations in current scope.')]));
+  els.disputedList.replaceChildren(...(disputedReports.length
+    ? disputedReports.map((r) => renderReportCard(r, areaMap, []))
+    : [textEl('p', 'No active disputed signals.')]));
+  els.forecastList.replaceChildren(...(forecastReports.length
+    ? forecastReports.map((r) => renderReportCard(r, areaMap, []))
+    : [textEl('p', 'No current forecasts.')]));
 
   els.areaSelect.replaceChildren(...bundle.areas.map((a) => {
     const opt = document.createElement('option');
@@ -80,33 +152,18 @@ function renderAll(manifest, bundle) {
     opt.textContent = `${a.label} (${a.level})`;
     return opt;
   }));
-  const childrenByParent = new Map();
-  for (const a of bundle.areas) {
-    if (a.parentId) {
-      const list = childrenByParent.get(a.parentId) || [];
-      list.push(a.id);
-      childrenByParent.set(a.parentId, list);
-    }
-  }
-  const descendantsOf = (rootId) => {
-    const out = new Set([rootId]);
-    const stack = [rootId];
-    while (stack.length) {
-      const cur = stack.pop();
-      for (const kid of childrenByParent.get(cur) || []) {
-        if (!out.has(kid)) {
-          out.add(kid);
-          stack.push(kid);
-        }
-      }
-    }
-    return out;
-  };
+
   const renderPlace = () => {
-    const sel = els.areaSelect.value;
-    const scope = descendantsOf(sel);
-    const matched = confirmedObs.filter((r) => r.areaIds.some((id) => scope.has(id)));
-    els.placeList.replaceChildren(...(matched.length ? matched.map((r) => renderReportCard(r, areaMap, bundle.decisions)) : [textEl('p', 'No matching confirmed observations in this area. Check coverage under Sources.')]));
+    const sel = els.areaSelect.value || rootArea;
+    const placeProj = projectSnapshot(manifest, bundle, nowIso, sel);
+    if (!placeProj.ok || placeProj.unknownTime) {
+      els.placeList.replaceChildren(textEl('p', 'Place view unavailable.'));
+      return;
+    }
+    const matched = placeProj.place.map((evId) => bestReportByEvent.get(evId)).filter(Boolean);
+    els.placeList.replaceChildren(...(matched.length
+      ? matched.map((r) => renderReportCard(r, areaMap, placeProj.decisions))
+      : [textEl('p', 'No matching confirmed observations in this area. Check coverage under Sources.')]));
   };
   els.areaSelect.onchange = renderPlace;
   renderPlace();
@@ -118,40 +175,99 @@ function renderAll(manifest, bundle) {
   els.sourcesList.replaceChildren(...manifest.sources.map((s) => textEl('p', `${s.label} — ${s.credit} (${s.rightsURL})`, 'meta')));
 }
 
+async function fetchStaticText(path) {
+  const res = await fetch(path, { credentials: 'omit', referrerPolicy: 'no-referrer' });
+  if (!res.ok) throw new Error(`HTTP ${res.status} for ${path}`);
+  return res.text();
+}
+
 async function loadBriefing() {
+  const nowIso = currentClockIso();
+  const modeLabel = CLOCK_MODE === 'fixture'
+    ? 'Synthetic fixture preview'
+    : 'Local live dry-run (real UTC clock)';
+  let state = loadSyncState();
+
   try {
-    const authRaw = await (await fetch('/public/authority.json', { credentials: 'omit', referrerPolicy: 'no-referrer' })).text();
-    const authRes = await verifyAuthorityWebCrypto(authRaw, PINNED_KEYS, FIXTURE_CLOCK_ISO);
-    if (!authRes.ok) throw new Error(authRes.error);
+    const authorityRaw = await fetchStaticText('/public/authority.json');
+    let manifestRaw = null;
+    let bundleRaw = null;
+    let priorManifestRaw = null;
+    let priorBundleRaw = null;
 
-    const manifestRaw = await (await fetch('/public/current.json', { credentials: 'omit', referrerPolicy: 'no-referrer' })).text();
-    if ((await sha256HexWeb(manifestRaw)) !== authRes.statement.currentManifestSha256) {
-      throw new Error('Manifest digest mismatch against AuthorityStatement');
+    const authPeek = parseStrictJson(authorityRaw, 64_000);
+    if (authPeek.ok && authPeek.value && authPeek.value.state === 'active') {
+      manifestRaw = await fetchStaticText('/public/current.json');
+      const manPeek = parseStrictJson(manifestRaw, 64_000);
+      if (manPeek.ok && manPeek.value && typeof manPeek.value.generation === 'string') {
+        bundleRaw = await fetchStaticText(`/public/bundles/${manPeek.value.generation}.json`);
+        if (manPeek.value.mode === 'regular' && typeof manPeek.value.prior === 'string') {
+          priorManifestRaw = await fetchStaticText(`/public/manifests/${manPeek.value.prior}.json`);
+          priorBundleRaw = await fetchStaticText(`/public/bundles/${manPeek.value.prior}.json`);
+        }
+      }
     }
-    const manifestParsed = parseStrictJson(manifestRaw, 64_000);
-    if (!manifestParsed.ok) throw new Error(manifestParsed.error);
-    const manifest = manifestParsed.value;
 
-    const bundleRaw = await (await fetch(`/public/bundles/${manifest.generation}.json`, { credentials: 'omit', referrerPolicy: 'no-referrer' })).text();
-    if ((await sha256HexWeb(bundleRaw)) !== manifest.sha256) {
-      throw new Error('Bundle digest mismatch against Manifest');
+    const res = await applyRefreshWeb(state, {
+      authorityRaw,
+      manifestRaw,
+      bundleRaw,
+      priorManifestRaw,
+      priorBundleRaw,
+      keys: PINNED_KEYS,
+      nowIso,
+      expectedSpec: 'OS-1.0-rc8',
+    });
+
+    // Always persist state immediately (epoch advances / suspensions must be durable before UI).
+    state = res.state;
+    saveSyncState(state);
+
+    if (!res.ok) {
+      const offline = openOffline(state, nowIso);
+      if (!offline.blocked && !res.unknownTime) {
+        els.status.className = 'banner banner--warn';
+        els.status.textContent = `${modeLabel} · Update rejected (${res.error}); showing prior verified snapshot from ${offline.manifest.issued}`;
+        renderProjected(offline.manifest, offline.bundle, nowIso);
+      } else {
+        clearViews();
+        els.status.className = 'banner banner--warn';
+        els.status.textContent = `Public briefing held: ${res.error}`;
+      }
+      return;
     }
-    const bundleParsed = parseStrictJson(bundleRaw, 512_000);
-    if (!bundleParsed.ok) throw new Error(bundleParsed.error);
-    const bundle = bundleParsed.value;
+
+    if (res.suspended) {
+      clearViews();
+      verifiedPacket = null;
+      els.status.className = 'banner banner--warn';
+      els.status.textContent = `Briefing suspended by authority (Epoch ${state.localEpochFloor}) — display held until trusted recovery.`;
+      return;
+    }
 
     verifiedPacket = {
       schema: 3,
-      fixtureClock: FIXTURE_CLOCK_ISO,
-      authorityRaw: authRaw,
+      clockMode: CLOCK_MODE,
+      ...(CLOCK_MODE === 'fixture' ? { fixtureClock: FIXTURE_CLOCK_ISO } : {}),
+      authorityRaw,
       manifestRaw,
       bundleRaw,
     };
-    els.status.textContent = `Verified schema 3 snapshot · Issued ${manifest.issued} · Epoch ${manifest.epoch}`;
-    renderAll(manifest, bundle);
+    els.status.className = 'banner';
+    els.status.textContent = `${modeLabel} · Verified schema 3 · Gen ${state.currentGeneration.slice(-4)} · Issued ${state.currentIssued} · Epoch ${state.localEpochFloor}`;
+    renderProjected(state.currentManifest, state.currentBundle, nowIso);
   } catch (err) {
-    els.status.className = 'banner banner--warn';
-    els.status.textContent = `Public briefing unavailable: ${err.message}`;
+    // Decision 1A: transport error keeps prior verified baseline without setting pending.
+    const offline = openOffline(state, nowIso);
+    if (!offline.blocked) {
+      els.status.className = 'banner banner--warn';
+      els.status.textContent = `${modeLabel} · Offline dated snapshot (issued ${offline.manifest.issued}) · Refresh failed: ${err.message}`;
+      renderProjected(offline.manifest, offline.bundle, nowIso);
+    } else {
+      clearViews();
+      els.status.className = 'banner banner--warn';
+      els.status.textContent = `Public briefing unavailable (${offline.reason}): ${err.message}`;
+    }
   }
 }
 

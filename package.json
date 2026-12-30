@@ -9,10 +9,12 @@
   },
   "scripts": {
     "fixture:alpha": "node tools/generate-alpha-fixture.mjs",
+    "publish:live-dry-run": "node publisher/run-live.mjs",
     "serve:alpha": "node tools/serve-alpha.mjs",
-    "test": "node --test tests/domain/*.test.mjs tests/schema3/*.test.mjs tests/publisher/*.test.mjs tests/privacy/*.test.mjs tests/private/*.test.mjs tests/e2e/*.test.mjs",
+    "serve:live": "node tools/serve-alpha.mjs --live",
+    "test": "node --test tests/domain/*.test.mjs tests/schema3/*.test.mjs tests/client/*.test.mjs tests/publisher/*.test.mjs tests/privacy/*.test.mjs tests/private/*.test.mjs tests/e2e/*.test.mjs",
     "test:p1": "node --test tests/domain/selection.test.mjs",
-    "test:p2": "node --test tests/schema3/*.test.mjs tests/publisher/*.test.mjs",
+    "test:p2": "node --test tests/schema3/*.test.mjs tests/client/*.test.mjs tests/publisher/*.test.mjs",
     "test:p5": "node --test tests/privacy/*.test.mjs",
     "test:p6": "node --test tests/private/*.test.mjs",
     "test:e2e": "node --test tests/e2e/*.test.mjs"

@@ -2,15 +2,19 @@
  * P4 Uniform Static Cache Service Worker (public origin only — never shared with private workspace).
  * Caches only uniform static public assets; rejects HTTP Range and query-string fetches.
  */
-const CACHE_NAME = 'omniscope-public-v3-alpha';
+const CACHE_NAME = 'omniscope-public-v3-alpha2';
 const SHELL_ASSETS = [
   '/index.html',
   '/styles.css',
   '/app.mjs',
   '/pinned-key.mjs',
   '/manifest.webmanifest',
+  '/domain/selection.mjs',
   '/schema3/jcs.mjs',
+  '/schema3/validate-core.mjs',
   '/schema3/web-verify.mjs',
+  '/client/sync-core.mjs',
+  '/client/web-sync.mjs',
 ];
 
 self.addEventListener('install', (event) => {

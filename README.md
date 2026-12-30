@@ -26,12 +26,19 @@ Cleanroom implementation of the OmniScope limited briefing and offline-first sta
 Using the pinned Node v26.15.1 binary:
 
 ```powershell
-& "C:\Users\user\scoop\apps\nodejs-lts\current\node.exe" --test tests/domain/*.test.mjs tests/schema3/*.test.mjs tests/publisher/*.test.mjs tests/privacy/*.test.mjs tests/private/*.test.mjs tests/e2e/*.test.mjs
+& "C:\Users\user\scoop\apps\nodejs-lts\current\node.exe" --test tests/domain/*.test.mjs tests/schema3/*.test.mjs tests/client/*.test.mjs tests/publisher/*.test.mjs tests/privacy/*.test.mjs tests/private/*.test.mjs tests/e2e/*.test.mjs
 ```
 
-Regenerate the signed offline alpha fixture and run the dual-origin loopback server (`http://127.0.0.1:4810` Public, `http://127.0.0.1:4811` Private):
+Run with the committed synthetic fixture (`http://127.0.0.1:4810` Public, `http://127.0.0.1:4811` Private):
 
 ```powershell
 & "C:\Users\user\scoop\apps\nodejs-lts\current\node.exe" tools/generate-alpha-fixture.mjs
 & "C:\Users\user\scoop\apps\nodejs-lts\current\node.exe" tools/serve-alpha.mjs
+```
+
+Run a local-only live publisher dry-run (fetches current GOV.UK, NOAA PTWC/NTWC Tsunami, and ECCC MSC CAP into gitignored `.live/`) and serve it locally:
+
+```powershell
+& "C:\Users\user\scoop\apps\nodejs-lts\current\node.exe" publisher/run-live.mjs
+& "C:\Users\user\scoop\apps\nodejs-lts\current\node.exe" tools/serve-alpha.mjs --live
 ```
