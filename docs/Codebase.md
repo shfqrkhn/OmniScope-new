@@ -24,7 +24,7 @@ Companion to `docs/MPES.md` (spec = intent; this file = as-built behavior). A co
 | Typecheck (TS 7 checkJs, no emit) | `npm run typecheck` | exit 0 |
 | Mutation gate (Stryker, core modules ≥85%) | `npm run test:mutation` | score ≥85% or honest `NOT_RUN`/`STALE` in receipt |
 | Browser QA (Chromium + WebKit) | `npm run test:browser` | axe 0 violations; offline SW reload; R08 equivalence; P4 suspension; practice flow |
-| Lighthouse CWV/INP + viewports + pseudo-l10n + chaos | `npm run test:lighthouse` | Recorded vs ≥90 target; known gap Perf 68 at binding run, 45–69 range (MPES §9) — reports, does not block |
+| Lighthouse CWV/INP + viewports + pseudo-l10n + chaos | `npm run test:lighthouse` | Recorded vs ≥90 target; known gap Perf 68 at the `b8c28f3` binding run, 45–69 range (MPES §9; per-freeze values in receipt) — reports, does not block |
 | Build release (`dist/public-site`, `dist/private-site`) | `npm run build:release` | Deterministic dual-origin trees with `_headers`/`vercel.json` |
 | Release hygiene + provenance + negative controls | `npm run verify:release-hygiene` | `ok: true`, controls 5/5; budget warnings non-blocking |
 | Regenerate provenance after any `src/` edit | `node tools/verify-release-hygiene.mjs --update-provenance` | `assets/PROVENANCE.csv` SHAs match shipped sources |
@@ -35,7 +35,7 @@ Companion to `docs/MPES.md` (spec = intent; this file = as-built behavior). A co
 | Serve built sites locally (ports 4810/4811) | `npm run serve:alpha` / `npm run serve:live` | Public + private origins on loopback |
 | SBOM/evidence bundle | `npm run evidence` | CycloneDX SBOM + offline OSV scan under `tmp/evidence/` |
 
-Focused suites: `npm run test:p1` (selection), `test:p2` (schema3+client+publisher), `test:p5` (privacy), `test:p6` (private), `test:e2e`. CI (`.github/workflows/ci.yml`) runs: biome (error level) + knip → `npm test` → mutation → build + hygiene → Playwright Chromium/WebKit install → browser QA → Lighthouse.
+Focused suites: `npm run test:p1` (selection), `test:p2` (schema3+client+publisher), `test:p5` (privacy), `test:p6` (private), `test:e2e`. CI (`.github/workflows/ci.yml`) runs: typecheck → biome (error level) + knip → build → reproducible → `npm test` → mutation → hygiene → Playwright Chromium/WebKit install → browser QA → Lighthouse → receipt (build-first so artifact-bound records bind to this run's `dist/`).
 
 ## 3. Module map
 
@@ -86,6 +86,6 @@ Focused suites: `npm run test:p1` (selection), `test:p2` (schema3+client+publish
 ## 7. Known gaps (as-built truth, mirrored in MPES §9/§11)
 
 - `PERSIST_PRIVATE=false`: private saving/export off pending real-device P5 audit; session-only semantics are intentional, not a bug.
-- Globe gzip 1,254,705 B exceeds the 900 KiB optimization-phase target; Lighthouse Perf 68 at the binding run (45–69 same-day range) vs ≥90 target. Both reported, neither claimed as pass.
+- Globe gzip 1,254,705 B exceeds the 900 KiB optimization-phase target; Lighthouse Perf 68 at the `b8c28f3` binding run (45–69 same-day range; per-freeze values in receipt) vs ≥90 target. Both reported, neither claimed as pass.
 - Receipt at the adoption freeze: alpha `overallStatus: PASS` with `publicReleaseStatus: HOLD` (perf gate) — see `tmp/release-receipt-web.json` (gitignored) for the binding artifact.
 - Physical-device, screen-reader, proxy-capture, and usefulness-trial evidence: `NOT_RUN`/`BLOCKED` (device checklist). Headless results never substitute.

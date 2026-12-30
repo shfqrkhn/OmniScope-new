@@ -157,7 +157,6 @@ export function packGeneration(params) {
       if (!d || typeof d !== 'object' || Array.isArray(d)) return false;
       if (Object.keys(d).some((k) => !DECISION_KEYS.has(k))) return false;
       if (typeof d.id !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(d.id) || seenDecisionIds.has(d.id)) return false;
-      seenDecisionIds.add(d.id);
       if (!Array.isArray(d.options) || d.options.length < 1 || d.options.length > 3) return false;
       if (
         !d.options.every(
@@ -176,7 +175,7 @@ export function packGeneration(params) {
       if (Date.parse(issued) > ncMs || ncMs > decExpMs) return false;
       if (!Array.isArray(d.evidenceIds) || d.evidenceIds.length === 0) return false;
       if (new Set(d.evidenceIds).size !== d.evidenceIds.length) return false;
-      return d.evidenceIds.every((eId) => {
+      const evidenceOk = d.evidenceIds.every((eId) => {
         const ev = byId.get(eId);
         if (!ev || ev.eventId !== d.eventId) return false;
         if (!tipIds.has(eId) || ev.issuerState !== 'active') return false;
@@ -186,6 +185,8 @@ export function packGeneration(params) {
         if (!(Date.parse(asmt.until) > Date.parse(issued))) return false;
         return packInTime(ev) && packCovered(ev);
       });
+      if (evidenceOk) seenDecisionIds.add(d.id);
+      return evidenceOk;
     });
   };
 

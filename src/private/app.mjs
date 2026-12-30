@@ -86,8 +86,9 @@ function loadImportFloor() {
       floor.checkpoint = { generation: cp.generation, manifestSha256: cp.manifestSha256, issued: cp.issued };
       if (Number.isInteger(cp.epoch) && cp.epoch >= 0) floor.checkpoint.epoch = cp.epoch;
     }
-    // Legacy checkpoints written before epoch was recorded pair with the floor.
-    if (floor.checkpoint && floor.checkpoint.epoch === undefined) floor.checkpoint.epoch = floor.localEpochFloor;
+    // Legacy checkpoints may lack epoch: undefined stays undefined here (the
+    // chain checker treats it as same-epoch); save paths stamp the pre-bump
+    // floor epoch so a later inference can never inflate it (pass-2r).
     const s = v.suspension;
     if (
       s &&
@@ -550,7 +551,11 @@ els.snapshotFile.addEventListener('change', async () => {
       const savedFloor = saveImportFloor({
         localEpochFloor: auth.epoch,
         lastAuthorityIssued: auth.issued,
-        checkpoint: floor.checkpoint,
+        // Stamp a legacy checkpoint with the PRE-bump floor epoch (never the
+        // suspended epoch) so epoch-advance continuity still skips correctly.
+        checkpoint: floor.checkpoint
+          ? { ...floor.checkpoint, epoch: floor.checkpoint.epoch ?? floor.localEpochFloor }
+          : floor.checkpoint,
         suspension: {
           suspendedAt: auth.issued,
           suspendedEpoch: auth.epoch,

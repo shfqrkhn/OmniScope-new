@@ -377,11 +377,21 @@ export function distInventoryFailures({
   const htmlDriftCheck = (srcRel, distRel) => {
     const srcPath = resolve(rootDir, srcRel);
     const distPath = resolve(distDir, distRel);
-    if (!existsSync(srcPath) || !existsSync(distPath)) return;
-    const expected = crypto
-      .createHash('sha256')
-      .update(inlineIcons(readFileSync(srcPath, 'utf8')), 'utf8')
-      .digest('hex');
+    if (!existsSync(srcPath)) {
+      if (existsSync(distPath)) failures.push(`dist/${distRel}: stale copy without source ${srcRel}`);
+      return;
+    }
+    if (!existsSync(distPath)) return;
+    let expected;
+    try {
+      expected = crypto
+        .createHash('sha256')
+        .update(inlineIcons(readFileSync(srcPath, 'utf8')), 'utf8')
+        .digest('hex');
+    } catch (err) {
+      failures.push(`dist/${distRel}: built-transform check failed for ${srcRel}: ${err.message}`);
+      return;
+    }
     if (expected !== sha256OfFile(distPath)) {
       failures.push(`dist/${distRel}: drift from ${srcRel} (built transform)`);
     }

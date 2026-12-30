@@ -860,17 +860,29 @@ export async function runLiveDryRun(opts = {}) {
   try {
     acquire();
   } catch {
-    // Reclaim only when the recorded holder is verifiably dead.
+    // Reclaim only when the recorded holder is verifiably dead (ESRCH), via an
+    // atomic rename-claim so two reclaimers cannot both proceed (pass-2r).
     let reclaimed = false;
     try {
       const heldPid = Number(readFileSync(lockPath, 'utf8').trim().split(':')[0]);
+      let dead = false;
       if (Number.isInteger(heldPid) && heldPid > 0 && heldPid !== process.pid) {
         try {
           process.kill(heldPid, 0);
-        } catch {
-          unlinkSync(lockPath);
+        } catch (err) {
+          dead = Boolean(err && err.code === 'ESRCH');
+        }
+      }
+      if (dead) {
+        const trash = `${lockPath}.stale-${process.pid}-${crypto.randomBytes(4).toString('hex')}`;
+        renameSync(lockPath, trash);
+        try {
           acquire();
           reclaimed = true;
+        } finally {
+          try {
+            unlinkSync(trash);
+          } catch {}
         }
       }
     } catch {}
@@ -883,8 +895,16 @@ export async function runLiveDryRun(opts = {}) {
   try {
     return await runLiveDryRunLocked({ liveDir, env: opts.env ?? process.env });
   } finally {
+    // Claim-then-verify release: rename first so a successor's lock can never
+    // be deleted by a stale holder's cleanup.
+    const releaseTrash = `${lockPath}.release-${token.split(':')[1]}`;
     try {
-      if (readFileSync(lockPath, 'utf8').trim() === token) unlinkSync(lockPath);
+      renameSync(lockPath, releaseTrash);
+      if (readFileSync(releaseTrash, 'utf8').trim() === token) {
+        unlinkSync(releaseTrash);
+      } else {
+        renameSync(releaseTrash, lockPath);
+      }
     } catch {}
   }
 }

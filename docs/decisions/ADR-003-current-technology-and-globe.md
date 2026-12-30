@@ -8,9 +8,13 @@ Date: 2026-12-30. Status: accepted direction from the owner, pins proposed.
 - Use the newest qualified technology per aspect. Qualified: exact pin, licence read at source, release at least 14 days old unless a security fix, no runtime network calls, shipped with the app, removable.
 - Order: upgrade, complete the app, then optimize. Performance budgets are not met today and are not claimed.
 
+## Installed today (qualified under the rule above)
+
+maplibre-gl 6.22.0 (globe); lucide-static 1.93.0 (inline icons); TypeScript 7.0.2 as a checker over JSDoc; Trusted Types (enforced on both origins).
+
 ## Proposed, each pending its own trial
 
-maplibre-gl 6.22.0; TypeScript 7.0.2 as a checker over JSDoc; Trusted Types; IndexedDB with migration; Argon2id for new backups; parser and validation trials.
+IndexedDB with migration; Argon2id for new backups; parser and validation trials.
 
 Kept: plain ES modules, no framework, no bundler, hand-written service worker, no AI, no third-party requests.
 

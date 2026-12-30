@@ -448,6 +448,8 @@ test('P2-4r: same-second invalid newest tsunami entry holds the series; untimest
   assert.equal(tie.reports.length, 0);
   assert.equal(tie.completeness, 'partial');
 
+  // Untimestamped invalid entry AFTER the valid bulletin in document order
+  // cannot be newest: series publishes complete (position-aware hold, P2-3r).
   const untimestamped = `<feed><author><name>NOAA</name></author>${atomEntry('urn:1', '2030-01-01T10:00:00Z', 'Tsunami Warning issued', 'Tsunami Warning in effect.')}<entry><id>urn:3</id><title>Tsunami Warning</title><summary>Tsunami Warning.</summary><link rel="alternate" href="https://example.org/evil"/></entry></feed>`;
   const held = await fetchTsunami(ISSUED, ISSUED, {
     fetcher: fetcherFrom({
@@ -455,8 +457,8 @@ test('P2-4r: same-second invalid newest tsunami entry holds the series; untimest
       'https://www.tsunami.gov/events/xml/PAAQAtom.xml': untimestamped,
     }),
   });
-  assert.equal(held.reports.length, 0);
-  assert.equal(held.completeness, 'partial');
+  assert.equal(held.reports.length, 2);
+  assert.equal(held.completeness, 'complete');
 });
 
 test('P2-5r: dead-holder publisher lock is reclaimed', async () => {
@@ -620,6 +622,22 @@ test('P2-3: packer drops structurally invalid decisions with partial coverage, n
         nextCheck: '2030-01-01T14:00:00Z',
         expires: '2030-01-02T09:00:00Z',
       },
+      {
+        id: 'dec_late',
+        eventId: 'e_1',
+        evidenceIds: ['r_missing'],
+        options: ['Invalid first use of id'],
+        nextCheck: '2030-01-01T14:00:00Z',
+        expires: '2030-01-02T09:00:00Z',
+      },
+      {
+        id: 'dec_late',
+        eventId: 'e_1',
+        evidenceIds: ['r_1'],
+        options: ['Valid second use of id'],
+        nextCheck: '2030-01-01T14:00:00Z',
+        expires: '2030-01-02T09:00:00Z',
+      },
     ],
     epochChainPrev: [],
     epochChainComplete: true,
@@ -629,8 +647,8 @@ test('P2-3: packer drops structurally invalid decisions with partial coverage, n
   assert.equal(packed.suspended, false);
   assert.deepEqual(
     packed.bundle.decisions.map((d) => d.id),
-    ['dec_good'],
+    ['dec_good', 'dec_late'],
   );
-  assert.equal(packed.droppedDecisionCount, 8);
+  assert.equal(packed.droppedDecisionCount, 9);
   assert.equal(packed.manifest.coverage[0].completeness, 'partial');
 });

@@ -97,17 +97,19 @@ export function parseTsunamiAtomXml(xmlText, opts = {}) {
   }
 
   let best = null;
+  let bestIdx = -1;
   let invalidMaxMs = null;
-  let invalidUntimestamped = false;
-  for (const block of entryBlocks) {
+  let firstUntimestampedInvalidIdx = -1;
+  for (let idx = 0; idx < entryBlocks.length; idx++) {
+    const block = entryBlocks[idx];
     const parsed = parseEntry(block);
     if (!parsed) {
       const rawUpdated = toUtcIsoFloor(extractTag(block, 'updated'));
       if (rawUpdated) {
         const ms = Date.parse(rawUpdated);
         if (invalidMaxMs === null || ms > invalidMaxMs) invalidMaxMs = ms;
-      } else {
-        invalidUntimestamped = true;
+      } else if (firstUntimestampedInvalidIdx === -1) {
+        firstUntimestampedInvalidIdx = idx;
       }
       continue;
     }
@@ -117,12 +119,17 @@ export function parseTsunamiAtomXml(xmlText, opts = {}) {
       (parsed.updatedMs === best.updatedMs && parsed.idRaw > best.idRaw)
     ) {
       best = parsed;
+      bestIdx = idx;
     }
   }
   // Newest entry invalid (e.g. cancellation with a bad URL): surface it so
   // callers hold the series instead of resurrecting the older bulletin (P2-4).
+  // Untimestamped invalid entries hold only when they precede the best valid
+  // entry in document order (an untimestamped entry after it cannot be newer).
+  const untimestampedHold =
+    firstUntimestampedInvalidIdx !== -1 && (best === null || firstUntimestampedInvalidIdx < bestIdx);
   const latestEntryInvalid =
-    invalidUntimestamped || (invalidMaxMs !== null && (best === null || invalidMaxMs >= best.updatedMs));
+    untimestampedHold || (invalidMaxMs !== null && (best === null || invalidMaxMs >= best.updatedMs));
   if (!best) return { ok: false, error: 'Tsunami Atom entry missing required fields' };
 
   const { idRaw, bulletinUrl, updatedUtc } = best;
