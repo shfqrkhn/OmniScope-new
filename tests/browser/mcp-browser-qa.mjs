@@ -24,7 +24,8 @@ const ROOT = resolve(fileURLToPath(new URL('../..', import.meta.url)));
 const AXE_SOURCE = readFileSync(resolve(ROOT, 'node_modules/axe-core/axe.min.js'), 'utf8');
 
 async function runAxeAudit(page, label) {
-  await page.addScriptTag({ content: AXE_SOURCE });
+  // evaluate, not a script tag: Trusted Types refuses string script text.
+  await page.evaluate(AXE_SOURCE);
   const results = await page.evaluate(async () => {
     return window.axe.run(document, {
       runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] },
@@ -40,6 +41,19 @@ async function runAxeAudit(page, label) {
     )}`,
   );
   return { label, passes: results.passes.length, violations: 0 };
+}
+
+// Trusted Types: assigning a plain string to an HTML sink must throw.
+async function assertStringSinkThrows(page, label) {
+  const result = await page.evaluate(() => {
+    try {
+      document.createElement('div').innerHTML = '<b>x</b>';
+      return 'allowed';
+    } catch {
+      return 'threw';
+    }
+  });
+  assert.equal(result, 'threw', `${label}: string innerHTML sink was allowed`);
 }
 
 async function runEngineSuite(engineName, browserType, viewport, { publicOrigin, privateOrigin, tmpDir }) {
@@ -72,6 +86,9 @@ async function runEngineSuite(engineName, browserType, viewport, { publicOrigin,
       if (m.type() === 'error') pubErrors.push(m.text());
     });
 
+    const workerData = pubCtx.waitForEvent('requestfinished', {
+      predicate: (r) => r.url().endsWith('/globe/countries.json'),
+    });
     const pubRes = await pubPage.goto(publicOrigin, { waitUntil: 'networkidle' });
     const pubCsp = pubRes?.headers()['content-security-policy'] || '';
     assert.match(pubCsp, /frame-ancestors 'none'/, `[${engineName}] Public _headers CSP missing frame-ancestors`);
@@ -80,6 +97,13 @@ async function runEngineSuite(engineName, browserType, viewport, { publicOrigin,
       (document.getElementById('status-live')?.textContent || '').includes('Verified schema 3'),
     );
     assert.equal(pubErrors.length, 0, `[${engineName}] Public console/page errors: ${pubErrors.join('; ')}`);
+
+    // The renderer and its worker start with enforcement on.
+    await pubPage.waitForSelector('#globe-map canvas');
+    await workerData;
+    assert.equal(pubErrors.length, 0, `[${engineName}] Public errors after globe start: ${pubErrors.join('; ')}`);
+    await assertStringSinkThrows(pubPage, `[${engineName}] public`);
+    pubErrors.length = 0; // the refused sink above is logged by the browser
 
     await pubPage.setViewportSize({ width: 320, height: 640 });
     const pubOverflow = await pubPage.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
@@ -157,6 +181,8 @@ async function runEngineSuite(engineName, browserType, viewport, { publicOrigin,
     await privPage.waitForFunction(() => Boolean(document.getElementById('lesson-prompt')?.textContent));
     booted = true;
     assert.equal(privErrors.length, 0, `[${engineName}] Private boot errors: ${privErrors.join('; ')}`);
+    await assertStringSinkThrows(privPage, `[${engineName}] private`);
+    privErrors.length = 0; // the refused sink above is logged by the browser
 
     // Positive CSP proof: inline script injection MUST be blocked
     try {

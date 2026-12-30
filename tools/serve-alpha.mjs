@@ -30,6 +30,8 @@ const DEFAULT_PUBLIC_CSP = [
   "connect-src 'self'",
   "manifest-src 'self'",
   "worker-src 'self'",
+  "require-trusted-types-for 'script'",
+  'trusted-types default',
   "img-src 'none'",
   "font-src 'none'",
   "media-src 'none'",

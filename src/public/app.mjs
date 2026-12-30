@@ -14,6 +14,16 @@ import { CLOCK_MODE, FIXTURE_CLOCK_ISO, PINNED_KEYS } from './pinned-key.mjs';
 
 const SYNC_STORAGE_KEY = 'omniscope_public_sync_v3';
 
+// Trusted Types: the CSP rejects strings at script sinks. This policy admits only the service
+// worker and the globe's worker; there is no HTML or script policy, so those sinks throw.
+const SCRIPT_URLS = new Set(
+  ['/sw.js', '/vendor/maplibre-gl-worker.mjs'].map((p) => new URL(p, globalThis.location.origin).href),
+);
+/** @type {any} */ (globalThis).trustedTypes?.createPolicy('default', {
+  createScriptURL: (/** @type {string} */ value) =>
+    SCRIPT_URLS.has(new URL(value, globalThis.location.origin).href) ? value : null,
+});
+
 const els = {
   status: document.getElementById('status-live'),
   worldList: document.getElementById('world-list'),
