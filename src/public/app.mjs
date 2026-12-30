@@ -26,9 +26,63 @@ const els = {
   refreshBtn: document.getElementById('btn-refresh'),
   exportBtn: document.getElementById('btn-export-bundle'),
   returnNowBtn: document.getElementById('btn-return-now'),
+  stage: document.getElementById('globe-stage'),
+  globeMap: document.getElementById('globe-map'),
+  globeNote: document.getElementById('globe-note'),
 };
 
 let verifiedPacket = null;
+
+// The globe loads after the list and is optional: if it fails, only the stage is removed.
+let globe = null;
+let globeEvents = [];
+let globeAreas = new Map();
+let globeAreaId = null;
+let globeStarted = false;
+
+function updateGlobe(events, areaMap = globeAreas) {
+  globeEvents = events;
+  globeAreas = areaMap;
+  globe?.setEvents(events, areaMap);
+  const elsewhere = events.filter((e) => !e.areaIds.some((id) => globe?.hasAnchor(id))).length;
+  els.globeNote.textContent = !events.length
+    ? 'No events to show'
+    : elsewhere
+      ? `${elsewhere} worldwide or unplaced — see the list`
+      : '';
+}
+
+function showCard(reportId) {
+  const card = [...document.querySelectorAll('.card')].find(
+    (c) => c.dataset.reportId === reportId && !c.closest('[hidden]'),
+  );
+  if (!card) return;
+  card.querySelector('details').open = true;
+  card.tabIndex = -1;
+  card.scrollIntoView({ block: 'start' });
+  card.focus({ preventScroll: true });
+}
+
+async function startGlobe() {
+  if (globeStarted) return;
+  globeStarted = true;
+  try {
+    const { createGlobe } = await import('./globe/globe.mjs');
+    globe = await createGlobe(els.globeMap, {
+      onSelect: (areaId, ids) => {
+        globe.focusArea(areaId);
+        showCard(ids[0]);
+      },
+    });
+    updateGlobe(globeEvents);
+    if (globeAreaId) globe.focusArea(globeAreaId);
+    els.stage.dataset.state = 'ready';
+  } catch (err) {
+    els.stage.dataset.state = 'unavailable';
+    els.globeNote.textContent = '3D globe unavailable on this device — the list below has everything.';
+    console.warn('Globe unavailable:', err);
+  }
+}
 
 function setVerifiedPacket(packet) {
   verifiedPacket = packet;
@@ -100,6 +154,7 @@ const REACH_LABELS = ['Single site', 'Local', 'National', 'Global'];
 function renderReportCard(report, areaMap, decisionList, asmtByReportId) {
   const art = document.createElement('article');
   art.className = 'card';
+  art.dataset.reportId = report.id;
   art.appendChild(textEl('h3', report.title));
 
   const badges = document.createElement('div');
@@ -115,6 +170,16 @@ function renderReportCard(report, areaMap, decisionList, asmtByReportId) {
   );
   art.appendChild(textEl('p', `Why it matters: ${report.reason}`));
   art.appendChild(textEl('p', report.summary));
+
+  if (report.areaIds.some((id) => globe?.hasAnchor(id) ?? areaMap.get(id)?.level !== 'world')) {
+    const show = textEl('button', 'Show on globe', 'show-on-globe');
+    show.type = 'button';
+    show.addEventListener('click', () => {
+      globe?.focusArea(report.areaIds[0]);
+      els.stage.scrollIntoView({ block: 'start' });
+    });
+    art.appendChild(show);
+  }
 
   const details = document.createElement('details');
   const sum = textEl('summary', 'Details, evidence & options');
@@ -148,6 +213,7 @@ function clearViews() {
   els.placeList.replaceChildren();
   els.coverageList.replaceChildren();
   els.sourcesList.replaceChildren();
+  updateGlobe([]);
 }
 
 function renderProjected(manifest, bundle, nowIso) {
@@ -216,6 +282,16 @@ function renderProjected(manifest, bundle, nowIso) {
       : [textEl('p', 'No current forecasts.')]),
   );
 
+  updateGlobe(
+    [
+      ...worldReports.map((r) => ({ id: r.id, areaIds: r.areaIds, impact: r.impact, status: 'confirmed' })),
+      ...disputedReports.map((r) => ({ id: r.id, areaIds: r.areaIds, impact: r.impact, status: 'disputed' })),
+      ...forecastReports.map((r) => ({ id: r.id, areaIds: r.areaIds, impact: r.impact, status: 'forecast' })),
+    ],
+    areaMap,
+  );
+  startGlobe();
+
   els.areaSelect.replaceChildren(
     ...bundle.areas.map((a) => {
       const opt = document.createElement('option');
@@ -244,7 +320,11 @@ function renderProjected(manifest, bundle, nowIso) {
         : [textEl('p', 'No matching confirmed observations in this area. Check coverage under Sources.')]),
     );
   };
-  els.areaSelect.onchange = renderPlace;
+  els.areaSelect.onchange = () => {
+    renderPlace();
+    globeAreaId = els.areaSelect.value;
+    globe?.focusArea(globeAreaId);
+  };
   renderPlace();
 
   els.coverageList.replaceChildren(
@@ -455,6 +535,10 @@ document.querySelectorAll('[data-tab]').forEach((btn) => {
     }
   });
 });
+
+document.getElementById('btn-zoom-in').addEventListener('click', () => globe?.zoomBy(1));
+document.getElementById('btn-zoom-out').addEventListener('click', () => globe?.zoomBy(-1));
+document.getElementById('btn-whole-world').addEventListener('click', () => globe?.reset());
 
 els.returnNowBtn.addEventListener('click', () => {
   document.querySelector('[data-tab="world"]').click();

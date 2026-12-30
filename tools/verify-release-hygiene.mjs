@@ -68,6 +68,9 @@ export function verifyProvenanceLedger({ write = false } = {}) {
     'src/client/storage.mjs',
     'src/client/sync-core.mjs',
     'src/client/web-sync.mjs',
+    'node_modules/maplibre-gl/dist/maplibre-gl.mjs',
+    'node_modules/maplibre-gl/dist/maplibre-gl-worker.mjs',
+    'node_modules/maplibre-gl/dist/maplibre-gl.css',
     ...walkFiles(resolve(ROOT, 'src/public')).map((f) => relative(ROOT, f).replace(/\\/g, '/')),
     ...walkFiles(resolve(ROOT, 'src/private')).map((f) => relative(ROOT, f).replace(/\\/g, '/')),
   ];
@@ -83,6 +86,18 @@ export function verifyProvenanceLedger({ write = false } = {}) {
         .createHash('sha256')
         .update(readFileSync(resolve(ROOT, rel)))
         .digest('hex');
+      if (rel.startsWith('src/public/globe/') && rel.endsWith('.json')) {
+        rows.push(
+          `${rel},Natural Earth via world-atlas 2.0.2,https://github.com/topojson/world-atlas,ISC,true,Made with Natural Earth (public domain),false,${sha}`,
+        );
+        continue;
+      }
+      if (rel.startsWith('node_modules/maplibre-gl/')) {
+        rows.push(
+          `${rel},MapLibre contributors,https://github.com/maplibre/maplibre-gl-js,BSD-3-Clause,true,Copyright MapLibre contributors,false,${sha}`,
+        );
+        continue;
+      }
       const note = rel.startsWith('src/public/public/')
         ? 'OmniScope synthetic fixture envelope (non-production)'
         : 'OmniScope original cleanroom source';
@@ -129,11 +144,12 @@ export function verifyProvenanceLedger({ write = false } = {}) {
 export async function runReleaseHygiene({ updateProvenance = false } = {}) {
   const failures = [];
 
-  // 1. Verify zero runtime npm dependencies
+  // 1. Verify the only runtime npm dependency is the pinned globe renderer
   const pkg = JSON.parse(readFileSync(resolve(ROOT, 'package.json'), 'utf8'));
-  const runtimeDeps = Object.keys(pkg.dependencies || {});
-  if (runtimeDeps.length > 0) {
-    failures.push(`Runtime dependencies forbidden by constitution: ${runtimeDeps.join(', ')}`);
+  const runtimeDeps = Object.entries(pkg.dependencies || {}).map(([name, version]) => `${name}@${version}`);
+  const unexpected = runtimeDeps.filter((d) => d !== 'maplibre-gl@6.20.0');
+  if (unexpected.length > 0) {
+    failures.push(`Runtime dependencies forbidden by constitution: ${unexpected.join(', ')}`);
   }
 
   // 2. Scan ALL git-tracked files (docs, README, src, publisher, tools) + built dist/
@@ -159,15 +175,22 @@ export async function runReleaseHygiene({ updateProvenance = false } = {}) {
 
   // 3. Verify gzipped JS bundle budget <= 150 kB on dist/public-site
   let publicJsGzipBytes = 0;
+  let globeGzipBytes = 0;
   const pubDist = resolve(ROOT, 'dist/public-site');
   if (existsSync(pubDist)) {
     for (const f of walkFiles(pubDist)) {
-      if (f.endsWith('.mjs') || f.endsWith('.js')) {
+      const rel = relative(pubDist, f).replace(/\\/g, '/');
+      if (rel.startsWith('vendor/') || (rel.startsWith('globe/') && rel.endsWith('.json'))) {
+        globeGzipBytes += gzipSync(readFileSync(f)).byteLength;
+      } else if (f.endsWith('.mjs') || f.endsWith('.js')) {
         publicJsGzipBytes += gzipSync(readFileSync(f)).byteLength;
       }
     }
     if (publicJsGzipBytes > 150 * 1024) {
       failures.push(`Public gzipped JS ${publicJsGzipBytes} bytes exceeds 150 KiB constitution budget`);
+    }
+    if (globeGzipBytes > 900 * 1024) {
+      failures.push(`Globe gzipped assets ${globeGzipBytes} bytes exceed 900 KiB constitution budget`);
     }
   } else {
     failures.push('dist/public-site missing — run `node tools/build-release.mjs` first');

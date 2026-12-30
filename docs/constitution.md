@@ -1,11 +1,12 @@
-# OmniScope Project Constitution (OS-1.0-rc8)
+# OmniScope Project Constitution (OS-1.0-rc8, amended 2026-12-30)
 
 Immutable guardrails read before any code, specification, or release change. No task may weaken these invariants without explicit owner authorization.
 
 1. **Cleanroom & Privacy Ceiling:**
    - Independent cleanroom repository (`OmniScope`) with zero inherited code, assets, or config from `ōmnevum`.
    - Never commit private handover packets, signing keys (`.live/`), raw third-party captures, personal identities, or local workstation paths to Git or built artifacts.
-   - Zero third-party runtime npm dependencies (`package.json#dependencies` MUST stay empty/absent). Dev-only QA/verification tools belong strictly in `devDependencies`.
+   - Current technology (owner direction 2026-12-30: latest technologies for every aspect). A runtime dependency is allowed when it has a recorded review (exact pin, licence read at source, release at least 14 days old unless a security fix, no runtime network calls, files shipped with the app, removal path) and its trial passes. Installed today: `maplibre-gl` `6.20.0` for the public 3D globe. Dev-only QA/verification tools belong strictly in `devDependencies`.
+   - The globe loads only files shipped with the app (no tiles, fonts, sprites or location-dependent requests). The card list remains the complete accessible view and works without the globe.
 2. **Dual-Origin Privacy Architecture (R08 / P5):**
    - **Public origin** serves uniform static briefings only, emits zero user-dependent outbound parameters (no query strings, cookies, referers, or `Range` requests on `/public/*`), and stores zero personal data.
    - **Private origin** runs on a separate origin with `default-src 'none'; connect-src 'none'` CSP headers, zero `<a>`/`<form>`/`<iframe>`/external URLs, boot-time network API lockdown, zero draft text persistence, and Web Crypto `PBKDF2-SHA-256` (>= 600,000 iterations) + `AES-256-GCM` staged encrypted backups.
@@ -14,10 +15,11 @@ Immutable guardrails read before any code, specification, or release change. No 
    - Mutable pointers (`/public/authority.json`, `/public/current.json`) MUST use `Cache-Control: no-store` / `cache: 'no-store'` so stale HTTP or Service Worker cache never masks offline state or emergency suspensions.
    - Authenticated suspension or epoch advance commits durably before bundle validation and holds display until trusted recovery.
 4. **Quality, Accessibility & Anti-Vibe-Debt Budgets:**
+   - **Order (owner direction 2026-12-30):** build the complete app first, optimize after. Size and speed budgets are optimization-phase targets: report them, do not let them veto a technology choice before then, and meet them (or get an owner-accepted change) before any public release. Privacy, accessibility, correctness and security checks block at every stage. `tools/verify-release-hygiene.mjs` still enforces the size budgets until that change is made.
    - **Lint & dead code:** `biome check` = 0 errors; `knip` = 0 unused files, exports, or dependencies.
    - **Testing & oracle sensitivity:** Red-before-green unit/integration tests + `fast-check` property invariants + `stryker` mutation score >= 85% on core domain/crypto/sync modules + known-bad negative controls.
    - **Accessibility & UX:** WCAG 2.2 AA (`axe-core` = 0 violations across Chromium & WebKit), >= 44x44 CSS px touch targets, 0 horizontal overflow across `320x568`, `390x844`, `412x915`, `768x1024`, `1440x900`, `200%` text zoom, and `+40%` pseudo-localization.
-   - **Performance & Bundle:** Uncompressed public shell well under `300 KiB` (gzipped JS <= `150 kB`), Lighthouse Performance >= 90 (`LCP <= 2.5s`, `CLS <= 0.1`, `TBT <= 200ms`), Accessibility >= 95, Best Practices >= 95, Timespan `INP <= 200ms`.
+   - **Performance & Bundle:** Uncompressed public shell well under `300 KiB` (gzipped JS <= `150 kB`, excluding the globe). The globe (vendored renderer plus country geometry, same authorization) has its own budget of gzipped <= `900 KiB`. Page targets: Lighthouse Performance >= 90 (`LCP <= 2.5s`, `CLS <= 0.1`, `TBT <= 200ms`), Accessibility >= 95, Best Practices >= 95, Timespan `INP <= 200ms`. Known gap on 2026-12-30: the Lighthouse gate scores 70 on the public page with about 2.8 s total blocking time, with or without GPU flags. It is not a pass; optimization is deferred.
 5. **Compliance & Publication Gate:**
    - Zero noncommercial or SLA-violating tools in build/test pipelines.
    - Explicit owner authorization required for public hosting, live scheduled publishing, third-party redistribution clearance, or signing key rotation.

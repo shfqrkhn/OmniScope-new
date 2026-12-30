@@ -52,6 +52,8 @@ export function buildDualOriginRelease({ isLive = false } = {}) {
   mkdirSync(resolve(pubOut, 'domain'), { recursive: true });
   mkdirSync(resolve(pubOut, 'schema3'), { recursive: true });
   mkdirSync(resolve(pubOut, 'client'), { recursive: true });
+  mkdirSync(resolve(pubOut, 'globe'), { recursive: true });
+  mkdirSync(resolve(pubOut, 'vendor'), { recursive: true });
   mkdirSync(resolve(privOut, 'lib'), { recursive: true });
   mkdirSync(resolve(privOut, 'domain'), { recursive: true });
   mkdirSync(resolve(privOut, 'schema3'), { recursive: true });
@@ -60,6 +62,13 @@ export function buildDualOriginRelease({ isLive = false } = {}) {
   for (const f of ['index.html', 'styles.css', 'app.mjs', 'sw.js', 'manifest.webmanifest']) {
     cpSync(resolve(ROOT, 'src/public', f), resolve(pubOut, f));
   }
+  for (const f of ['globe.mjs', 'countries.json', 'labels.json']) {
+    cpSync(resolve(ROOT, 'src/public/globe', f), resolve(pubOut, 'globe', f));
+  }
+  for (const f of ['maplibre-gl.mjs', 'maplibre-gl-worker.mjs', 'maplibre-gl.css']) {
+    cpSync(resolve(ROOT, 'node_modules/maplibre-gl/dist', f), resolve(pubOut, 'vendor', f));
+  }
+  cpSync(resolve(ROOT, 'node_modules/maplibre-gl/LICENSE.txt'), resolve(pubOut, 'vendor/maplibre-gl.LICENSE.txt'));
   cpSync(resolve(dataRoot, 'pinned-key.mjs'), resolve(pubOut, 'pinned-key.mjs'));
   cpSync(resolve(dataRoot, 'public'), resolve(pubOut, 'public'), { recursive: true });
   cpSync(resolve(ROOT, 'src/domain/selection.mjs'), resolve(pubOut, 'domain/selection.mjs'));

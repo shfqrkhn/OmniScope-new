@@ -21,10 +21,12 @@
     "/schema3/*": ["./src/schema3/*"],
     "/client/*": ["./src/client/*"],
     "/domain/*": ["./src/domain/*"],
-    "/pinned-key.mjs": ["./src/public/pinned-key.mjs"]
+    "/pinned-key.mjs": ["./src/public/pinned-key.mjs"],
+    "/vendor/*": ["./node_modules/maplibre-gl/dist/*"]
   },
   "ignoreDependencies": [
     "axe-core",
-    "@stryker-mutator/core"
+    "@stryker-mutator/core",
+    "world-atlas"
   ]
 }

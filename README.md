@@ -4,7 +4,7 @@ Cleanroom implementation of the OmniScope limited briefing and offline-first sta
 
 ## Status (MCP — `0.2.0-mcp.0`)
 
-- **Zero runtime npm dependencies** (`dependencies` is empty; `src/` and `publisher/` use only standard browser Web Crypto APIs and Node built-ins). Dev-only `devDependencies` (`playwright`, `axe-core`) power the automated multi-engine QA suite.
+- **One runtime npm dependency:** `maplibre-gl` 6.20.0 for the public globe (`docs/constitution.md` rule 1). Everything else in `src/` and `publisher/` uses browser and Node built-ins. QA tools are `devDependencies`.
 - **Included & verified:**
   - P1 deterministic World / Place / Dispute selector ([src/domain/selection.mjs](src/domain/selection.mjs)).
   - Full Schema 3 `AuthorityStatement`, `Manifest`, `Bundle`, client sync/revocation state machine, and browser-portable Web Crypto `Ed25519` + `SHA-256` verifier ([src/schema3/](src/schema3/), [src/client/](src/client/)).
@@ -27,7 +27,7 @@ Cleanroom implementation of the OmniScope limited briefing and offline-first sta
 Using pinned Node `v26.15.1` on your `PATH`:
 
 ```bash
-# 1. Unit, schema 3, client sync, property, publisher, privacy & loopback tests (zero runtime deps)
+# 1. Unit, schema 3, client sync, property, publisher, privacy & loopback tests (Node test suite)
 npm test
 
 # 2. Anti-vibe-debt gate (Biome + Knip)

@@ -9,6 +9,7 @@
   },
   "scripts": {
     "fixture:alpha": "node tools/generate-alpha-fixture.mjs",
+    "generate:globe": "node tools/generate-globe-geo.mjs",
     "publish:live-dry-run": "node publisher/run-live.mjs",
     "build:release": "node tools/build-release.mjs",
     "build:release:live": "node tools/build-release.mjs --live",
@@ -38,6 +39,11 @@
     "pixelmatch": "^8.0.0",
     "playwright": "^1.66.1",
     "pngjs": "^7.0.0",
-    "puppeteer-core": "26.3.0"
+    "puppeteer-core": "26.3.0",
+    "topojson-client": "3.1.0",
+    "world-atlas": "2.0.2"
+  },
+  "dependencies": {
+    "maplibre-gl": "6.20.0"
   }
 }

@@ -3,7 +3,7 @@
  * Caches ONLY uniform static public shell assets (never /public/* dynamic snapshots so
  * app.mjs explicitly distinguishes live verified refresh vs dated offline state / suspension).
  */
-const CACHE_NAME = 'omniscope-public-v3-mcp1';
+const CACHE_NAME = 'omniscope-public-v3-globe1';
 const SHELL_ASSETS = [
   '/',
   '/index.html',
@@ -17,6 +17,12 @@ const SHELL_ASSETS = [
   '/schema3/web-verify.mjs',
   '/client/sync-core.mjs',
   '/client/web-sync.mjs',
+  '/globe/globe.mjs',
+  '/globe/countries.json',
+  '/globe/labels.json',
+  '/vendor/maplibre-gl.mjs',
+  '/vendor/maplibre-gl-worker.mjs',
+  '/vendor/maplibre-gl.css',
 ];
 
 self.addEventListener('install', (event) => {

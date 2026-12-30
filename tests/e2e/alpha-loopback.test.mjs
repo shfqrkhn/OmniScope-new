@@ -47,6 +47,19 @@ test('Loopback dual-origin: Public origin verifies signed fixture, blocks query/
     // Well under 300 KiB shell budget
     assert.ok(totalShellBytes < 300 * 1024, `Shell bytes ${totalShellBytes} exceeded 300 KiB`);
 
+    // The globe is loaded after the list and budgeted separately (see the hygiene gate).
+    for (const p of [
+      '/globe/globe.mjs',
+      '/globe/countries.json',
+      '/globe/labels.json',
+      '/vendor/maplibre-gl.mjs',
+      '/vendor/maplibre-gl-worker.mjs',
+      '/vendor/maplibre-gl.css',
+    ]) {
+      const res = await fetch(`${publicOrigin}${p}`);
+      assert.equal(res.status, 200, `Expected 200 for public ${p}`);
+    }
+
     // 2. End-to-end Web Crypto Ed25519 + SHA-256 verification over HTTP
     const fetchBriefing = async () => {
       const trace = [];

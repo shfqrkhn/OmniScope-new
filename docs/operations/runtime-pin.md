@@ -6,4 +6,4 @@
 | Python | `3.15.0` | System PATH `python` | — | Used for offline verification tooling (`tools/verify-handover.py`). |
 | Git | `2.56.1` | System PATH `git` | — | Cleanroom repository VCS. |
 
-Runtime product (`src/`, `publisher/`) has zero third-party npm dependencies (`package.json#dependencies` is empty). Dev-only QA harnesses (`playwright`, `axe-core`, `lighthouse`, `@biomejs/biome`, `knip`, `fast-check`, `@stryker-mutator/core`, `pixelmatch`, `pngjs`) reside strictly in `devDependencies`.
+The only runtime npm dependency is `maplibre-gl` 6.20.0, for the public globe. QA tools reside in `devDependencies`.

@@ -52,8 +52,10 @@ async function runSingleLighthouseNav(url, debugPort, label) {
 async function runLighthouseChecks(publicOrigin, privateOrigin) {
   console.log('\n=== [Lighthouse] Navigation (Public + Private dist/) + Real startFlow Timespan Audit ===');
   const debugPort = 9222 + Math.floor(Math.random() * 400);
+  // The globe is measured on the machine's graphics hardware (see the constitution's performance rule).
+  const gpu = process.platform === 'win32' ? ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] : [];
   const browser = await chromium.launch({
-    args: [`--remote-debugging-port=${debugPort}`, '--no-sandbox'],
+    args: [`--remote-debugging-port=${debugPort}`, '--no-sandbox', ...gpu],
   });
 
   try {
