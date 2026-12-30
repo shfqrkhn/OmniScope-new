@@ -97,7 +97,7 @@ export function parseTsunamiAtomXml(xmlText, opts = {}) {
   }
 
   let best = null;
-  let bestIdx = -1;
+  let lastTieIdx = -1;
   let invalidMaxMs = null;
   let firstUntimestampedInvalidIdx = -1;
   for (let idx = 0; idx < entryBlocks.length; idx++) {
@@ -113,21 +113,24 @@ export function parseTsunamiAtomXml(xmlText, opts = {}) {
       }
       continue;
     }
+    // Position marker tracks the LAST entry at the best timestamp (any id),
+    // so the untimestamped hold below is fail-safe between tied valids and
+    // never depends on lexicographic bulletin-id order (P2-3r).
+    if (best === null || parsed.updatedMs >= best.updatedMs) lastTieIdx = idx;
     if (
       !best ||
       parsed.updatedMs > best.updatedMs ||
       (parsed.updatedMs === best.updatedMs && parsed.idRaw > best.idRaw)
     ) {
       best = parsed;
-      bestIdx = idx;
     }
   }
   // Newest entry invalid (e.g. cancellation with a bad URL): surface it so
   // callers hold the series instead of resurrecting the older bulletin (P2-4).
-  // Untimestamped invalid entries hold only when they precede the best valid
-  // entry in document order (an untimestamped entry after it cannot be newer).
+  // Untimestamped invalid entries hold only when they precede the last entry
+  // at the best valid timestamp in document order.
   const untimestampedHold =
-    firstUntimestampedInvalidIdx !== -1 && (best === null || firstUntimestampedInvalidIdx < bestIdx);
+    firstUntimestampedInvalidIdx !== -1 && (best === null || firstUntimestampedInvalidIdx < lastTieIdx);
   const latestEntryInvalid =
     untimestampedHold || (invalidMaxMs !== null && (best === null || invalidMaxMs >= best.updatedMs));
   if (!best) return { ok: false, error: 'Tsunami Atom entry missing required fields' };

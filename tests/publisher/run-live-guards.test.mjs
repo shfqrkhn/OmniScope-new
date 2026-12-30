@@ -459,6 +459,18 @@ test('P2-4r: same-second invalid newest tsunami entry holds the series; untimest
   });
   assert.equal(held.reports.length, 2);
   assert.equal(held.completeness, 'complete');
+
+  // Tied valid bulletins (same second) with an untimestamped invalid entry
+  // between them: position must not depend on bulletin-id ordering (P2-3r).
+  const tied = `<feed><author><name>NOAA</name></author>${atomEntry('urn:b', '2030-01-01T12:00:00Z', 'Tsunami Warning issued', 'Tsunami Warning in effect.')}<entry><id>urn:x</id><title>Tsunami Warning</title><summary>Tsunami Warning.</summary><link rel="alternate" href="https://example.org/evil"/></entry>${atomEntry('urn:a', '2030-01-01T12:00:00Z', 'Tsunami Warning issued', 'Tsunami Warning in effect.')}</feed>`;
+  const tiedHeld = await fetchTsunami(ISSUED, ISSUED, {
+    fetcher: fetcherFrom({
+      'https://www.tsunami.gov/events/xml/PHEBAtom.xml': tied,
+      'https://www.tsunami.gov/events/xml/PAAQAtom.xml': tied,
+    }),
+  });
+  assert.equal(tiedHeld.reports.length, 0);
+  assert.equal(tiedHeld.completeness, 'partial');
 });
 
 test('P2-5r: dead-holder publisher lock is reclaimed', async () => {

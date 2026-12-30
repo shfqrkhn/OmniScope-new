@@ -862,9 +862,12 @@ export async function runLiveDryRun(opts = {}) {
   } catch {
     // Reclaim only when the recorded holder is verifiably dead (ESRCH), via an
     // atomic rename-claim so two reclaimers cannot both proceed (pass-2r).
+    // The claimed file's content must still be the dead holder's: a successor
+    // that acquired in the gap is restored, never stolen.
     let reclaimed = false;
     try {
-      const heldPid = Number(readFileSync(lockPath, 'utf8').trim().split(':')[0]);
+      const deadContent = readFileSync(lockPath, 'utf8');
+      const heldPid = Number(deadContent.trim().split(':')[0]);
       let dead = false;
       if (Number.isInteger(heldPid) && heldPid > 0 && heldPid !== process.pid) {
         try {
@@ -877,11 +880,18 @@ export async function runLiveDryRun(opts = {}) {
         const trash = `${lockPath}.stale-${process.pid}-${crypto.randomBytes(4).toString('hex')}`;
         renameSync(lockPath, trash);
         try {
-          acquire();
-          reclaimed = true;
+          if (readFileSync(trash, 'utf8') !== deadContent) {
+            // Displaced a live successor: restore its lock, do not proceed.
+            try {
+              if (!existsSync(lockPath)) renameSync(trash, lockPath);
+            } catch {}
+          } else {
+            acquire();
+            reclaimed = true;
+          }
         } finally {
           try {
-            unlinkSync(trash);
+            if (reclaimed) unlinkSync(trash);
           } catch {}
         }
       }
@@ -895,15 +905,22 @@ export async function runLiveDryRun(opts = {}) {
   try {
     return await runLiveDryRunLocked({ liveDir, env: opts.env ?? process.env });
   } finally {
-    // Claim-then-verify release: rename first so a successor's lock can never
-    // be deleted by a stale holder's cleanup.
+    // Claim-then-verify release: rename first so a successor's lock content is
+    // never deleted uncaptured; on mismatch restore only into an absent path
+    // (never overwrite a third holder), else leave the displaced file visible.
     const releaseTrash = `${lockPath}.release-${token.split(':')[1]}`;
     try {
       renameSync(lockPath, releaseTrash);
-      if (readFileSync(releaseTrash, 'utf8').trim() === token) {
+      const displaced = readFileSync(releaseTrash, 'utf8');
+      if (displaced.trim() === token) {
         unlinkSync(releaseTrash);
-      } else {
-        renameSync(releaseTrash, lockPath);
+      } else if (!existsSync(lockPath)) {
+        try {
+          renameSync(releaseTrash, lockPath);
+        } catch {
+          writeFileSync(lockPath, displaced, { encoding: 'utf8', flag: 'wx' });
+          unlinkSync(releaseTrash);
+        }
       }
     } catch {}
   }
