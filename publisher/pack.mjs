@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
-import { MAX_BUNDLE_BYTES, MAX_MANIFEST_BYTES, validateSnapshot } from '../src/schema3/validate.mjs';
 import { signAuthorityStatement } from '../src/schema3/authority.mjs';
+import { MAX_BUNDLE_BYTES, MAX_MANIFEST_BYTES, validateSnapshot } from '../src/schema3/validate.mjs';
 
 function sha256Hex(str) {
   return crypto.createHash('sha256').update(str, 'utf8').digest('hex');
@@ -38,18 +38,21 @@ export function packGeneration(params) {
   } = params;
 
   function buildSuspended(reason) {
-    const stmt = signAuthorityStatement({
-      schema: 3,
-      spec,
-      keyId: signingKey.keyId,
-      epoch,
-      state: 'suspended',
-      issued,
-      validUntil,
-      epochChainComplete: epochChainPrev.length === 0 ? true : epochChainComplete,
-      epochChain: epochChainPrev.slice(-256),
-      suspensionReason: reason,
-    }, signingKey.privateKey);
+    const stmt = signAuthorityStatement(
+      {
+        schema: 3,
+        spec,
+        keyId: signingKey.keyId,
+        epoch,
+        state: 'suspended',
+        issued,
+        validUntil,
+        epochChainComplete: epochChainPrev.length === 0 ? true : epochChainComplete,
+        epochChain: epochChainPrev.slice(-256),
+        suspensionReason: reason,
+      },
+      signingKey.privateKey,
+    );
     return { ok: true, suspended: true, authority: stmt, authorityRaw: JSON.stringify(stmt) };
   }
 
@@ -152,19 +155,22 @@ export function packGeneration(params) {
   const nextChain = rolled ? nextChainRaw.slice(-256) : nextChainRaw;
   const nextComplete = rolled ? false : epochChainComplete;
 
-  const authority = signAuthorityStatement({
-    schema: 3,
-    spec,
-    keyId: signingKey.keyId,
-    epoch,
-    state: 'active',
-    issued,
-    validUntil,
-    currentGeneration: generation,
-    currentManifestSha256: manifestHash,
-    epochChainComplete: nextComplete,
-    epochChain: nextChain,
-  }, signingKey.privateKey);
+  const authority = signAuthorityStatement(
+    {
+      schema: 3,
+      spec,
+      keyId: signingKey.keyId,
+      epoch,
+      state: 'active',
+      issued,
+      validUntil,
+      currentGeneration: generation,
+      currentManifestSha256: manifestHash,
+      epochChainComplete: nextComplete,
+      epochChain: nextChain,
+    },
+    signingKey.privateKey,
+  );
 
   return {
     ok: true,

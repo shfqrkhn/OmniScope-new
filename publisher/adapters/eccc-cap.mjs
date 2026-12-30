@@ -1,7 +1,30 @@
 import crypto from 'node:crypto';
-import { scoreEcccCap, mapEcccAreaIds, extractCapOptions } from '../rubric.mjs';
+import { scoreEcccCap } from '../rubric.mjs';
 
+// Only exact area labels can assign published geography. Office and metro routing
+// hints do not establish that a neighbouring municipality is affected.
+const publishedAreas = new Map([
+  ['montréal', 'CA_QC_MTL'],
+  ['montreal', 'CA_QC_MTL'],
+  ['ville de québec', 'CA_QC_QBC'],
+  ['quebec city', 'CA_QC_QBC'],
+  ['québec city', 'CA_QC_QBC'],
+  ['ottawa', 'CA_ON_OTT'],
+  ['city of ottawa', 'CA_ON_OTT'],
+  ['toronto', 'CA_ON_TOR'],
+  ['city of toronto', 'CA_ON_TOR'],
+  ['gatineau', 'CA_QC'],
+  ['longueuil', 'CA_QC'],
+  ['laval', 'CA_QC'],
+  ['lévis', 'CA_QC'],
+  ['mississauga', 'CA_ON'],
+  ['brampton', 'CA_ON'],
+  ['york region', 'CA_ON'],
+]);
+
+const MAX_CAP_XML_BYTES = 256_000;
 const FORBIDDEN_XML_RE = /<!(?:DOCTYPE|ENTITY)\b/i;
+const FORBIDDEN_PI_RE = /<\?(?!xml(?:\s|\?>))/i;
 
 function unescapeXml(str) {
   return str
@@ -20,10 +43,7 @@ function extractTag(xml, tag) {
 
 function extractAllBlocks(xml, tag) {
   const re = new RegExp(`<${tag}(?:\\s[^>]*)?>([\\s\\S]*?)</${tag}>`, 'gi');
-  const out = [];
-  let m;
-  while ((m = re.exec(xml)) !== null) out.push(m[1]);
-  return out;
+  return [...xml.matchAll(re)].map((m) => m[1]);
 }
 
 function toUtcIsoFloor(rawIso) {
@@ -59,17 +79,24 @@ export function parseEcccCapXml(xmlText, opts = {}) {
   if (typeof xmlText !== 'string' || xmlText.length === 0) {
     return { ok: false, error: 'Empty CAP XML' };
   }
-  if (FORBIDDEN_XML_RE.test(xmlText)) {
-    return { ok: false, error: 'Hostile DOCTYPE/ENTITY declaration rejected' };
+  if (Buffer.byteLength(xmlText, 'utf8') > MAX_CAP_XML_BYTES) {
+    return { ok: false, error: 'CAP XML exceeds 256000-byte cap' };
+  }
+  if (FORBIDDEN_XML_RE.test(xmlText) || FORBIDDEN_PI_RE.test(xmlText)) {
+    return { ok: false, error: 'Hostile DOCTYPE/ENTITY or processing instruction rejected' };
+  }
+  const cleanXml = xmlText.replace(/<!--[\s\S]*?-->/g, '');
+  if (cleanXml.includes('<!--')) {
+    return { ok: false, error: 'Malformed unclosed XML comment rejected' };
   }
 
-  const identifier = extractTag(xmlText, 'identifier');
-  const sender = extractTag(xmlText, 'sender');
-  const sentRaw = extractTag(xmlText, 'sent');
-  const status = extractTag(xmlText, 'status');
-  const msgType = extractTag(xmlText, 'msgType');
-  const scope = extractTag(xmlText, 'scope');
-  const refsRaw = extractTag(xmlText, 'references') || '';
+  const identifier = extractTag(cleanXml, 'identifier');
+  const sender = extractTag(cleanXml, 'sender');
+  const sentRaw = extractTag(cleanXml, 'sent');
+  const status = extractTag(cleanXml, 'status');
+  const msgType = extractTag(cleanXml, 'msgType');
+  const scope = extractTag(cleanXml, 'scope');
+  const refsRaw = extractTag(cleanXml, 'references') || '';
 
   if (!identifier || !sender || !sentRaw || status !== 'Actual' || scope !== 'Public') {
     return { ok: false, error: 'CAP alert missing required Actual/Public fields' };
@@ -77,7 +104,7 @@ export function parseEcccCapXml(xmlText, opts = {}) {
   const sentUtc = toUtcIsoFloor(sentRaw);
   if (!sentUtc) return { ok: false, error: 'Invalid CAP sent timestamp' };
 
-  const infoBlocks = extractAllBlocks(xmlText, 'info');
+  const infoBlocks = extractAllBlocks(cleanXml, 'info');
   if (infoBlocks.length === 0) return { ok: false, error: 'CAP alert contains no <info> blocks' };
 
   // Prefer en-CA for English UI first, falling back to first info block; bilingual blocks represent ONE issuer/origin.
@@ -92,16 +119,34 @@ export function parseEcccCapXml(xmlText, opts = {}) {
     effective: toUtcIsoFloor(extractTag(blk, 'effective')) || sentUtc,
     expires: toUtcIsoFloor(extractTag(blk, 'expires')),
     areaDesc: extractTag(blk, 'areaDesc') || '',
+    areaCount: extractAllBlocks(blk, 'areaDesc').length,
   }));
   const chosen = parsedInfos.find((x) => x.language.toLowerCase().startsWith('en')) || parsedInfos[0];
   if (!chosen.expires) return { ok: false, error: 'CAP info missing expires' };
 
-  const verbatimAlert = stripControls(chosen.description, true);
+  // A single schema-3 text field carries complete blocks in issuer order.
+  // Never split conditional instructions into independent Decision choices.
+  const blocks = [];
+  for (const info of parsedInfos) {
+    if (info.expires !== chosen.expires || info.effective !== chosen.effective) {
+      return { ok: false, error: 'Inconsistent CAP validity windows' };
+    }
+    const content = [info.description, info.instruction]
+      .filter(Boolean)
+      .join('\n')
+      .replace(/\r\n?/g, '\n')
+      .replace(/\t/g, ' ');
+    if (stripControls(content, true) !== content || !/^[a-zA-Z0-9-]{1,35}$/.test(info.language)) {
+      return { ok: false, error: 'Unsupported CAP text or language' };
+    }
+    if (content) blocks.push(parsedInfos.length > 1 ? '[' + info.language + ']\n' + content : content);
+  }
+  const verbatimAlert = blocks.join('\n\n');
   if (verbatimAlert.length > 4000) {
     return {
       ok: true,
       omittedOversized: true,
-      reason: 'CAP warning description exceeds 4000-character verbatimAlert cap',
+      reason: 'Combined CAP text exceeds 4000-character verbatimAlert cap',
       coverageImpact: 'partial',
     };
   }
@@ -122,10 +167,16 @@ export function parseEcccCapXml(xmlText, opts = {}) {
     msgType,
     headline: chosen.headline || chosen.event,
   });
-  const areaIds = opts.areaIds && opts.areaIds.length > 0
-    ? opts.areaIds
-    : mapEcccAreaIds(opts.office, chosen.areaDesc);
-  const officialOptions = extractCapOptions(chosen.instruction);
+  // An unlisted area gets the fetched province: the nation has no coverage row, so 'CA' would hide the alert.
+  const fallback = opts.fallbackAreaId ?? 'CA';
+  const areas = new Set(
+    parsedInfos.map((info) =>
+      info.areaCount === 1
+        ? (publishedAreas.get(info.areaDesc.normalize('NFC').trim().toLowerCase()) ?? fallback)
+        : fallback,
+    ),
+  );
+  const areaIds = areas.size === 1 ? [...areas] : [fallback];
 
   const report = {
     id: `eccc_${shortHash}`,
@@ -152,5 +203,48 @@ export function parseEcccCapXml(xmlText, opts = {}) {
     ...(opts.revision > 1 && opts.supersedesId ? { supersedesId: opts.supersedesId } : {}),
   };
 
-  return { ok: true, omittedOversized: false, report, references, officialOptions };
+  return {
+    ok: true,
+    omittedOversized: false,
+    report,
+    references,
+    msgType,
+    sender,
+    referenceKey: [sender, identifier, sentRaw].join(','),
+    officialOptions: [],
+  };
+}
+
+// Replay exactly one linear history. Unresolved batches cannot supply an active tip.
+// Keep CAP reference metadata outside the closed schema-3 Report.
+export function resolveCapChain(entries) {
+  const hold = { ok: false, coverageImpact: 'partial', reports: [] };
+  if (!entries.length || entries.some((e) => !e.ok || !e.report)) return hold;
+  const ordered = [...entries].sort((a, b) => Date.parse(a.report.published) - Date.parse(b.report.published));
+  const root = ordered[0];
+  if (root.msgType !== 'Alert' || root.references.length) return hold;
+  const reports = [];
+  const seen = new Set();
+  for (const [i, entry] of ordered.entries()) {
+    const previous = ordered[i - 1];
+    if (seen.has(entry.report.id) || entry.sender !== root.sender) return hold;
+    if (
+      previous &&
+      (previous.msgType === 'Cancel' ||
+        !['Update', 'Cancel'].includes(entry.msgType) ||
+        entry.references.length !== 1 ||
+        entry.references[0] !== previous.referenceKey ||
+        entry.report.published <= previous.report.published)
+    )
+      return hold;
+    seen.add(entry.report.id);
+    reports.push({
+      ...entry.report,
+      eventId: root.report.eventId,
+      revision: i + 1,
+      ...(previous ? { supersedesId: previous.report.id } : {}),
+    });
+  }
+  const tip = reports.at(-1);
+  return { ok: true, reports, active: tip.issuerState === 'active' ? tip : undefined };
 }

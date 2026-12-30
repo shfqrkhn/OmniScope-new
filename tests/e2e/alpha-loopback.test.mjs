@@ -1,19 +1,18 @@
-import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-
-import { createAlphaServers } from '../../tools/serve-alpha.mjs';
-import { verifyAuthorityWebCrypto, sha256HexWeb } from '../../src/schema3/web-verify.mjs';
-import { parseStrictJson } from '../../src/schema3/jcs.mjs';
-import { PINNED_KEYS, FIXTURE_CLOCK_ISO } from '../../src/public/pinned-key.mjs';
 import {
-  buildPrivateWorkspaceHeaders,
   auditPrivateDocumentHtml,
+  buildPrivateWorkspaceHeaders,
   compareOutboundTraffic,
 } from '../../src/privacy/isolation-policy.mjs';
 import { lockDownPrivateNetwork } from '../../src/private/runtime-lockdown.mjs';
+import { FIXTURE_CLOCK_ISO, PINNED_KEYS } from '../../src/public/pinned-key.mjs';
+import { parseStrictJson } from '../../src/schema3/jcs.mjs';
+import { sha256HexWeb, verifyAuthorityWebCrypto } from '../../src/schema3/web-verify.mjs';
+import { createAlphaServers } from '../../tools/serve-alpha.mjs';
 
 const ROOT = resolve(fileURLToPath(new URL('../..', import.meta.url)));
 

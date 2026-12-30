@@ -1,14 +1,8 @@
-import test from 'node:test';
 import assert from 'node:assert/strict';
-
-import { generateAuthorityKeyPair, signAuthorityStatement } from '../../src/schema3/authority.mjs';
+import test from 'node:test';
 import { packGeneration } from '../../publisher/pack.mjs';
-import {
-  createClientState,
-  applyRefreshWeb,
-  openOffline,
-  migrateLegacyCache,
-} from '../../src/client/web-sync.mjs';
+import { applyRefreshWeb, migrateLegacyCache, openOffline } from '../../src/client/web-sync.mjs';
+import { generateAuthorityKeyPair, signAuthorityStatement } from '../../src/schema3/authority.mjs';
 
 function makeBaseParams(kp) {
   const areas = [
@@ -30,7 +24,14 @@ function makeBaseParams(kp) {
     },
   ];
   const coverage = [
-    { sourceId: 'src_govuk', areaId: 'GB', domain: 'publicAffairs', checked: '2030-01-01T10:00:00Z', state: 'ok', completeness: 'complete' },
+    {
+      sourceId: 'src_govuk',
+      areaId: 'GB',
+      domain: 'publicAffairs',
+      checked: '2030-01-01T10:00:00Z',
+      state: 'ok',
+      completeness: 'complete',
+    },
   ];
   const rep1 = {
     id: 'rep_1',
@@ -183,18 +184,21 @@ test('Browser Web Crypto sync (applyRefreshWeb): G1 -> G2 regular sync, offline 
   assert.equal(viewOffline.manifest.generation, '00000000000000000000000000000002');
 
   // Authenticated suspension blocks offline display durably
-  const susp = signAuthorityStatement({
-    schema: 3,
-    spec: 'OS-1.0-rc8',
-    keyId: kp.keyId,
-    epoch: 0,
-    state: 'suspended',
-    issued: '2030-01-01T15:00:00Z',
-    validUntil: '2030-01-03T15:00:00Z',
-    epochChainComplete: true,
-    epochChain: g2.authority.epochChain,
-    suspensionReason: 'Emergency test suspension',
-  }, kp.privateKey);
+  const susp = signAuthorityStatement(
+    {
+      schema: 3,
+      spec: 'OS-1.0-rc8',
+      keyId: kp.keyId,
+      epoch: 0,
+      state: 'suspended',
+      issued: '2030-01-01T15:00:00Z',
+      validUntil: '2030-01-03T15:00:00Z',
+      epochChainComplete: true,
+      epochChain: g2.authority.epochChain,
+      suspensionReason: 'Emergency test suspension',
+    },
+    kp.privateKey,
+  );
   const rSusp = await applyRefreshWeb(state, {
     authorityRaw: JSON.stringify(susp),
     keys: pinnedHex,

@@ -1,19 +1,15 @@
-import test from 'node:test';
 import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createAtomicStore } from '../../src/client/storage.mjs';
+import { commitStagedRestore, encryptPrivateExport, stageEncryptedRestore } from '../../src/private/crypto-backup.mjs';
 import {
-  encryptPrivateExport,
-  stageEncryptedRestore,
-  commitStagedRestore,
-} from '../../src/private/crypto-backup.mjs';
-import {
+  checkLongAbsence,
   createPrivateState,
+  erasePrivateData,
   recordPracticeAction,
   toggleAdaptation,
   undoLastSessionAction,
-  erasePrivateData,
-  checkLongAbsence,
 } from '../../src/private/practice.mjs';
-import { createAtomicStore } from '../../src/client/storage.mjs';
 
 test('P6 Web Crypto encrypted export and staged restore round-trip cleanly and leave prior data untouched on wrong passphrase, tampering, or cancellation (R10)', async () => {
   const store = createAtomicStore({

@@ -155,7 +155,7 @@ export function parseStrictJson(raw, maxBytes) {
         const sep = str.charCodeAt(i);
         if (sep === 0x7d) {
           i++;
-          return Object.assign({}, obj);
+          return { ...obj };
         }
         if (sep !== 0x2c) throw new SyntaxError('Expected comma or }');
         i++;
@@ -183,9 +183,18 @@ export function parseStrictJson(raw, maxBytes) {
       }
     }
     if (c === 0x22) return parseString();
-    if (c === 0x74 && str.startsWith('true', i)) { i += 4; return true; }
-    if (c === 0x66 && str.startsWith('false', i)) { i += 5; return false; }
-    if (c === 0x6e && str.startsWith('null', i)) { i += 4; return null; }
+    if (c === 0x74 && str.startsWith('true', i)) {
+      i += 4;
+      return true;
+    }
+    if (c === 0x66 && str.startsWith('false', i)) {
+      i += 5;
+      return false;
+    }
+    if (c === 0x6e && str.startsWith('null', i)) {
+      i += 4;
+      return null;
+    }
     return parseNumber();
   }
 

@@ -14,8 +14,14 @@
     "build:release:live": "node tools/build-release.mjs --live",
     "serve:alpha": "node tools/serve-alpha.mjs",
     "serve:live": "node tools/serve-alpha.mjs --live",
-    "test": "node --test tests/domain/*.test.mjs tests/schema3/*.test.mjs tests/client/*.test.mjs tests/publisher/*.test.mjs tests/privacy/*.test.mjs tests/private/*.test.mjs tests/e2e/*.test.mjs",
+    "lint": "biome check src publisher tools tests",
+    "knip": "knip",
+    "test": "node tools/run-verified-node-tests.mjs",
+    "test:mutation": "node tools/run-stryker-verified.mjs",
     "test:browser": "node tests/browser/mcp-browser-qa.mjs",
+    "test:lighthouse": "node tests/browser/lighthouse-qa.mjs",
+    "verify:release-hygiene": "node tools/verify-release-hygiene.mjs",
+    "verify:receipt": "node tools/generate-receipt.mjs",
     "test:p1": "node --test tests/domain/selection.test.mjs",
     "test:p2": "node --test tests/schema3/*.test.mjs tests/client/*.test.mjs tests/publisher/*.test.mjs",
     "test:p5": "node --test tests/privacy/*.test.mjs",
@@ -23,7 +29,15 @@
     "test:e2e": "node --test tests/e2e/*.test.mjs"
   },
   "devDependencies": {
+    "@biomejs/biome": "^2.6.12",
+    "@stryker-mutator/core": "^10.3.0",
     "axe-core": "^4.14.1",
-    "playwright": "^1.66.1"
+    "fast-check": "^5.0.1",
+    "knip": "^6.59.0",
+    "lighthouse": "^13.9.1",
+    "pixelmatch": "^8.0.0",
+    "playwright": "^1.66.1",
+    "pngjs": "^7.0.0",
+    "puppeteer-core": "26.3.0"
   }
 }

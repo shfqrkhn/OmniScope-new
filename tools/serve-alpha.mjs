@@ -1,13 +1,14 @@
 /**
- * Local dual-origin loopback server for OmniScope OS-1.0-rc8 Alpha.
- * - Origin 1 (Public): stateless static briefing & uniform /public/* snapshot files;
- *   rejects query strings and HTTP Range requests on /public/*.
- * - Origin 2 (Private): completely separate origin serving network-denied private
- *   workspace with buildPrivateWorkspaceHeaders() on every response.
+ * Local dual-origin loopback server for OmniScope OS-1.0-rc8.
+ * Supports:
+ *   - Default dev mode: serves src/public and src/private directly.
+ *   - --live mode: serves src/ shells with .live/ signed snapshots.
+ *   - --dist (distMode: true): serves the actual built dist/public-site and dist/private-site
+ *     directories AND applies their actual generated `_headers` edge header files verbatim!
  */
+import { existsSync, readFileSync } from 'node:fs';
 import http from 'node:http';
-import { readFileSync, existsSync } from 'node:fs';
-import { resolve, extname } from 'node:path';
+import { extname, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildPrivateWorkspaceHeaders } from '../src/privacy/isolation-policy.mjs';
 
@@ -22,6 +23,54 @@ const MIME = {
 
 const GEN_FILE_RE = /^\/public\/(?:manifests|bundles)\/[0-9a-f]{32}\.json$/;
 
+const DEFAULT_PUBLIC_CSP = [
+  "default-src 'none'",
+  "script-src 'self'",
+  "style-src 'self'",
+  "connect-src 'self'",
+  "manifest-src 'self'",
+  "worker-src 'self'",
+  "img-src 'none'",
+  "font-src 'none'",
+  "media-src 'none'",
+  "object-src 'none'",
+  "frame-ancestors 'none'",
+  "base-uri 'none'",
+  "form-action 'none'",
+].join('; ');
+
+function parseNetlifyHeadersFile(filePath) {
+  const rules = [];
+  if (!existsSync(filePath)) return rules;
+  const lines = readFileSync(filePath, 'utf8').split(/\r?\n/);
+  let current = null;
+  for (const line of lines) {
+    if (!line.trim() || line.trim().startsWith('#')) continue;
+    if (!/^\s/.test(line)) {
+      current = { pattern: line.trim(), headers: {} };
+      rules.push(current);
+    } else if (current) {
+      const idx = line.indexOf(':');
+      if (idx > 0) {
+        const k = line.slice(0, idx).trim();
+        const v = line.slice(idx + 1).trim();
+        current.headers[k] = v;
+      }
+    }
+  }
+  return rules;
+}
+
+function matchHeaders(rules, pathname) {
+  const out = {};
+  for (const rule of rules) {
+    if (rule.pattern === '/*' || rule.pattern === pathname) {
+      Object.assign(out, rule.headers);
+    }
+  }
+  return out;
+}
+
 function send(res, status, headers, body) {
   res.writeHead(status, headers);
   res.end(body);
@@ -30,11 +79,17 @@ function send(res, status, headers, body) {
 export function createAlphaServers({
   rootDir = resolve(fileURLToPath(new URL('..', import.meta.url))),
   dataRoot = null,
+  distMode = false,
   host = '127.0.0.1',
   publicPort = 4810,
   privatePort = 4811,
 } = {}) {
   const effectiveDataRoot = dataRoot || resolve(rootDir, 'src/public');
+  const pubDistRoot = resolve(rootDir, 'dist/public-site');
+  const privDistRoot = resolve(rootDir, 'dist/private-site');
+  const pubHeaderRules = distMode ? parseNetlifyHeadersFile(resolve(pubDistRoot, '_headers')) : [];
+  const privHeaderRules = distMode ? parseNetlifyHeadersFile(resolve(privDistRoot, '_headers')) : [];
+
   const publicTraffic = [];
   const privateTraffic = [];
 
@@ -73,6 +128,14 @@ export function createAlphaServers({
     ['/pinned-key.mjs', resolve(effectiveDataRoot, 'pinned-key.mjs')],
   ]);
 
+  function resolveDistFile(baseDir, pathname) {
+    const clean = pathname === '/' ? '/index.html' : pathname;
+    if (clean.includes('..') || clean === '/_headers' || clean === '/vercel.json') return null;
+    const candidate = normalize(resolve(baseDir, clean.slice(1)));
+    if (!candidate.startsWith(baseDir)) return null;
+    return existsSync(candidate) ? candidate : null;
+  }
+
   const publicServer = http.createServer((req, res) => {
     const rawUrl = req.url || '/';
     publicTraffic.push({
@@ -91,16 +154,31 @@ export function createAlphaServers({
     }
     if (pathname.startsWith('/public/')) {
       if (query !== undefined) {
-        return send(res, 400, { 'Content-Type': 'text/plain; charset=utf-8' }, 'Query parameters forbidden on /public/*');
+        return send(
+          res,
+          400,
+          { 'Content-Type': 'text/plain; charset=utf-8' },
+          'Query parameters forbidden on /public/*',
+        );
       }
       if ('range' in req.headers) {
-        return send(res, 416, { 'Content-Type': 'text/plain; charset=utf-8', 'Accept-Ranges': 'none' }, 'HTTP Range requests forbidden');
+        return send(
+          res,
+          416,
+          { 'Content-Type': 'text/plain; charset=utf-8', 'Accept-Ranges': 'none' },
+          'HTTP Range requests forbidden',
+        );
       }
     }
 
-    let filePath = publicStaticMap.get(pathname);
-    if (!filePath && GEN_FILE_RE.test(pathname)) {
-      filePath = resolve(effectiveDataRoot, pathname.slice(1));
+    let filePath;
+    if (distMode) {
+      filePath = resolveDistFile(pubDistRoot, pathname);
+    } else {
+      filePath = publicStaticMap.get(pathname);
+      if (!filePath && GEN_FILE_RE.test(pathname)) {
+        filePath = resolve(effectiveDataRoot, pathname.slice(1));
+      }
     }
     if (!filePath || !existsSync(filePath)) {
       return send(res, 404, { 'Content-Type': 'text/plain; charset=utf-8' }, 'Not Found');
@@ -108,12 +186,18 @@ export function createAlphaServers({
 
     const body = readFileSync(filePath);
     const isMutablePointer = pathname === '/public/authority.json' || pathname === '/public/current.json';
+    const baseHeaders = distMode
+      ? matchHeaders(pubHeaderRules, pathname)
+      : {
+          'Content-Security-Policy': DEFAULT_PUBLIC_CSP,
+          'Referrer-Policy': 'no-referrer',
+          'X-Content-Type-Options': 'nosniff',
+          'Accept-Ranges': 'none',
+          'Cache-Control': isMutablePointer ? 'no-store' : 'public, max-age=60',
+        };
     const headers = {
+      ...baseHeaders,
       'Content-Type': MIME[extname(filePath)] || 'application/octet-stream',
-      'Referrer-Policy': 'no-referrer',
-      'X-Content-Type-Options': 'nosniff',
-      'Accept-Ranges': 'none',
-      'Cache-Control': isMutablePointer ? 'no-store' : 'public, max-age=60',
     };
     return send(res, 200, headers, req.method === 'HEAD' ? undefined : body);
   });
@@ -127,24 +211,27 @@ export function createAlphaServers({
       headers: { ...req.headers },
     });
 
+    const [pathname] = rawUrl.split('?');
+    const baseHeaders = distMode
+      ? matchHeaders(privHeaderRules, pathname)
+      : { ...privateHeadersBase, 'Cache-Control': 'no-store' };
+
     if (req.method !== 'GET' && req.method !== 'HEAD') {
-      return send(res, 405, { ...privateHeadersBase, 'Content-Type': 'text/plain; charset=utf-8' }, 'Method Not Allowed');
+      return send(res, 405, { ...baseHeaders, 'Content-Type': 'text/plain; charset=utf-8' }, 'Method Not Allowed');
+    }
+    if (pathname === '/favicon.ico') {
+      return send(res, 204, { ...baseHeaders });
     }
 
-    const [pathname] = rawUrl.split('?');
-    if (pathname === '/favicon.ico') {
-      return send(res, 204, { ...privateHeadersBase });
-    }
-    const filePath = privateStaticMap.get(pathname);
+    const filePath = distMode ? resolveDistFile(privDistRoot, pathname) : privateStaticMap.get(pathname);
     if (!filePath || !existsSync(filePath)) {
-      return send(res, 404, { ...privateHeadersBase, 'Content-Type': 'text/plain; charset=utf-8' }, 'Not Found');
+      return send(res, 404, { ...baseHeaders, 'Content-Type': 'text/plain; charset=utf-8' }, 'Not Found');
     }
 
     const body = readFileSync(filePath);
     const headers = {
-      ...privateHeadersBase,
+      ...baseHeaders,
       'Content-Type': MIME[extname(filePath)] || 'application/octet-stream',
-      'Cache-Control': 'no-store',
     };
     return send(res, 200, headers, req.method === 'HEAD' ? undefined : body);
   });
@@ -163,6 +250,8 @@ export function createAlphaServers({
       };
     },
     async close() {
+      publicServer.closeAllConnections?.();
+      privateServer.closeAllConnections?.();
       await new Promise((r) => publicServer.close(r));
       await new Promise((r) => privateServer.close(r));
     },
@@ -171,13 +260,15 @@ export function createAlphaServers({
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const isLive = process.argv.includes('--live') || process.env.OMNISCOPE_MODE === 'live';
+  const distMode = process.argv.includes('--dist');
   const rootDir = resolve(fileURLToPath(new URL('..', import.meta.url)));
   const dataRoot = isLive ? resolve(rootDir, '.live') : null;
   if (isLive && !existsSync(resolve(dataRoot, 'public/authority.json'))) {
     console.error('Live snapshot not found under .live/public/. Run `node publisher/run-live.mjs` first.');
     process.exit(1);
   }
-  const servers = createAlphaServers({ rootDir, dataRoot });
+  const servers = createAlphaServers({ rootDir, dataRoot, distMode });
   const { publicOrigin, privateOrigin } = await servers.start();
-  console.log(`OmniScope Alpha running (${isLive ? 'LOCAL LIVE DRY-RUN' : 'SYNTHETIC FIXTURE'}):\n  Public origin:  ${publicOrigin}\n  Private origin: ${privateOrigin}`);
+  const modeStr = distMode ? 'BUILT DIST RELEASE' : isLive ? 'LOCAL LIVE DRY-RUN' : 'SYNTHETIC FIXTURE';
+  console.log(`OmniScope running (${modeStr}):\n  Public origin:  ${publicOrigin}\n  Private origin: ${privateOrigin}`);
 }

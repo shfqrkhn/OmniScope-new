@@ -1,5 +1,5 @@
-import { parseStrictJson } from './jcs.mjs';
 import { selectBriefing } from '../domain/selection.mjs';
+import { parseStrictJson } from './jcs.mjs';
 
 const utf8Encoder = new TextEncoder();
 
@@ -26,27 +26,78 @@ const LINK_RELATIONS = new Set(['sharesPlace', 'follows', 'associated', 'reporte
 const LESSON_LEVELS = new Set(['beginner', 'intermediate', 'advanced']);
 
 const MANIFEST_KEYS = new Set([
-  'schema', 'epoch', 'spec', 'mode', 'generation', 'issued',
-  'prior', 'priorHash', 'bundleBytes', 'sha256', 'sources', 'coverage',
+  'schema',
+  'epoch',
+  'spec',
+  'mode',
+  'generation',
+  'issued',
+  'prior',
+  'priorHash',
+  'bundleBytes',
+  'sha256',
+  'sources',
+  'coverage',
 ]);
 const SOURCE_KEYS = new Set([
-  'id', 'label', 'allowedHosts', 'isPrimaryAuthority', 'reportingGranularity',
-  'rightsURL', 'credit', 'checked', 'reviewDue', 'maxAgeSec',
+  'id',
+  'label',
+  'allowedHosts',
+  'isPrimaryAuthority',
+  'reportingGranularity',
+  'rightsURL',
+  'credit',
+  'checked',
+  'reviewDue',
+  'maxAgeSec',
 ]);
 const COVERAGE_KEYS = new Set(['sourceId', 'areaId', 'domain', 'checked', 'state', 'completeness']);
 const BUNDLE_KEYS = new Set([
-  'schema', 'generation', 'areas', 'reports', 'assessments', 'links', 'lessons', 'decisions',
+  'schema',
+  'generation',
+  'areas',
+  'reports',
+  'assessments',
+  'links',
+  'lessons',
+  'decisions',
 ]);
 const AREA_KEYS = new Set(['id', 'label', 'level', 'parentId']);
 const REPORT_KEYS = new Set([
-  'id', 'eventId', 'revision', 'originId', 'sourceId', 'domain', 'areaIds',
-  'title', 'summary', 'verbatimAlert', 'reason', 'url', 'timeBasis',
-  'occurred', 'published', 'retrieved', 'expires', 'kind', 'issuerState',
-  'impact', 'reach', 'validFrom', 'validTo', 'supersedesId',
+  'id',
+  'eventId',
+  'revision',
+  'originId',
+  'sourceId',
+  'domain',
+  'areaIds',
+  'title',
+  'summary',
+  'verbatimAlert',
+  'reason',
+  'url',
+  'timeBasis',
+  'occurred',
+  'published',
+  'retrieved',
+  'expires',
+  'kind',
+  'issuerState',
+  'impact',
+  'reach',
+  'validFrom',
+  'validTo',
+  'supersedesId',
 ]);
 const ASSESSMENT_KEYS = new Set([
-  'id', 'reportId', 'basis', 'independentOriginsVerified',
-  'evidenceIds', 'checked', 'until', 'rationale',
+  'id',
+  'reportId',
+  'basis',
+  'independentOriginsVerified',
+  'evidenceIds',
+  'checked',
+  'until',
+  'rationale',
 ]);
 const LINK_KEYS = new Set(['fromEventId', 'toEventId', 'relation', 'evidenceIds', 'explanation']);
 const LESSON_KEYS = new Set(['id', 'prompt', 'model', 'level', 'eventId', 'credit']);
@@ -58,7 +109,7 @@ function checkAllowedKeys(obj, allowed, required) {
     if (!allowed.has(k)) return false;
   }
   for (const r of required) {
-    if (!Object.prototype.hasOwnProperty.call(obj, r)) return false;
+    if (!Object.hasOwn(obj, r)) return false;
   }
   return true;
 }
@@ -141,16 +192,27 @@ export function validateSnapshotCore(manifestRaw, bundleRaw, actualBundleHash) {
 
   const manifest = mParsed.value;
   const bundle = bParsed.value;
-  const bundleByteLength = typeof bundleRaw === 'string'
-    ? utf8Encoder.encode(bundleRaw).byteLength
-    : bundleRaw instanceof Uint8Array
-      ? bundleRaw.byteLength
-      : -1;
+  const bundleByteLength =
+    typeof bundleRaw === 'string'
+      ? utf8Encoder.encode(bundleRaw).byteLength
+      : bundleRaw instanceof Uint8Array
+        ? bundleRaw.byteLength
+        : -1;
 
-  if (!checkAllowedKeys(manifest, MANIFEST_KEYS, [
-    'schema', 'epoch', 'spec', 'mode', 'generation', 'issued',
-    'bundleBytes', 'sha256', 'sources', 'coverage',
-  ])) {
+  if (
+    !checkAllowedKeys(manifest, MANIFEST_KEYS, [
+      'schema',
+      'epoch',
+      'spec',
+      'mode',
+      'generation',
+      'issued',
+      'bundleBytes',
+      'sha256',
+      'sources',
+      'coverage',
+    ])
+  ) {
     return { ok: false, error: 'Manifest keys invalid' };
   }
   if (manifest.schema !== 3) return { ok: false, error: 'Manifest.schema must be 3' };
@@ -165,20 +227,29 @@ export function validateSnapshotCore(manifestRaw, bundleRaw, actualBundleHash) {
   const issuedMs = parseUtcSec(manifest.issued);
   if (issuedMs === null) return { ok: false, error: 'Invalid Manifest.issued' };
 
-  const hasPrior = Object.prototype.hasOwnProperty.call(manifest, 'prior');
-  const hasPriorHash = Object.prototype.hasOwnProperty.call(manifest, 'priorHash');
+  const hasPrior = Object.hasOwn(manifest, 'prior');
+  const hasPriorHash = Object.hasOwn(manifest, 'priorHash');
   if (hasPrior !== hasPriorHash) return { ok: false, error: 'prior and priorHash must appear together' };
   if (manifest.mode === 'initial') {
     if (manifest.epoch !== 0 || hasPrior) return { ok: false, error: 'initial mode requires epoch 0 and no prior' };
   } else if (manifest.mode === 'purge') {
     if (manifest.epoch < 1 || hasPrior) return { ok: false, error: 'purge mode requires epoch >= 1 and no prior' };
   } else if (manifest.mode === 'regular') {
-    if (!hasPrior || !GEN_RE.test(manifest.prior) || !SHA256_RE.test(manifest.priorHash) || manifest.prior === manifest.generation) {
+    if (
+      !hasPrior ||
+      !GEN_RE.test(manifest.prior) ||
+      !SHA256_RE.test(manifest.priorHash) ||
+      manifest.prior === manifest.generation
+    ) {
       return { ok: false, error: 'regular mode requires valid distinct prior and priorHash' };
     }
   }
 
-  if (manifest.bundleBytes !== bundleByteLength || manifest.bundleBytes < 1 || manifest.bundleBytes > MAX_BUNDLE_BYTES) {
+  if (
+    manifest.bundleBytes !== bundleByteLength ||
+    manifest.bundleBytes < 1 ||
+    manifest.bundleBytes > MAX_BUNDLE_BYTES
+  ) {
     return { ok: false, error: 'Manifest.bundleBytes mismatch or out of range' };
   }
   if (manifest.sha256 !== actualBundleHash) {
@@ -186,13 +257,23 @@ export function validateSnapshotCore(manifestRaw, bundleRaw, actualBundleHash) {
   }
 
   // Validate Bundle envelope
-  if (!checkAllowedKeys(bundle, BUNDLE_KEYS, [
-    'schema', 'generation', 'areas', 'reports', 'assessments', 'links', 'lessons', 'decisions',
-  ])) {
+  if (
+    !checkAllowedKeys(bundle, BUNDLE_KEYS, [
+      'schema',
+      'generation',
+      'areas',
+      'reports',
+      'assessments',
+      'links',
+      'lessons',
+      'decisions',
+    ])
+  ) {
     return { ok: false, error: 'Bundle keys invalid' };
   }
   if (bundle.schema !== 3) return { ok: false, error: 'Bundle.schema must be 3' };
-  if (bundle.generation !== manifest.generation) return { ok: false, error: 'Bundle.generation != Manifest.generation' };
+  if (bundle.generation !== manifest.generation)
+    return { ok: false, error: 'Bundle.generation != Manifest.generation' };
 
   if (!Array.isArray(manifest.sources) || manifest.sources.length > 32) {
     return { ok: false, error: 'Manifest.sources cap exceeded' };
@@ -247,14 +328,25 @@ export function validateSnapshotCore(manifestRaw, bundleRaw, actualBundleHash) {
   // Validate Sources
   const sourceById = new Map();
   for (const src of manifest.sources) {
-    if (!checkAllowedKeys(src, SOURCE_KEYS, [
-      'id', 'label', 'allowedHosts', 'isPrimaryAuthority', 'reportingGranularity',
-      'rightsURL', 'credit', 'checked', 'reviewDue', 'maxAgeSec',
-    ])) {
+    if (
+      !checkAllowedKeys(src, SOURCE_KEYS, [
+        'id',
+        'label',
+        'allowedHosts',
+        'isPrimaryAuthority',
+        'reportingGranularity',
+        'rightsURL',
+        'credit',
+        'checked',
+        'reviewDue',
+        'maxAgeSec',
+      ])
+    ) {
       return { ok: false, error: 'Source keys invalid' };
     }
     if (!ID_RE.test(src.id) || sourceById.has(src.id)) return { ok: false, error: 'Invalid or duplicate Source.id' };
-    if (!isCleanText(src.label, 500) || !isCleanText(src.credit, 500)) return { ok: false, error: 'Invalid Source text' };
+    if (!isCleanText(src.label, 500) || !isCleanText(src.credit, 500))
+      return { ok: false, error: 'Invalid Source text' };
     if (typeof src.isPrimaryAuthority !== 'boolean') return { ok: false, error: 'Invalid Source.isPrimaryAuthority' };
     if (!LEVEL_RANK.has(src.reportingGranularity)) return { ok: false, error: 'Invalid Source.reportingGranularity' };
     if (!Array.isArray(src.allowedHosts) || src.allowedHosts.length < 1 || src.allowedHosts.length > 4) {
@@ -267,8 +359,10 @@ export function validateSnapshotCore(manifestRaw, bundleRaw, actualBundleHash) {
       }
       hostSeen.add(h);
     }
-    if (!isValidHttpsUrl(src.rightsURL, src.allowedHosts)) return { ok: false, error: 'Source.rightsURL invalid or host not allowed' };
-    if (parseUtcSec(src.checked) === null || parseUtcSec(src.reviewDue) === null) return { ok: false, error: 'Invalid Source timestamps' };
+    if (!isValidHttpsUrl(src.rightsURL, src.allowedHosts))
+      return { ok: false, error: 'Source.rightsURL invalid or host not allowed' };
+    if (parseUtcSec(src.checked) === null || parseUtcSec(src.reviewDue) === null)
+      return { ok: false, error: 'Invalid Source timestamps' };
     if (!Number.isInteger(src.maxAgeSec) || src.maxAgeSec < 60 || src.maxAgeSec > 604800) {
       return { ok: false, error: 'Invalid Source.maxAgeSec' };
     }
@@ -308,11 +402,29 @@ export function validateSnapshotCore(manifestRaw, bundleRaw, actualBundleHash) {
   const chains = new Map();
   const eventIds = new Set();
   for (const r of bundle.reports) {
-    if (!checkAllowedKeys(r, REPORT_KEYS, [
-      'id', 'eventId', 'revision', 'originId', 'sourceId', 'domain', 'areaIds',
-      'title', 'summary', 'reason', 'url', 'timeBasis', 'published', 'retrieved',
-      'expires', 'kind', 'issuerState', 'impact', 'reach',
-    ])) {
+    if (
+      !checkAllowedKeys(r, REPORT_KEYS, [
+        'id',
+        'eventId',
+        'revision',
+        'originId',
+        'sourceId',
+        'domain',
+        'areaIds',
+        'title',
+        'summary',
+        'reason',
+        'url',
+        'timeBasis',
+        'published',
+        'retrieved',
+        'expires',
+        'kind',
+        'issuerState',
+        'impact',
+        'reach',
+      ])
+    ) {
       return { ok: false, error: 'Report keys invalid' };
     }
     if (!ID_RE.test(r.id) || reportById.has(r.id)) return { ok: false, error: 'Invalid or duplicate Report.id' };
@@ -320,8 +432,10 @@ export function validateSnapshotCore(manifestRaw, bundleRaw, actualBundleHash) {
     const src = sourceById.get(r.sourceId);
     if (!src) return { ok: false, error: 'Report references unknown sourceId' };
     if (!DOMAINS.has(r.domain)) return { ok: false, error: 'Invalid Report.domain' };
-    if (!Number.isInteger(r.revision) || r.revision < 1 || r.revision > 10000) return { ok: false, error: 'Invalid Report.revision' };
-    if (!Array.isArray(r.areaIds) || r.areaIds.length === 0) return { ok: false, error: 'Report.areaIds must be nonempty' };
+    if (!Number.isInteger(r.revision) || r.revision < 1 || r.revision > 10000)
+      return { ok: false, error: 'Invalid Report.revision' };
+    if (!Array.isArray(r.areaIds) || r.areaIds.length === 0)
+      return { ok: false, error: 'Report.areaIds must be nonempty' };
     const aSeen = new Set();
     for (const aId of r.areaIds) {
       if (!areaById.has(aId) || aSeen.has(aId)) return { ok: false, error: 'Invalid or duplicate Report.areaIds' };
@@ -334,27 +448,38 @@ export function validateSnapshotCore(manifestRaw, bundleRaw, actualBundleHash) {
       if (r.domain !== 'hazards') return { ok: false, error: 'verbatimAlert allowed only when domain is hazards' };
       if (!isCleanText(r.verbatimAlert, 4000, true)) return { ok: false, error: 'Invalid Report.verbatimAlert' };
     }
-    if (!isValidHttpsUrl(r.url, src.allowedHosts)) return { ok: false, error: 'Report.url host not in Source.allowedHosts or invalid HTTPS' };
+    if (!isValidHttpsUrl(r.url, src.allowedHosts))
+      return { ok: false, error: 'Report.url host not in Source.allowedHosts or invalid HTTPS' };
     if (!TIME_BASES.has(r.timeBasis) || !KINDS.has(r.kind) || !ISSUER_STATES.has(r.issuerState)) {
       return { ok: false, error: 'Invalid Report enum' };
     }
-    if (!Number.isInteger(r.impact) || r.impact < 0 || r.impact > 3 || !Number.isInteger(r.reach) || r.reach < 0 || r.reach > 3) {
+    if (
+      !Number.isInteger(r.impact) ||
+      r.impact < 0 ||
+      r.impact > 3 ||
+      !Number.isInteger(r.reach) ||
+      r.reach < 0 ||
+      r.reach > 3
+    ) {
       return { ok: false, error: 'Invalid Report impact/reach' };
     }
     const pubMs = parseUtcSec(r.published);
     const retMs = parseUtcSec(r.retrieved);
     const expMs = parseUtcSec(r.expires);
     if (pubMs === null || retMs === null || expMs === null) return { ok: false, error: 'Invalid Report timestamps' };
-    if (pubMs > retMs || retMs > issuedMs || expMs <= pubMs) return { ok: false, error: 'Invalid Report time ordering' };
+    if (pubMs > retMs || retMs > issuedMs || expMs <= pubMs)
+      return { ok: false, error: 'Invalid Report time ordering' };
 
     if (r.kind === 'observation') {
       if (r.occurred === undefined) return { ok: false, error: 'observation requires occurred' };
-      if (r.validFrom !== undefined || r.validTo !== undefined) return { ok: false, error: 'observation forbids validFrom/validTo' };
+      if (r.validFrom !== undefined || r.validTo !== undefined)
+        return { ok: false, error: 'observation forbids validFrom/validTo' };
       const occMs = parseUtcSec(r.occurred);
       if (occMs === null || occMs > pubMs) return { ok: false, error: 'Invalid observation occurred timestamp' };
     } else {
       if (r.occurred !== undefined) return { ok: false, error: 'forecast/scenario forbids occurred' };
-      if (r.validFrom === undefined || r.validTo === undefined) return { ok: false, error: 'forecast/scenario requires validFrom/validTo' };
+      if (r.validFrom === undefined || r.validTo === undefined)
+        return { ok: false, error: 'forecast/scenario requires validFrom/validTo' };
       const vfMs = parseUtcSec(r.validFrom);
       const vtMs = parseUtcSec(r.validTo);
       if (vfMs === null || vtMs === null || vfMs >= vtMs || expMs > vtMs) {
@@ -390,7 +515,12 @@ export function validateSnapshotCore(manifestRaw, bundleRaw, actualBundleHash) {
       if (i > 0 && revs[i] !== revs[i - 1] + 1) return { ok: false, error: 'Non-consecutive revision chain' };
       if (rec.revision > 1) {
         const prev = reportById.get(rec.supersedesId);
-        if (!prev || prev.eventId !== rec.eventId || prev.originId !== rec.originId || prev.revision !== rec.revision - 1) {
+        if (
+          !prev ||
+          prev.eventId !== rec.eventId ||
+          prev.originId !== rec.originId ||
+          prev.revision !== rec.revision - 1
+        ) {
           return { ok: false, error: 'Broken supersedesId reference' };
         }
       }
@@ -407,12 +537,22 @@ export function validateSnapshotCore(manifestRaw, bundleRaw, actualBundleHash) {
   const assessmentById = new Map();
   const assessmentByReportId = new Map();
   for (const asmt of bundle.assessments) {
-    if (!checkAllowedKeys(asmt, ASSESSMENT_KEYS, [
-      'id', 'reportId', 'basis', 'independentOriginsVerified', 'evidenceIds', 'checked', 'until', 'rationale',
-    ])) {
+    if (
+      !checkAllowedKeys(asmt, ASSESSMENT_KEYS, [
+        'id',
+        'reportId',
+        'basis',
+        'independentOriginsVerified',
+        'evidenceIds',
+        'checked',
+        'until',
+        'rationale',
+      ])
+    ) {
       return { ok: false, error: 'Assessment keys invalid' };
     }
-    if (!ID_RE.test(asmt.id) || assessmentById.has(asmt.id)) return { ok: false, error: 'Invalid or duplicate Assessment.id' };
+    if (!ID_RE.test(asmt.id) || assessmentById.has(asmt.id))
+      return { ok: false, error: 'Invalid or duplicate Assessment.id' };
     if (assessmentByReportId.has(asmt.reportId)) return { ok: false, error: 'Duplicate Assessment for reportId' };
     if (!activeInTimeTipIds.has(asmt.reportId)) {
       return { ok: false, error: 'Assessment forbidden for expired, withdrawn, superseded, or issuer-disputed report' };
@@ -462,10 +602,14 @@ export function validateSnapshotCore(manifestRaw, bundleRaw, actualBundleHash) {
         return { ok: false, error: 'authority basis requires evidenceIds === [reportId]' };
       }
       if (!targetSrc.isPrimaryAuthority || isUnknownOrigin(target.originId) || !isValidEvidence(target.id, false)) {
-        return { ok: false, error: 'authority basis requires primary authority, known origin, and valid covered evidence' };
+        return {
+          ok: false,
+          error: 'authority basis requires primary authority, known origin, and valid covered evidence',
+        };
       }
     } else if (asmt.basis === 'corroborated') {
-      if (!evSeen.has(target.id)) return { ok: false, error: 'corroborated basis must include reportId in evidenceIds' };
+      if (!evSeen.has(target.id))
+        return { ok: false, error: 'corroborated basis must include reportId in evidenceIds' };
       const origins = new Set();
       for (const eId of asmt.evidenceIds) {
         if (!isValidEvidence(eId, false)) return { ok: false, error: 'corroborated cited invalid evidence' };
@@ -536,7 +680,12 @@ export function validateSnapshotCore(manifestRaw, bundleRaw, actualBundleHash) {
       return { ok: false, error: 'Lesson keys invalid' };
     }
     if (!ID_RE.test(ls.id) || lessonIds.has(ls.id)) return { ok: false, error: 'Invalid or duplicate Lesson.id' };
-    if (!isCleanText(ls.prompt, 500) || !isCleanText(ls.model, 500) || !isCleanText(ls.credit, 500) || !LESSON_LEVELS.has(ls.level)) {
+    if (
+      !isCleanText(ls.prompt, 500) ||
+      !isCleanText(ls.model, 500) ||
+      !isCleanText(ls.credit, 500) ||
+      !LESSON_LEVELS.has(ls.level)
+    ) {
       return { ok: false, error: 'Invalid Lesson fields' };
     }
     if (ls.eventId !== undefined && !eventIds.has(ls.eventId)) return { ok: false, error: 'Lesson.eventId unknown' };
@@ -606,7 +755,10 @@ export function projectSnapshot(manifest, bundle, nowIso, selectedAreaId) {
   for (const r of bundle.reports) {
     const k = `${r.eventId}\0${r.originId}`;
     let m = chains.get(k);
-    if (!m) { m = new Map(); chains.set(k, m); }
+    if (!m) {
+      m = new Map();
+      chains.set(k, m);
+    }
     m.set(r.revision, r);
   }
   const latestTipIds = new Set();
@@ -709,9 +861,10 @@ export function projectSnapshot(manifest, bundle, nowIso, selectedAreaId) {
       parseUtcSec(src.reviewDue),
       parseUtcSec(r.retrieved) + src.maxAgeSec * 1000,
     );
-    const status = contradictedEvents.has(r.eventId) && projectedStatusById.get(r.id) === 'confirmed'
-      ? 'disputed'
-      : projectedStatusById.get(r.id);
+    const status =
+      contradictedEvents.has(r.eventId) && projectedStatusById.get(r.id) === 'confirmed'
+        ? 'disputed'
+        : projectedStatusById.get(r.id);
     const rec = {
       id: r.id,
       eventId: r.eventId,

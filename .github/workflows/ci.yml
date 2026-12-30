@@ -13,11 +13,19 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '26.15.1'
-      - name: Run unit, schema 3, privacy & loopback tests (zero runtime deps)
+      - name: Install dev-only QA harness (runtime dependencies remain zero)
+        run: npm ci
+      - name: Anti-vibe-debt gate (Biome + Knip)
+        run: npx biome check --diagnostic-level=error . && npx knip
+      - name: Unit, schema 3, property, privacy & loopback tests
         run: npm test
-      - name: Build dual-origin static release
-        run: node tools/build-release.mjs
-      - name: Install dev-only Playwright & axe-core QA harness
-        run: npm ci && npx playwright install chromium webkit
-      - name: Run automated Chromium + WebKit + axe-core + offline + privacy QA
+      - name: Core mutation gate (>=85% Stryker)
+        run: npm run test:mutation
+      - name: Build dual-origin static release & verify release hygiene / provenance / negative controls
+        run: npm run build:release && npm run verify:release-hygiene
+      - name: Install Playwright Chromium & WebKit binaries
+        run: npx playwright install chromium webkit
+      - name: Multi-engine browser QA (Chromium + WebKit + axe-core + offline + R08 + P4 suspension)
         run: npm run test:browser
+      - name: Lighthouse CWV/INP + 5-viewport + pseudo-l10n + pixelmatch + chaos QA
+        run: npm run test:lighthouse

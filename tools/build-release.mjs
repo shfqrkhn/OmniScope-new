@@ -10,7 +10,7 @@
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildPrivateWorkspaceHeaders, auditPrivateDocumentHtml } from '../src/privacy/isolation-policy.mjs';
+import { auditPrivateDocumentHtml, buildPrivateWorkspaceHeaders } from '../src/privacy/isolation-policy.mjs';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 
@@ -23,15 +23,19 @@ function toNetlifyHeaders(headerObj) {
 }
 
 function toVercelJson(headerObj) {
-  return `${JSON.stringify({
-    cleanUrls: false,
-    headers: [
-      {
-        source: '/(.*)',
-        headers: Object.entries(headerObj).map(([key, value]) => ({ key, value })),
-      },
-    ],
-  }, null, 2)}\n`;
+  return `${JSON.stringify(
+    {
+      cleanUrls: false,
+      headers: [
+        {
+          source: '/(.*)',
+          headers: Object.entries(headerObj).map(([key, value]) => ({ key, value })),
+        },
+      ],
+    },
+    null,
+    2,
+  )}\n`;
 }
 
 export function buildDualOriginRelease({ isLive = false } = {}) {
@@ -67,26 +71,45 @@ export function buildDualOriginRelease({ isLive = false } = {}) {
   }
 
   const publicHeaders = {
+    'Content-Security-Policy': [
+      "default-src 'none'",
+      "script-src 'self'",
+      "style-src 'self'",
+      "connect-src 'self'",
+      "manifest-src 'self'",
+      "worker-src 'self'",
+      "img-src 'none'",
+      "font-src 'none'",
+      "media-src 'none'",
+      "object-src 'none'",
+      "frame-ancestors 'none'",
+      "base-uri 'none'",
+      "form-action 'none'",
+    ].join('; '),
     'Referrer-Policy': 'no-referrer',
     'X-Content-Type-Options': 'nosniff',
     'Accept-Ranges': 'none',
     'Cache-Control': 'public, max-age=60',
   };
-  const publicNetlify =
-    `${toNetlifyHeaders(publicHeaders)}\n/public/authority.json\n  Cache-Control: no-store\n\n/public/current.json\n  Cache-Control: no-store\n`;
-  const publicVercel = `${JSON.stringify({
-    cleanUrls: false,
-    headers: [
-      {
-        source: '/(.*)',
-        headers: Object.entries(publicHeaders).map(([key, value]) => ({ key, value })),
-      },
-      {
-        source: '/public/(authority|current)\\.json',
-        headers: [{ key: 'Cache-Control', value: 'no-store' }],
-      },
-    ],
-  }, null, 2)}\n`;
+  const publicNetlify = `${toNetlifyHeaders(publicHeaders)}\n/public/authority.json\n  Cache-Control: no-store\n\n/public/current.json\n  Cache-Control: no-store\n`;
+  const publicVercel = `${JSON.stringify(
+    {
+      outputDirectory: '.',
+      cleanUrls: false,
+      headers: [
+        {
+          source: '/(.*)',
+          headers: Object.entries(publicHeaders).map(([key, value]) => ({ key, value })),
+        },
+        {
+          source: '/public/(authority|current)\\.json',
+          headers: [{ key: 'Cache-Control', value: 'no-store' }],
+        },
+      ],
+    },
+    null,
+    2,
+  )}\n`;
   writeFileSync(resolve(pubOut, '_headers'), publicNetlify, 'utf8');
   writeFileSync(resolve(pubOut, 'vercel.json'), publicVercel, 'utf8');
 

@@ -2,16 +2,10 @@
  * Browser-portable async Web Crypto sync runner wrapping sync-core.mjs.
  * Zero Node-only imports; runs identically in modern browsers and Node >= 26.15.1.
  */
-import { verifyAuthorityWebCrypto, sha256HexWeb, validateSnapshotWeb } from '../schema3/web-verify.mjs';
-import {
-  migrateLegacyCache,
-  createClientState,
-  rollbackShell,
-  openOffline,
-  applyVerifiedRefresh,
-} from './sync-core.mjs';
+import { sha256HexWeb, validateSnapshotWeb, verifyAuthorityWebCrypto } from '../schema3/web-verify.mjs';
+import { applyVerifiedRefresh, migrateLegacyCache, openOffline } from './sync-core.mjs';
 
-export { migrateLegacyCache, createClientState, rollbackShell, openOffline };
+export { migrateLegacyCache, openOffline };
 
 export async function applyRefreshWeb(prevState, input) {
   if (input.transportError || !input.authorityRaw) {
@@ -36,7 +30,7 @@ export async function applyRefreshWeb(prevState, input) {
   let priorHash = null;
   let priorSnap = null;
   const hasPrior = Boolean(input.priorManifestRaw && input.priorBundleRaw);
-  if (snap && snap.ok && snap.manifest.mode === 'regular' && hasPrior) {
+  if (snap?.ok && snap.manifest.mode === 'regular' && hasPrior) {
     priorHash = await sha256HexWeb(input.priorManifestRaw);
     if (priorHash === snap.manifest.priorHash) {
       priorSnap = await validateSnapshotWeb(input.priorManifestRaw, input.priorBundleRaw);

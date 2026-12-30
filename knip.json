@@ -1,0 +1,30 @@
+{
+  "$schema": "https://unpkg.com/knip@5/schema.json",
+  "entry": [
+    "src/public/app.mjs",
+    "src/public/sw.js",
+    "src/private/app.mjs",
+    "publisher/adapters/nws-reserve.mjs",
+    "tests/**/*.test.mjs",
+    "tests/browser/practice-flow.mjs",
+    "tests/browser/storage-budget.mjs"
+  ],
+  "project": [
+    "src/**/*.mjs",
+    "publisher/**/*.mjs",
+    "tools/**/*.mjs",
+    "tests/**/*.mjs"
+  ],
+  "paths": {
+    "/lib/storage.mjs": ["./src/client/storage.mjs"],
+    "/lib/*": ["./src/private/*"],
+    "/schema3/*": ["./src/schema3/*"],
+    "/client/*": ["./src/client/*"],
+    "/domain/*": ["./src/domain/*"],
+    "/pinned-key.mjs": ["./src/public/pinned-key.mjs"]
+  },
+  "ignoreDependencies": [
+    "axe-core",
+    "@stryker-mutator/core"
+  ]
+}

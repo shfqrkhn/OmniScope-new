@@ -24,17 +24,27 @@ Cleanroom implementation of the OmniScope limited briefing and offline-first sta
 
 ## Commands
 
-```powershell
-# 1. Unit, schema 3, client sync, publisher, privacy & loopback tests (zero deps required)
-& "C:\Users\user\scoop\apps\nodejs-lts\current\node.exe" --test tests/domain/*.test.mjs tests/schema3/*.test.mjs tests/client/*.test.mjs tests/publisher/*.test.mjs tests/privacy/*.test.mjs tests/private/*.test.mjs tests/e2e/*.test.mjs
+Using pinned Node `v26.15.1` on your `PATH`:
 
-# 2. Multi-engine Chromium + WebKit + axe-core + offline + privacy + suspension browser QA
-& "C:\Users\user\scoop\apps\nodejs-lts\current\node.exe" tests/browser/mcp-browser-qa.mjs
+```bash
+# 1. Unit, schema 3, client sync, property, publisher, privacy & loopback tests (zero runtime deps)
+npm test
 
-# 3. Local-only live dry-run (writes gitignored .live/) & dual-origin loopback server (4810/4811)
-& "C:\Users\user\scoop\apps\nodejs-lts\current\node.exe" publisher/run-live.mjs
-& "C:\Users\user\scoop\apps\nodejs-lts\current\node.exe" tools/serve-alpha.mjs --live
+# 2. Anti-vibe-debt gate (Biome + Knip)
+npm run lint && npm run knip
+
+# 3. Core mutation gate (>=85% Stryker across domain, crypto & sync cores)
+npm run test:mutation
 
 # 4. Build static dual-origin release directories under dist/public-site and dist/private-site
-& "C:\Users\user\scoop\apps\nodejs-lts\current\node.exe" tools/build-release.mjs
+npm run build:release && npm run verify:release-hygiene
+
+# 5. Multi-engine Chromium + WebKit + axe-core + offline + privacy + suspension browser QA (serves dist/)
+npm run test:browser
+
+# 6. Lighthouse CWV + real startFlow Timespan INP + 5-viewport + pseudo-l10n + pixelmatch + chaos QA (serves dist/)
+npm run test:lighthouse
+
+# 7. Local-only live dry-run (writes gitignored .live/) & dual-origin loopback server (4810/4811)
+npm run publish:live-dry-run && npm run serve:live
 ```

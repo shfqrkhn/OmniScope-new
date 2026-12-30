@@ -1,0 +1,97 @@
+import assert from 'node:assert/strict';
+import { chromium, webkit } from 'playwright';
+import { BUNDLED_LESSONS } from '../../src/private/lessons.mjs';
+import { getWorkspaceBinding } from '../../tools/run-record.mjs';
+import { createAlphaServers } from '../../tools/serve-alpha.mjs';
+
+const servers = createAlphaServers({ distMode: true, publicPort: 0, privatePort: 0 });
+const { privateOrigin } = await servers.start();
+const marker = 'SYNTHETIC_DRAFT_B1';
+const key = 'omniscope_private_v1';
+console.log(getWorkspaceBinding().artifactSha256);
+try {
+  for (const engine of [chromium, webkit]) {
+    const browser = await engine.launch();
+    try {
+      const ctx = await browser.newContext();
+      const outbound = [];
+      await ctx.route('**/*', (route) => {
+        const req = route.request();
+        if (new URL(req.url()).origin === privateOrigin && req.method() === 'GET' && !req.url().includes(marker))
+          return route.continue();
+        outbound.push(req.method());
+        return route.abort();
+      });
+      const page = await ctx.newPage();
+      const draft = page.locator('#draft-input');
+      const read = () => page.evaluate((k) => JSON.parse(localStorage.getItem(k)), key);
+      const clean = async () => {
+        assert.equal(await draft.inputValue(), '');
+        assert.equal(
+          await page.evaluate((m) => JSON.stringify([localStorage, sessionStorage]).includes(m), marker),
+          false,
+        );
+      };
+      await page.goto(privateOrigin, { waitUntil: 'networkidle' });
+      assert.equal(await page.isChecked('#chk-adaptation'), false);
+      await page.selectOption('#level-filter', 'all');
+      assert.equal(BUNDLED_LESSONS.length, 12);
+      await ctx.setOffline(true);
+      for (const lesson of BUNDLED_LESSONS) {
+        await page.selectOption('#lesson-select', lesson.id);
+        assert.equal(await page.textContent('#lesson-prompt'), lesson.prompt);
+        await draft.fill(marker);
+        await page.keyboard.press('Tab');
+        assert.equal(await page.evaluate(() => document.activeElement.id), 'btn-reveal');
+        await page.keyboard.press('Enter');
+        assert.equal(await page.innerText('#model-box'), 'Model answer: ' + lesson.model);
+        await page.keyboard.press('Tab');
+        await page.keyboard.press('Enter');
+        await clean();
+        assert.equal((await read()).practice.at(-1).lessonId, lesson.id);
+      }
+      await page.press('#btn-undo', 'Enter');
+      assert.equal((await read()).practice.length, 11);
+      await page.press('#chk-adaptation', 'Space');
+      assert.equal((await read()).preferences.adaptation, true);
+      await page.press('#btn-undo', 'Enter');
+      assert.equal((await read()).preferences.adaptation, false);
+      await draft.fill(marker);
+      await page.close();
+      await ctx.setOffline(false);
+      const reopened = await ctx.newPage();
+      await reopened.goto(privateOrigin, { waitUntil: 'networkidle' });
+      assert.equal(await reopened.inputValue('#draft-input'), '');
+      assert.equal(await reopened.evaluate((k) => JSON.parse(localStorage.getItem(k)).practice.length, key), 11);
+      const other = await ctx.newPage();
+      await other.goto(privateOrigin, { waitUntil: 'networkidle' });
+      await ctx.setOffline(true);
+      await reopened.fill('#draft-input', marker);
+      await other.press('#btn-erase', 'Enter');
+      await reopened.waitForFunction(
+        () => document.querySelector('#practice-summary').textContent.includes('0/12'),
+        null,
+        { timeout: 4000 },
+      );
+      await reopened.waitForFunction(() => document.querySelector('#draft-input').value === '', null, {
+        timeout: 4000,
+      });
+      assert.equal(await reopened.inputValue('#draft-input'), '', 'Erase must clear the other tab draft');
+      await reopened.fill('#draft-input', marker);
+      await other.press('#btn-erase', 'Enter');
+      await reopened.waitForFunction(() => document.querySelector('#draft-input').value === '', null, {
+        timeout: 4000,
+      });
+      assert.deepEqual(outbound, []);
+      console.log(
+        engine.name(),
+        '12 displays, offline keyboard ratings, undo, opt-in, loopback reopen, cross-tab erase passed',
+      );
+      await ctx.close();
+    } finally {
+      await browser.close();
+    }
+  }
+} finally {
+  await servers.close();
+}

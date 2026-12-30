@@ -45,13 +45,9 @@ async function deriveAesKey(passphrase, saltBytes, iterations) {
     throw new Error('Passphrase must be 8..512 characters');
   }
   const subtle = globalThis.crypto.subtle;
-  const keyMat = await subtle.importKey(
-    'raw',
-    textEncoder.encode(passphrase),
-    { name: 'PBKDF2' },
-    false,
-    ['deriveKey'],
-  );
+  const keyMat = await subtle.importKey('raw', textEncoder.encode(passphrase), { name: 'PBKDF2' }, false, [
+    'deriveKey',
+  ]);
   return subtle.deriveKey(
     { name: 'PBKDF2', salt: saltBytes, iterations, hash: 'SHA-256' },
     keyMat,
@@ -119,11 +115,19 @@ function validatePrivateExportPayload(payload, opts = {}) {
   // Handle unknown savedAreaId or lessonId gracefully with notice per MPES §6.
   const notices = [];
   const normalizedPrefs = { ...prefs };
-  if (opts.validAreaIds && normalizedPrefs.savedAreaId !== undefined && !opts.validAreaIds.has(normalizedPrefs.savedAreaId)) {
+  if (
+    opts.validAreaIds &&
+    normalizedPrefs.savedAreaId !== undefined &&
+    !opts.validAreaIds.has(normalizedPrefs.savedAreaId)
+  ) {
     notices.push(`Unknown saved area "${normalizedPrefs.savedAreaId}" was unset during restore.`);
     delete normalizedPrefs.savedAreaId;
   }
-  if (opts.validLessonIds && normalizedPrefs.lessonId !== undefined && !opts.validLessonIds.has(normalizedPrefs.lessonId)) {
+  if (
+    opts.validLessonIds &&
+    normalizedPrefs.lessonId !== undefined &&
+    !opts.validLessonIds.has(normalizedPrefs.lessonId)
+  ) {
     notices.push(`Unknown lesson "${normalizedPrefs.lessonId}" was unset during restore.`);
     delete normalizedPrefs.lessonId;
   }
@@ -203,7 +207,11 @@ export async function stageEncryptedRestore(envelopeJson, passphrase, opts = {})
   if (!env.kdf || env.kdf.name !== 'PBKDF2' || env.kdf.hash !== 'SHA-256') {
     return { ok: false, error: 'Unsupported KDF' };
   }
-  if (!Number.isInteger(env.kdf.iterations) || env.kdf.iterations < MIN_ITERATIONS || env.kdf.iterations > MAX_ITERATIONS) {
+  if (
+    !Number.isInteger(env.kdf.iterations) ||
+    env.kdf.iterations < MIN_ITERATIONS ||
+    env.kdf.iterations > MAX_ITERATIONS
+  ) {
     return { ok: false, error: 'KDF iterations outside safe resource bounds' };
   }
   if (!env.cipher || env.cipher.name !== 'AES-256-GCM') {

@@ -74,7 +74,7 @@ export function openOffline(state, _nowIso) {
   };
 }
 
-export function verifyCrossGenChains(prevManifest, prevBundle, nextManifest, nextBundle) {
+function verifyCrossGenChains(prevManifest, prevBundle, nextManifest, nextBundle) {
   const prevReportsById = new Map(prevBundle.reports.map((r) => [r.id, r]));
   const nextReportsById = new Map(nextBundle.reports.map((r) => [r.id, r]));
   const prevAsmtsById = new Map(prevBundle.assessments.map((a) => [a.id, a]));
@@ -97,14 +97,20 @@ export function verifyCrossGenChains(prevManifest, prevBundle, nextManifest, nex
   for (const r of prevBundle.reports) {
     const k = `${r.eventId}\0${r.originId}`;
     let m = prevChains.get(k);
-    if (!m) { m = new Map(); prevChains.set(k, m); }
+    if (!m) {
+      m = new Map();
+      prevChains.set(k, m);
+    }
     m.set(r.revision, r);
   }
   const nextChains = new Map();
   for (const r of nextBundle.reports) {
     const k = `${r.eventId}\0${r.originId}`;
     let m = nextChains.get(k);
-    if (!m) { m = new Map(); nextChains.set(k, m); }
+    if (!m) {
+      m = new Map();
+      nextChains.set(k, m);
+    }
     m.set(r.revision, r);
   }
 
@@ -117,7 +123,11 @@ export function verifyCrossGenChains(prevManifest, prevBundle, nextManifest, nex
 
     const anyStillInTime = [...prevRevMap.values()].some((r) => {
       const src = nextSourceById.get(r.sourceId) || prevManifest.sources.find((s) => s.id === r.sourceId);
-      const cutoff = Math.min(parseUtcSec(r.expires), parseUtcSec(src.reviewDue), parseUtcSec(r.retrieved) + src.maxAgeSec * 1000);
+      const cutoff = Math.min(
+        parseUtcSec(r.expires),
+        parseUtcSec(src.reviewDue),
+        parseUtcSec(r.retrieved) + src.maxAgeSec * 1000,
+      );
       return nextIssuedMs < cutoff;
     });
 
@@ -164,7 +174,11 @@ export function applyVerifiedRefresh(prevState, verified) {
     return { ok: false, state, error: 'AuthorityStatement epoch regression' };
   }
   if (state.lastAuthorityIssued !== null && parseUtcSec(auth.issued) < parseUtcSec(state.lastAuthorityIssued)) {
-    return { ok: false, state, error: 'AuthorityStatement.issued precedes persisted lastAuthorityIssued floor (replay rejected)' };
+    return {
+      ok: false,
+      state,
+      error: 'AuthorityStatement.issued precedes persisted lastAuthorityIssued floor (replay rejected)',
+    };
   }
 
   if (auth.state === 'suspended') {
@@ -191,7 +205,8 @@ export function applyVerifiedRefresh(prevState, verified) {
             e.manifestSha256 === state.currentManifestSha256 &&
             e.issued === state.currentIssued,
         );
-        const agedOut = !auth.epochChainComplete && parseUtcSec(state.currentIssued) < parseUtcSec(auth.epochChain[0].issued);
+        const agedOut =
+          !auth.epochChainComplete && parseUtcSec(state.currentIssued) < parseUtcSec(auth.epochChain[0].issued);
         if (matchIdx === -1 && !agedOut) {
           return { ok: false, state, error: 'Same-epoch fork: stored checkpoint missing from suspended epochChain' };
         }
@@ -243,7 +258,11 @@ export function applyVerifiedRefresh(prevState, verified) {
     return { ok: false, state: workingState, error: 'Missing manifest or bundle payload' };
   }
   if (manifestHash !== auth.currentManifestSha256) {
-    return { ok: false, state: workingState, error: 'Manifest digest does not match AuthorityStatement.currentManifestSha256' };
+    return {
+      ok: false,
+      state: workingState,
+      error: 'Manifest digest does not match AuthorityStatement.currentManifestSha256',
+    };
   }
   if (!snap || !snap.ok) {
     return { ok: false, state: workingState, error: snap ? snap.error : 'Snapshot validation failed' };
@@ -268,17 +287,30 @@ export function applyVerifiedRefresh(prevState, verified) {
       parseUtcSec(auth.issued) <= parseUtcSec(workingState.suspendedAt) ||
       parseUtcSec(manifest.issued) <= parseUtcSec(workingState.suspendedAt)
     ) {
-      return { ok: false, state: workingState, error: 'Same-epoch suspension recovery requires both AuthorityStatement.issued and Manifest.issued > suspendedAt' };
+      return {
+        ok: false,
+        state: workingState,
+        error:
+          'Same-epoch suspension recovery requires both AuthorityStatement.issued and Manifest.issued > suspendedAt',
+      };
     }
     if ((manifest.mode === 'initial' || manifest.mode === 'purge') && !workingState.suspendedAtEpochBoundary) {
-      return { ok: false, state: workingState, error: 'Same-epoch initial/purge recovery permitted only after epoch-boundary suspension' };
+      return {
+        ok: false,
+        state: workingState,
+        error: 'Same-epoch initial/purge recovery permitted only after epoch-boundary suspension',
+      };
     }
   }
 
   let validatedPrior = null;
   if (manifest.mode === 'initial' || manifest.mode === 'purge') {
     if (auth.epochChain.length !== 1 || !auth.epochChainComplete) {
-      return { ok: false, state: workingState, error: `${manifest.mode} requires len(epochChain) === 1 and epochChainComplete === true` };
+      return {
+        ok: false,
+        state: workingState,
+        error: `${manifest.mode} requires len(epochChain) === 1 and epochChainComplete === true`,
+      };
     }
   } else if (manifest.mode === 'regular') {
     if (auth.epochChain.length < 2) {
@@ -291,7 +323,11 @@ export function applyVerifiedRefresh(prevState, verified) {
       return { ok: false, state: workingState, error: 'Prior manifest digest mismatch' };
     }
     if (!priorSnap || !priorSnap.ok) {
-      return { ok: false, state: workingState, error: `Prior snapshot invalid: ${priorSnap ? priorSnap.error : 'invalid'}` };
+      return {
+        ok: false,
+        state: workingState,
+        error: `Prior snapshot invalid: ${priorSnap ? priorSnap.error : 'invalid'}`,
+      };
     }
     validatedPrior = priorSnap;
     if (
@@ -360,18 +396,17 @@ export function applyVerifiedRefresh(prevState, verified) {
           validatedPrior.bundle,
         );
         if (!lp.ok) return { ok: false, state: workingState, error: lp.error };
-        const lc = verifyCrossGenChains(
-          workingState.currentManifest,
-          workingState.currentBundle,
-          manifest,
-          bundle,
-        );
+        const lc = verifyCrossGenChains(workingState.currentManifest, workingState.currentBundle, manifest, bundle);
         if (!lc.ok) return { ok: false, state: workingState, error: lc.error };
       }
     } else if (!auth.epochChainComplete && localIssuedMs < windowStartMs) {
       rebaselinedAfterWindowRollover = true;
     } else {
-      return { ok: false, state: workingState, error: 'Same-epoch fork or continuity violation: stored checkpoint missing from epochChain' };
+      return {
+        ok: false,
+        state: workingState,
+        error: 'Same-epoch fork or continuity violation: stored checkpoint missing from epochChain',
+      };
     }
   }
 

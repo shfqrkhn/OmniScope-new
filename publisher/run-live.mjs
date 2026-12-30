@@ -10,12 +10,12 @@ import crypto from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { packGeneration } from './pack.mjs';
-import { parseEcccCapXml, classifyEcccHourStatus } from './adapters/eccc-cap.mjs';
+import { BUNDLED_LESSONS } from '../src/private/lessons.mjs';
+import { classifyEcccHourStatus, parseEcccCapXml } from './adapters/eccc-cap.mjs';
 import { normalizeGovUkContent } from './adapters/govuk.mjs';
 import { parseTsunamiAtomXml } from './adapters/tsunami-atom.mjs';
+import { packGeneration } from './pack.mjs';
 import { scoreGovUk, scoreTsunami } from './rubric.mjs';
-import { BUNDLED_LESSONS } from '../src/private/lessons.mjs';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const LIVE_DIR = resolve(ROOT, '.live');
@@ -108,8 +108,8 @@ async function fetchGovUk(issued, retrieved) {
     }
     const links = [];
     const re = /<link\b[^>]*rel=["']alternate["'][^>]*href=["'](https:\/\/www\.gov\.uk\/[^"'?#]+)["']/gi;
-    let m;
-    while ((m = re.exec(feed.text)) !== null && links.length < 5) {
+    for (const m of feed.text.matchAll(re)) {
+      if (links.length >= 5) break;
       const path = new URL(m[1]).pathname;
       if (!links.includes(path)) links.push(path);
     }
@@ -156,10 +156,7 @@ async function fetchGovUk(issued, retrieved) {
 
 async function fetchTsunami(issued, retrieved) {
   const hosts = ['www.tsunami.gov', 'www.weather.gov'];
-  const urls = [
-    'https://www.tsunami.gov/events/xml/PHEBAtom.xml',
-    'https://www.tsunami.gov/events/xml/PAAQAtom.xml',
-  ];
+  const urls = ['https://www.tsunami.gov/events/xml/PHEBAtom.xml', 'https://www.tsunami.gov/events/xml/PAAQAtom.xml'];
   const reports = [];
   const diagnostics = [];
   let anyOk = false;
@@ -188,7 +185,9 @@ async function fetchTsunami(issued, retrieved) {
       if (Date.parse(r.published) <= Date.parse(retrieved) && Date.parse(r.expires) > Date.parse(issued)) {
         reports.push(r);
       } else {
-        diagnostics.push(`Tsunami latest bulletin older than 7d window (${r.published}) — omitted from active headlines.`);
+        diagnostics.push(
+          `Tsunami latest bulletin older than 7d window (${r.published}) — omitted from active headlines.`,
+        );
       }
     } catch (err) {
       anyFailed = true;
@@ -229,8 +228,8 @@ async function fetchEcccOffice(office, areaId, issued, retrieved) {
       if (cls === 'ok') {
         anyHourOk = true;
         const capRe = /href="([^"]+\.cap)"/gi;
-        let m;
-        while ((m = capRe.exec(hourRes.text)) !== null && capUrls.length < 3) {
+        for (const m of hourRes.text.matchAll(capRe)) {
+          if (capUrls.length >= 3) break;
           const fname = m[1];
           if (!fname.includes('/') && !fname.includes('..')) {
             capUrls.push(`${hourUrl}${fname}`);
@@ -260,6 +259,7 @@ async function fetchEcccOffice(office, areaId, issued, retrieved) {
           url: capUrl,
           retrieved,
           office,
+          fallbackAreaId: areaId,
         });
         if (!parsed.ok) {
           partial = true;
@@ -368,10 +368,38 @@ export async function runLiveDryRun() {
   ];
 
   const coverage = [
-    { sourceId: 'src_eccc', areaId: 'CA_QC', domain: 'hazards', checked: issued, state: ecccQc.state, completeness: ecccQc.completeness },
-    { sourceId: 'src_eccc', areaId: 'CA_ON', domain: 'hazards', checked: issued, state: ecccOn.state, completeness: ecccOn.completeness },
-    { sourceId: 'src_tsunami', areaId: 'W', domain: 'hazards', checked: issued, state: tsunami.state, completeness: tsunami.completeness },
-    { sourceId: 'src_govuk', areaId: 'GB', domain: 'publicAffairs', checked: issued, state: govuk.state, completeness: govuk.completeness },
+    {
+      sourceId: 'src_eccc',
+      areaId: 'CA_QC',
+      domain: 'hazards',
+      checked: issued,
+      state: ecccQc.state,
+      completeness: ecccQc.completeness,
+    },
+    {
+      sourceId: 'src_eccc',
+      areaId: 'CA_ON',
+      domain: 'hazards',
+      checked: issued,
+      state: ecccOn.state,
+      completeness: ecccOn.completeness,
+    },
+    {
+      sourceId: 'src_tsunami',
+      areaId: 'W',
+      domain: 'hazards',
+      checked: issued,
+      state: tsunami.state,
+      completeness: tsunami.completeness,
+    },
+    {
+      sourceId: 'src_govuk',
+      areaId: 'GB',
+      domain: 'publicAffairs',
+      checked: issued,
+      state: govuk.state,
+      completeness: govuk.completeness,
+    },
   ];
   const covOk = new Set(coverage.filter((c) => c.state === 'ok').map((c) => `${c.sourceId}\0${c.areaId}\0${c.domain}`));
 
@@ -398,7 +426,11 @@ export async function runLiveDryRun() {
   for (const r of prevState.priorReports) {
     const src = srcById.get(r.sourceId);
     if (!src) continue;
-    const cutoff = Math.min(Date.parse(r.expires), Date.parse(src.reviewDue), Date.parse(r.retrieved) + src.maxAgeSec * 1000);
+    const cutoff = Math.min(
+      Date.parse(r.expires),
+      Date.parse(src.reviewDue),
+      Date.parse(r.retrieved) + src.maxAgeSec * 1000,
+    );
     if (issuedMs < cutoff) {
       mandatoryReports.push(r);
       carriedChainKeys.add(`${r.eventId}\0${r.originId}`);
@@ -442,25 +474,34 @@ export async function runLiveDryRun() {
     const ck = `${r.eventId}\0${r.originId}`;
     if (seenFreshChains.has(ck) || seenFreshIds.has(r.id)) continue;
     const isCovered = r.areaIds.every((aId) => isAreaCovered(r.sourceId, aId, r.domain));
-    const asmt = r.issuerState === 'active'
-      ? [{
-          id: `asmt_${sha256Hex(`${r.id}|${issued}`).slice(0, 16)}`,
-          reportId: r.id,
-          basis: isCovered ? 'authority' : 'unverified',
-          independentOriginsVerified: false,
-          evidenceIds: isCovered ? [r.id] : [],
-          checked: issued,
-          until: r.expires,
-          rationale: isCovered
-            ? 'Verified against primary authority feed during local live dry-run.'
-            : 'Coverage unavailable; recorded as unverified.',
-        }]
-      : [];
+    const asmt =
+      r.issuerState === 'active'
+        ? [
+            {
+              id: `asmt_${sha256Hex(`${r.id}|${issued}`).slice(0, 16)}`,
+              reportId: r.id,
+              basis: isCovered ? 'authority' : 'unverified',
+              independentOriginsVerified: false,
+              evidenceIds: isCovered ? [r.id] : [],
+              checked: issued,
+              until: r.expires,
+              rationale: isCovered
+                ? 'Verified against primary authority feed during local live dry-run.'
+                : 'Coverage unavailable; recorded as unverified.',
+            },
+          ]
+        : [];
     optionalGroups.push({ reports: [r], assessments: asmt });
     seenFreshChains.add(ck);
     seenFreshIds.add(r.id);
 
-    if (r.issuerState === 'active' && isCovered && r.impact >= 2 && officialOptions.length > 0 && decisions.length < 20) {
+    if (
+      r.issuerState === 'active' &&
+      isCovered &&
+      r.impact >= 2 &&
+      officialOptions.length > 0 &&
+      decisions.length < 20
+    ) {
       const expMs = Date.parse(r.expires);
       const nextCheckMs = Math.min(expMs, issuedMs + 6 * 3600 * 1000);
       if (issuedMs <= nextCheckMs && nextCheckMs <= expMs) {
@@ -491,7 +532,8 @@ export async function runLiveDryRun() {
     areas: AREAS,
     sources,
     coverage,
-    mandatoryGroups: mandatoryReports.length > 0 ? [{ reports: mandatoryReports, assessments: mandatoryAssessments }] : [],
+    mandatoryGroups:
+      mandatoryReports.length > 0 ? [{ reports: mandatoryReports, assessments: mandatoryAssessments }] : [],
     optionalGroups,
     links: [],
     lessons: [...BUNDLED_LESSONS],
@@ -542,12 +584,7 @@ export async function runLiveDryRun() {
     bundleBytes: packed.suspended ? 0 : packed.manifest.bundleBytes,
     reportCount: packed.suspended ? 0 : packed.bundle.reports.length,
     coverage,
-    diagnostics: [
-      ...govuk.diagnostics,
-      ...tsunami.diagnostics,
-      ...ecccQc.diagnostics,
-      ...ecccOn.diagnostics,
-    ],
+    diagnostics: [...govuk.diagnostics, ...tsunami.diagnostics, ...ecccQc.diagnostics, ...ecccOn.diagnostics],
   };
   writeFileSync(resolve(LIVE_DIR, 'last-run-summary.json'), JSON.stringify(summary, null, 2), 'utf8');
   return summary;

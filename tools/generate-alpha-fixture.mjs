@@ -5,18 +5,18 @@
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { generateAuthorityKeyPair } from '../src/schema3/authority.mjs';
 import { packGeneration } from '../publisher/pack.mjs';
 import { BUNDLED_LESSONS } from '../src/private/lessons.mjs';
+import { generateAuthorityKeyPair } from '../src/schema3/authority.mjs';
 
 const outRoot = resolve(process.cwd(), 'src/public');
 const pubDir = resolve(outRoot, 'public');
 mkdirSync(resolve(pubDir, 'manifests'), { recursive: true });
 mkdirSync(resolve(pubDir, 'bundles'), { recursive: true });
 
-const kp = generateAuthorityKeyPair('alpha_fixture_k1');
-const gen = '00000000000000000000000000000001';
-const issued = '2030-01-01T11:00:00Z';
+const kp = generateAuthorityKeyPair('alpha_fixture_k2');
+const gen = '00000000000000000000000000000002';
+const issued = '2030-01-01T11:05:00Z';
 const validUntil = '2030-01-03T11:00:00Z';
 
 const areas = [
@@ -71,10 +71,38 @@ const sources = [
 ];
 
 const coverage = [
-  { sourceId: 'src_eccc', areaId: 'CA_QC', domain: 'hazards', checked: '2030-01-01T10:30:00Z', state: 'ok', completeness: 'complete' },
-  { sourceId: 'src_eccc', areaId: 'CA_ON', domain: 'hazards', checked: '2030-01-01T10:30:00Z', state: 'ok', completeness: 'partial' },
-  { sourceId: 'src_tsunami', areaId: 'W', domain: 'hazards', checked: '2030-01-01T10:30:00Z', state: 'ok', completeness: 'complete' },
-  { sourceId: 'src_govuk', areaId: 'GB', domain: 'publicAffairs', checked: '2030-01-01T10:30:00Z', state: 'ok', completeness: 'complete' },
+  {
+    sourceId: 'src_eccc',
+    areaId: 'CA_QC',
+    domain: 'hazards',
+    checked: '2030-01-01T10:30:00Z',
+    state: 'ok',
+    completeness: 'complete',
+  },
+  {
+    sourceId: 'src_eccc',
+    areaId: 'CA_ON',
+    domain: 'hazards',
+    checked: '2030-01-01T10:30:00Z',
+    state: 'ok',
+    completeness: 'partial',
+  },
+  {
+    sourceId: 'src_tsunami',
+    areaId: 'W',
+    domain: 'hazards',
+    checked: '2030-01-01T10:30:00Z',
+    state: 'ok',
+    completeness: 'complete',
+  },
+  {
+    sourceId: 'src_govuk',
+    areaId: 'GB',
+    domain: 'publicAffairs',
+    checked: '2030-01-01T10:30:00Z',
+    state: 'ok',
+    completeness: 'complete',
+  },
 ];
 
 const reports = [
@@ -88,7 +116,8 @@ const reports = [
     areaIds: ['CA_QC_MTL'],
     title: 'Winter storm warning in effect for Montreal',
     summary: 'Winter storm warning | ECCC MSC | Montreal | 2030-01-01T10:00:00Z to 2030-01-01T22:00:00Z',
-    verbatimAlert: 'Heavy snow and blowing snow expected.\nTotal snowfall accumulations of 20 to 30 cm are forecast.\nSurfaces such as highways, roads, walkways and parking lots may become difficult to navigate.',
+    verbatimAlert:
+      'Heavy snow and blowing snow expected.\nTotal snowfall accumulations of 20 to 30 cm are forecast.\nSurfaces such as highways, roads, walkways and parking lots may become difficult to navigate.',
     reason: 'Primary meteorological warning with substantial local travel impact.',
     url: 'https://dd.weather.gc.ca/today/alerts/cap/20300101/CWUL/10/fixture.cap',
     timeBasis: 'declared',
@@ -132,7 +161,8 @@ const reports = [
     domain: 'hazards',
     areaIds: ['W'],
     title: 'Pacific Tsunami Information Statement: no tsunami threat',
-    summary: 'Preliminary magnitude 5.6 offshore earthquake evaluated by PTWC; no tsunami threat to coastal populations.',
+    summary:
+      'Preliminary magnitude 5.6 offshore earthquake evaluated by PTWC; no tsunami threat to coastal populations.',
     reason: 'Cross-border basin safety evaluation by primary tsunami authority.',
     url: 'https://www.tsunami.gov/events/PHEB/2030/01/01/1/fixture.txt',
     timeBasis: 'declared',
@@ -254,8 +284,8 @@ const decisions = [
 
 const packed = packGeneration({
   spec: 'OS-1.0-rc8',
-  epoch: 0,
-  mode: 'initial',
+  epoch: 1,
+  mode: 'purge',
   generation: gen,
   issued,
   validUntil,

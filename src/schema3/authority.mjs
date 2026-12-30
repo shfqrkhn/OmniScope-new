@@ -1,8 +1,8 @@
 import crypto from 'node:crypto';
 import { canonicalizeJcs, parseStrictJson } from './jcs.mjs';
 
-export const AUTHORITY_PREFIX = 'OmniScope-Authority-v3\n';
-export const MAX_AUTHORITY_BYTES = 64000;
+const AUTHORITY_PREFIX = 'OmniScope-Authority-v3\n';
+const MAX_AUTHORITY_BYTES = 64000;
 const MAX_VALIDITY_MS = 48 * 3600 * 1000;
 const MAX_EPOCH_CHAIN = 256;
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
@@ -14,12 +14,31 @@ const SIG_B64URL_RE = /^[A-Za-z0-9_-]{85}[AQgw]$/;
 const ED25519_SPKI_PREFIX = Buffer.from('302a300506032b6570032100', 'hex');
 
 const ALLOWED_ACTIVE_KEYS = new Set([
-  'schema', 'spec', 'keyId', 'epoch', 'state', 'issued', 'validUntil',
-  'currentGeneration', 'currentManifestSha256', 'epochChainComplete', 'epochChain', 'signature',
+  'schema',
+  'spec',
+  'keyId',
+  'epoch',
+  'state',
+  'issued',
+  'validUntil',
+  'currentGeneration',
+  'currentManifestSha256',
+  'epochChainComplete',
+  'epochChain',
+  'signature',
 ]);
 const ALLOWED_SUSPENDED_KEYS = new Set([
-  'schema', 'spec', 'keyId', 'epoch', 'state', 'issued', 'validUntil',
-  'epochChainComplete', 'epochChain', 'suspensionReason', 'signature',
+  'schema',
+  'spec',
+  'keyId',
+  'epoch',
+  'state',
+  'issued',
+  'validUntil',
+  'epochChainComplete',
+  'epochChain',
+  'suspensionReason',
+  'signature',
 ]);
 const ALLOWED_CHAIN_KEYS = new Set(['generation', 'manifestSha256', 'issued']);
 
@@ -56,7 +75,7 @@ export function generateAuthorityKeyPair(keyId) {
   return { keyId, publicKey, privateKey, publicKeyRaw };
 }
 
-export function signingPreimage(statementWithoutSig) {
+function signingPreimage(statementWithoutSig) {
   const copy = { ...statementWithoutSig };
   delete copy.signature;
   return Buffer.from(AUTHORITY_PREFIX + canonicalizeJcs(copy), 'utf8');
@@ -190,9 +209,7 @@ export function verifyAuthorityStatement(rawJson, pinnedKeys, nowIso, opts = {})
   if (typeof stmt.signature !== 'string' || !SIG_B64URL_RE.test(stmt.signature)) {
     return { ok: false, error: 'Signature must be canonical unpadded 86-char base64url' };
   }
-  const pinnedRaw = pinnedKeys && Object.prototype.hasOwnProperty.call(pinnedKeys, stmt.keyId)
-    ? pinnedKeys[stmt.keyId]
-    : null;
+  const pinnedRaw = pinnedKeys && Object.hasOwn(pinnedKeys, stmt.keyId) ? pinnedKeys[stmt.keyId] : null;
   if (!pinnedRaw) {
     return { ok: false, error: `Unknown AuthorityStatement keyId: ${stmt.keyId}` };
   }

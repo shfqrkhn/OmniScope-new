@@ -1,19 +1,14 @@
-import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
-import { canonicalizeJcs, parseStrictJson } from '../../src/schema3/jcs.mjs';
+import test from 'node:test';
+import { applyRefresh, createClientState, migrateLegacyCache, openOffline } from '../../src/client/sync-state.mjs';
 import {
   generateAuthorityKeyPair,
   signAuthorityStatement,
   verifyAuthorityStatement,
 } from '../../src/schema3/authority.mjs';
-import { validateSnapshot, projectSnapshot } from '../../src/schema3/validate.mjs';
-import {
-  createClientState,
-  applyRefresh,
-  openOffline,
-  migrateLegacyCache,
-} from '../../src/client/sync-state.mjs';
+import { canonicalizeJcs, parseStrictJson } from '../../src/schema3/jcs.mjs';
+import { projectSnapshot, validateSnapshot } from '../../src/schema3/validate.mjs';
 
 function sha256Hex(str) {
   return crypto.createHash('sha256').update(str, 'utf8').digest('hex');
@@ -201,19 +196,22 @@ test('AuthorityStatement Ed25519 signing and verification enforce JCS preimage, 
   const m1 = JSON.stringify(makeBaseManifest(g1, b1));
   const m1Hash = sha256Hex(m1);
 
-  const stmt = signAuthorityStatement({
-    schema: 3,
-    spec: 'OS-1.0-rc8',
-    keyId: kp.keyId,
-    epoch: 0,
-    state: 'active',
-    issued: '2030-01-01T11:00:00Z',
-    validUntil: '2030-01-02T11:00:00Z',
-    currentGeneration: g1,
-    currentManifestSha256: m1Hash,
-    epochChainComplete: true,
-    epochChain: [{ generation: g1, manifestSha256: m1Hash, issued: '2030-01-01T11:00:00Z' }],
-  }, kp.privateKey);
+  const stmt = signAuthorityStatement(
+    {
+      schema: 3,
+      spec: 'OS-1.0-rc8',
+      keyId: kp.keyId,
+      epoch: 0,
+      state: 'active',
+      issued: '2030-01-01T11:00:00Z',
+      validUntil: '2030-01-02T11:00:00Z',
+      currentGeneration: g1,
+      currentManifestSha256: m1Hash,
+      epochChainComplete: true,
+      epochChain: [{ generation: g1, manifestSha256: m1Hash, issued: '2030-01-01T11:00:00Z' }],
+    },
+    kp.privateKey,
+  );
 
   assert.match(stmt.signature, /^[A-Za-z0-9_-]{85}[AQgw]$/);
 
@@ -222,25 +220,43 @@ test('AuthorityStatement Ed25519 signing and verification enforce JCS preimage, 
 
   // Tampered payload fails signature
   const tampered = { ...stmt, epoch: 1 };
-  assert.equal(verifyAuthorityStatement(JSON.stringify(tampered), { [kp.keyId]: kp.publicKeyRaw }, '2030-01-01T12:00:00Z').ok, false);
+  assert.equal(
+    verifyAuthorityStatement(JSON.stringify(tampered), { [kp.keyId]: kp.publicKeyRaw }, '2030-01-01T12:00:00Z').ok,
+    false,
+  );
 
   // Non-canonical 86th base64url character fails (P2-65)
   const badPad = { ...stmt, signature: stmt.signature.slice(0, 85) + 'B' };
-  assert.equal(verifyAuthorityStatement(JSON.stringify(badPad), { [kp.keyId]: kp.publicKeyRaw }, '2030-01-01T12:00:00Z').ok, false);
+  assert.equal(
+    verifyAuthorityStatement(JSON.stringify(badPad), { [kp.keyId]: kp.publicKeyRaw }, '2030-01-01T12:00:00Z').ok,
+    false,
+  );
 
   // validUntil > 48h after issued fails (P2-65)
-  const tooLong = signAuthorityStatement({
-    ...stmt,
-    validUntil: '2030-01-03T11:00:01Z',
-  }, kp.privateKey);
-  assert.equal(verifyAuthorityStatement(JSON.stringify(tooLong), { [kp.keyId]: kp.publicKeyRaw }, '2030-01-01T12:00:00Z').ok, false);
+  const tooLong = signAuthorityStatement(
+    {
+      ...stmt,
+      validUntil: '2030-01-03T11:00:01Z',
+    },
+    kp.privateKey,
+  );
+  assert.equal(
+    verifyAuthorityStatement(JSON.stringify(tooLong), { [kp.keyId]: kp.publicKeyRaw }, '2030-01-01T12:00:00Z').ok,
+    false,
+  );
 
   // epochChainComplete === false with len < 256 fails (P2-66 / RC7 H1)
-  const badFull = signAuthorityStatement({
-    ...stmt,
-    epochChainComplete: false,
-  }, kp.privateKey);
-  assert.equal(verifyAuthorityStatement(JSON.stringify(badFull), { [kp.keyId]: kp.publicKeyRaw }, '2030-01-01T12:00:00Z').ok, false);
+  const badFull = signAuthorityStatement(
+    {
+      ...stmt,
+      epochChainComplete: false,
+    },
+    kp.privateKey,
+  );
+  assert.equal(
+    verifyAuthorityStatement(JSON.stringify(badFull), { [kp.keyId]: kp.publicKeyRaw }, '2030-01-01T12:00:00Z').ok,
+    false,
+  );
 });
 
 test('Schema 3 snapshot validation enforces verbatimAlert LF rule, ReportingGranularity, strict active-tip Assessments, and Decision bounds', () => {
@@ -291,13 +307,63 @@ test('Schema 3 snapshot validation enforces verbatimAlert LF rule, ReportingGran
   const dispB = makeBaseBundle(g1);
   dispB.reports[0].issuerState = 'disputed';
   const dispJson = JSON.stringify(dispB);
-  assert.equal(validateSnapshot(JSON.stringify(makeBaseManifest(g1, dispJson)), dispJson).ok, false);
+  const disputedResult = validateSnapshot(JSON.stringify(makeBaseManifest(g1, dispJson)), dispJson);
+  assert.equal(disputedResult.ok, false);
+  assert.match(disputedResult.error, /Assessment forbidden.*issuer-disputed/);
 
-  // P2-68: Decision.expires > evidence.expires rejected atomically
+  // P2-68: Decision.expires > evidence.expires, nextCheck < issued, and nextCheck > expires rejected atomically
   const badDecB = makeBaseBundle(g1);
   badDecB.decisions[0].expires = '2030-01-01T18:00:01Z';
   const bdJson = JSON.stringify(badDecB);
   assert.equal(validateSnapshot(JSON.stringify(makeBaseManifest(g1, bdJson)), bdJson).ok, false);
+
+  const earlyCheckB = makeBaseBundle(g1);
+  earlyCheckB.decisions[0].nextCheck = '2030-01-01T10:59:59Z';
+  const ecJson = JSON.stringify(earlyCheckB);
+  assert.equal(validateSnapshot(JSON.stringify(makeBaseManifest(g1, ecJson)), ecJson).ok, false);
+
+  const lateCheckB = makeBaseBundle(g1);
+  lateCheckB.decisions[0].nextCheck = '2030-01-01T18:00:01Z';
+  const lcJson = JSON.stringify(lateCheckB);
+  assert.equal(validateSnapshot(JSON.stringify(makeBaseManifest(g1, lcJson)), lcJson).ok, false);
+
+  // P2-67: Forecast cannot corroborate an observation
+  const kindMismatchB = makeBaseBundle(g1);
+  const fcst = {
+    ...kindMismatchB.reports[0],
+    id: 'rep_fcst_corrob',
+    originId: 'org_fcst',
+    kind: 'forecast',
+    validFrom: '2030-01-01T10:00:00Z',
+    validTo: '2030-01-01T19:00:00Z',
+  };
+  delete fcst.occurred;
+  kindMismatchB.reports.push(fcst);
+  kindMismatchB.assessments[0] = {
+    ...kindMismatchB.assessments[0],
+    basis: 'corroborated',
+    independentOriginsVerified: true,
+    evidenceIds: ['rep_wx1', 'rep_fcst_corrob'],
+  };
+  kindMismatchB.assessments.push({
+    ...kindMismatchB.assessments[0],
+    id: 'asmt_fcst',
+    reportId: 'rep_fcst_corrob',
+    basis: 'unverified',
+    independentOriginsVerified: false,
+    evidenceIds: [],
+  });
+  const kmJson = JSON.stringify(kindMismatchB);
+  const kmRes = validateSnapshot(JSON.stringify(makeBaseManifest(g1, kmJson)), kmJson);
+  assert.equal(kmRes.ok, false);
+  assert.match(kmRes.error, /Report\.kind/);
+
+  // P2-48: >500 coverage rows rejected atomically by validateSnapshot (compact rows keep manifest <= 64000 bytes)
+  const overCovM = makeBaseManifest(g1, bJson);
+  overCovM.coverage = Array.from({ length: 501 }, () => ({}));
+  const overCovRes = validateSnapshot(JSON.stringify(overCovM), bJson);
+  assert.equal(overCovRes.ok, false);
+  assert.match(overCovRes.error, /coverage cap/i);
 });
 
 test('Offline 3-origin corroboration keeps confirmed when 1 of 3 expires while Decision suppresses immediately (P2-56)', () => {
@@ -305,51 +371,111 @@ test('Offline 3-origin corroboration keeps confirmed when 1 of 3 expires while D
   const bObj = makeBaseBundle(g1, {
     reports: [
       {
-        id: 'rA', eventId: 'evt1', revision: 1, originId: 'orgA', sourceId: 'src_govuk',
-        domain: 'publicAffairs', areaIds: ['GB'], title: 'Claim A', summary: 'Summary A',
-        reason: 'Reason A', url: 'https://www.gov.uk/a', timeBasis: 'declared',
-        occurred: '2030-01-01T09:00:00Z', published: '2030-01-01T09:00:00Z',
-        retrieved: '2030-01-01T09:05:00Z', expires: '2030-01-01T18:00:00Z',
-        kind: 'observation', issuerState: 'active', impact: 3, reach: 2,
+        id: 'rA',
+        eventId: 'evt1',
+        revision: 1,
+        originId: 'orgA',
+        sourceId: 'src_govuk',
+        domain: 'publicAffairs',
+        areaIds: ['GB'],
+        title: 'Claim A',
+        summary: 'Summary A',
+        reason: 'Reason A',
+        url: 'https://www.gov.uk/a',
+        timeBasis: 'declared',
+        occurred: '2030-01-01T09:00:00Z',
+        published: '2030-01-01T09:00:00Z',
+        retrieved: '2030-01-01T09:05:00Z',
+        expires: '2030-01-01T18:00:00Z',
+        kind: 'observation',
+        issuerState: 'active',
+        impact: 3,
+        reach: 2,
       },
       {
-        id: 'rB', eventId: 'evt1', revision: 1, originId: 'orgB', sourceId: 'src_govuk',
-        domain: 'publicAffairs', areaIds: ['GB'], title: 'Claim B', summary: 'Summary B',
-        reason: 'Reason B', url: 'https://www.gov.uk/b', timeBasis: 'declared',
-        occurred: '2030-01-01T09:00:00Z', published: '2030-01-01T09:00:00Z',
-        retrieved: '2030-01-01T09:05:00Z', expires: '2030-01-01T13:00:00Z',
-        kind: 'observation', issuerState: 'active', impact: 2, reach: 2,
+        id: 'rB',
+        eventId: 'evt1',
+        revision: 1,
+        originId: 'orgB',
+        sourceId: 'src_govuk',
+        domain: 'publicAffairs',
+        areaIds: ['GB'],
+        title: 'Claim B',
+        summary: 'Summary B',
+        reason: 'Reason B',
+        url: 'https://www.gov.uk/b',
+        timeBasis: 'declared',
+        occurred: '2030-01-01T09:00:00Z',
+        published: '2030-01-01T09:00:00Z',
+        retrieved: '2030-01-01T09:05:00Z',
+        expires: '2030-01-01T13:00:00Z',
+        kind: 'observation',
+        issuerState: 'active',
+        impact: 2,
+        reach: 2,
       },
       {
-        id: 'rC', eventId: 'evt1', revision: 1, originId: 'orgC', sourceId: 'src_govuk',
-        domain: 'publicAffairs', areaIds: ['GB'], title: 'Claim C', summary: 'Summary C',
-        reason: 'Reason C', url: 'https://www.gov.uk/c', timeBasis: 'declared',
-        occurred: '2030-01-01T09:00:00Z', published: '2030-01-01T09:00:00Z',
-        retrieved: '2030-01-01T09:05:00Z', expires: '2030-01-01T18:00:00Z',
-        kind: 'observation', issuerState: 'active', impact: 2, reach: 2,
+        id: 'rC',
+        eventId: 'evt1',
+        revision: 1,
+        originId: 'orgC',
+        sourceId: 'src_govuk',
+        domain: 'publicAffairs',
+        areaIds: ['GB'],
+        title: 'Claim C',
+        summary: 'Summary C',
+        reason: 'Reason C',
+        url: 'https://www.gov.uk/c',
+        timeBasis: 'declared',
+        occurred: '2030-01-01T09:00:00Z',
+        published: '2030-01-01T09:00:00Z',
+        retrieved: '2030-01-01T09:05:00Z',
+        expires: '2030-01-01T18:00:00Z',
+        kind: 'observation',
+        issuerState: 'active',
+        impact: 2,
+        reach: 2,
       },
     ],
     assessments: [
       {
-        id: 'aA', reportId: 'rA', basis: 'corroborated', independentOriginsVerified: true,
-        evidenceIds: ['rA', 'rB', 'rC'], checked: '2030-01-01T10:00:00Z',
-        until: '2030-01-01T18:00:00Z', rationale: 'Three independent origins verified.',
+        id: 'aA',
+        reportId: 'rA',
+        basis: 'corroborated',
+        independentOriginsVerified: true,
+        evidenceIds: ['rA', 'rB', 'rC'],
+        checked: '2030-01-01T10:00:00Z',
+        until: '2030-01-01T18:00:00Z',
+        rationale: 'Three independent origins verified.',
       },
       {
-        id: 'aB', reportId: 'rB', basis: 'corroborated', independentOriginsVerified: true,
-        evidenceIds: ['rB', 'rA'], checked: '2030-01-01T10:00:00Z',
-        until: '2030-01-01T13:00:00Z', rationale: 'Corroborated by orgA.',
+        id: 'aB',
+        reportId: 'rB',
+        basis: 'corroborated',
+        independentOriginsVerified: true,
+        evidenceIds: ['rB', 'rA'],
+        checked: '2030-01-01T10:00:00Z',
+        until: '2030-01-01T13:00:00Z',
+        rationale: 'Corroborated by orgA.',
       },
       {
-        id: 'aC', reportId: 'rC', basis: 'corroborated', independentOriginsVerified: true,
-        evidenceIds: ['rC', 'rA'], checked: '2030-01-01T10:00:00Z',
-        until: '2030-01-01T18:00:00Z', rationale: 'Corroborated by orgA.',
+        id: 'aC',
+        reportId: 'rC',
+        basis: 'corroborated',
+        independentOriginsVerified: true,
+        evidenceIds: ['rC', 'rA'],
+        checked: '2030-01-01T10:00:00Z',
+        until: '2030-01-01T18:00:00Z',
+        rationale: 'Corroborated by orgA.',
       },
     ],
     decisions: [
       {
-        id: 'd1', eventId: 'evt1', evidenceIds: ['rA', 'rB'],
-        options: ['Monitor updates'], nextCheck: '2030-01-01T12:30:00Z',
+        id: 'd1',
+        eventId: 'evt1',
+        evidenceIds: ['rA', 'rB'],
+        options: ['Monitor updates'],
+        nextCheck: '2030-01-01T12:30:00Z',
         expires: '2030-01-01T13:00:00Z',
       },
     ],
@@ -384,15 +510,32 @@ test('Client sync state enforces Decision 1A offline view, pre-suspension replay
   const b1 = JSON.stringify(makeBaseBundle(g1));
   const m1 = JSON.stringify(makeBaseManifest(g1, b1, { issued: '2030-01-01T11:00:00Z' }));
   const m1Hash = sha256Hex(m1);
-  const a1 = JSON.stringify(signAuthorityStatement({
-    schema: 3, spec: 'OS-1.0-rc8', keyId: kp.keyId, epoch: 0, state: 'active',
-    issued: '2030-01-01T11:00:00Z', validUntil: '2030-01-02T11:00:00Z',
-    currentGeneration: g1, currentManifestSha256: m1Hash,
-    epochChainComplete: true,
-    epochChain: [{ generation: g1, manifestSha256: m1Hash, issued: '2030-01-01T11:00:00Z' }],
-  }, kp.privateKey));
+  const a1 = JSON.stringify(
+    signAuthorityStatement(
+      {
+        schema: 3,
+        spec: 'OS-1.0-rc8',
+        keyId: kp.keyId,
+        epoch: 0,
+        state: 'active',
+        issued: '2030-01-01T11:00:00Z',
+        validUntil: '2030-01-02T11:00:00Z',
+        currentGeneration: g1,
+        currentManifestSha256: m1Hash,
+        epochChainComplete: true,
+        epochChain: [{ generation: g1, manifestSha256: m1Hash, issued: '2030-01-01T11:00:00Z' }],
+      },
+      kp.privateKey,
+    ),
+  );
 
-  const r1 = applyRefresh(state, { authorityRaw: a1, manifestRaw: m1, bundleRaw: b1, keys, nowIso: '2030-01-01T11:05:00Z' });
+  const r1 = applyRefresh(state, {
+    authorityRaw: a1,
+    manifestRaw: m1,
+    bundleRaw: b1,
+    keys,
+    nowIso: '2030-01-01T11:05:00Z',
+  });
   assert.equal(r1.ok, true, r1.error);
   state = r1.state;
 
@@ -408,13 +551,23 @@ test('Client sync state enforces Decision 1A offline view, pre-suspension replay
   assert.equal(openOffline(netErr.state, '2030-01-01T20:06:00Z').blocked, false);
 
   // Authenticated suspension sets pending=true, hides public bytes, and records suspendedAt + suspendedAtEpochBoundary=false (RC8 M-1)
-  const aSusp = JSON.stringify(signAuthorityStatement({
-    schema: 3, spec: 'OS-1.0-rc8', keyId: kp.keyId, epoch: 0, state: 'suspended',
-    issued: '2030-01-01T12:00:00Z', validUntil: '2030-01-02T12:00:00Z',
-    epochChainComplete: true,
-    epochChain: [{ generation: g1, manifestSha256: m1Hash, issued: '2030-01-01T11:00:00Z' }],
-    suspensionReason: 'Mandatory coverage overflow',
-  }, kp.privateKey));
+  const aSusp = JSON.stringify(
+    signAuthorityStatement(
+      {
+        schema: 3,
+        spec: 'OS-1.0-rc8',
+        keyId: kp.keyId,
+        epoch: 0,
+        state: 'suspended',
+        issued: '2030-01-01T12:00:00Z',
+        validUntil: '2030-01-02T12:00:00Z',
+        epochChainComplete: true,
+        epochChain: [{ generation: g1, manifestSha256: m1Hash, issued: '2030-01-01T11:00:00Z' }],
+        suspensionReason: 'Mandatory coverage overflow',
+      },
+      kp.privateKey,
+    ),
+  );
   const rSusp = applyRefresh(state, { authorityRaw: aSusp, keys, nowIso: '2030-01-01T12:05:00Z' });
   assert.equal(rSusp.ok, true);
   state = rSusp.state;
@@ -423,7 +576,202 @@ test('Client sync state enforces Decision 1A offline view, pre-suspension replay
   assert.equal(openOffline(state, '2030-01-01T12:06:00Z').blocked, true);
 
   // RC7 H2 / P2-65: Replaying pre-suspension signed AuthorityStatement a1 within 48h MUST fail and keep pending=true!
-  const replay = applyRefresh(state, { authorityRaw: a1, manifestRaw: m1, bundleRaw: b1, keys, nowIso: '2030-01-01T12:10:00Z' });
+  const replay = applyRefresh(state, {
+    authorityRaw: a1,
+    manifestRaw: m1,
+    bundleRaw: b1,
+    keys,
+    nowIso: '2030-01-01T12:10:00Z',
+  });
   assert.equal(replay.ok, false);
   assert.equal(replay.state.pending, true);
+});
+
+function auditSnapshot(bundle, configure = () => {}) {
+  const raw = JSON.stringify(bundle);
+  const manifest = makeBaseManifest(bundle.generation, raw);
+  configure(manifest);
+  return validateSnapshot(JSON.stringify(manifest), raw);
+}
+test('C4 thirty syndicated formats do not establish independent corroboration', () => {
+  const bundle = makeBaseBundle(genId(1));
+  const original = bundle.reports[1];
+  const copies = Array.from({ length: 30 }, (_, i) => ({
+    ...original,
+    id: 'copy_' + i,
+    url: original.url + '/' + i + (i % 2 ? '.pdf' : '.html'),
+  }));
+  bundle.reports.push(...copies);
+  const rejected = auditSnapshot(bundle);
+  assert.match(rejected.error, /Duplicate .*revision/);
+  for (const copy of copies) copy.originId = 'unknown_' + copy.id;
+  bundle.assessments[1] = {
+    ...bundle.assessments[1],
+    basis: 'corroborated',
+    independentOriginsVerified: true,
+    evidenceIds: [original.id, ...copies.map((c) => c.id)],
+  };
+  assert.match(auditSnapshot(bundle).error, /unknown_ origin/);
+});
+test('C4 partial coverage supports known reports only, unknown areas never inherit', () => {
+  const bundle = makeBaseBundle(genId(1));
+  const partial = auditSnapshot(bundle, (m) => {
+    m.coverage[0].completeness = 'partial';
+  });
+  assert.equal(partial.ok, true, partial.error);
+  const view = projectSnapshot(partial.manifest, partial.bundle, '2030-01-01T12:00:00Z', 'CA_QC_MTL');
+  assert.deepEqual(view.place, ['evt_wx1']);
+  assert.equal(partial.manifest.coverage[0].completeness, 'partial');
+  assert.equal(projectSnapshot(partial.manifest, partial.bundle, '2030-01-01T12:00:00Z', 'missing').ok, false);
+  bundle.reports[0].areaIds = ['missing'];
+  assert.match(auditSnapshot(bundle).error, /area/i);
+});
+test('C4 loss of assessment support suppresses advice before the independent decision cutoff', () => {
+  const bundle = makeBaseBundle(genId(1));
+  bundle.assessments[0].until = '2030-01-01T12:00:00Z';
+  const data = auditSnapshot(bundle);
+  assert.equal(data.ok, true, data.error);
+  const bytes = JSON.stringify(data.bundle);
+  for (const [time, count] of [
+    ['11:59:59', 1],
+    ['12:00:00', 0],
+    ['12:00:01', 0],
+  ]) {
+    const view = projectSnapshot(data.manifest, data.bundle, '2030-01-01T' + time + 'Z', 'CA_QC_MTL');
+    assert.equal(view.decisions.length, count);
+    assert.equal(view.place.length, count);
+    assert.equal(JSON.stringify(data.bundle), bytes);
+  }
+});
+test('C4 two-sided contradiction suppresses advice and clears when counterevidence expires', () => {
+  const bundle = makeBaseBundle(genId(1));
+  const other = {
+    ...bundle.reports[0],
+    eventId: 'evt_counter',
+    id: 'counter',
+    title: 'Opposing fixture',
+    summary: 'Opposing fixture',
+    expires: '2030-01-01T13:00:00Z',
+  };
+  bundle.reports.push(other);
+  bundle.assessments.push({
+    ...bundle.assessments[0],
+    id: 'a_counter',
+    reportId: other.id,
+    evidenceIds: [other.id],
+    until: other.expires,
+  });
+  bundle.links.push({
+    fromEventId: 'evt_wx1',
+    toEventId: other.eventId,
+    relation: 'contradicts',
+    evidenceIds: ['rep_wx1', 'counter'],
+    explanation: 'Synthetic conflicting reports.',
+  });
+  const data = auditSnapshot(bundle);
+  assert.equal(data.ok, true, data.error);
+  const bytes = JSON.stringify(data.bundle);
+  const view = (t) => projectSnapshot(data.manifest, data.bundle, '2030-01-01T' + t + 'Z', 'CA_QC_MTL');
+  const disputed = view('12:59:59');
+  assert.deepEqual([...disputed.disputed].sort(), ['evt_counter', 'evt_wx1']);
+  assert.deepEqual(disputed.place, []);
+  assert.deepEqual(disputed.decisions, []);
+  const clear = view('13:00:00');
+  assert.deepEqual(clear.disputed, []);
+  assert.deepEqual(clear.place, ['evt_wx1']);
+  assert.equal(clear.decisions.length, 1);
+  assert.equal(JSON.stringify(data.bundle), bytes);
+});
+test('C4 uncovered known area stays unverified and explicit dispute survives expired contradiction', () => {
+  const bundle = makeBaseBundle(genId(1));
+  bundle.areas.push({ id: 'CA_ON', label: 'Ontario', level: 'subdivision', parentId: 'CA' });
+  const uncovered = {
+    ...bundle.reports[0],
+    id: 'rep_on1',
+    eventId: 'evt_on1',
+    areaIds: ['CA_ON'],
+    title: 'Uncovered Ontario fixture',
+  };
+  bundle.reports.push(uncovered);
+  bundle.assessments.push({
+    ...bundle.assessments[0],
+    id: 'asmt_on1',
+    reportId: uncovered.id,
+    evidenceIds: [uncovered.id],
+  });
+  assert.match(auditSnapshot(bundle).error, /covered evidence/);
+  bundle.assessments[bundle.assessments.length - 1] = {
+    ...bundle.assessments[bundle.assessments.length - 1],
+    basis: 'unverified',
+    evidenceIds: [],
+  };
+
+  // Explicit disputed assessment on evt_wx1 paired with a shorter-lived contradicts link (P2-12)
+  const alt = {
+    ...bundle.reports[0],
+    id: 'rep_wx1_alt',
+    originId: 'org_alt',
+    title: 'Conflicting origin report',
+    expires: '2030-01-01T15:00:00Z',
+  };
+  const counter = {
+    ...bundle.reports[0],
+    eventId: 'evt_counter2',
+    id: 'counter2',
+    title: 'Short opposing event',
+    expires: '2030-01-01T13:00:00Z',
+  };
+  bundle.reports.push(alt, counter);
+  bundle.assessments[0] = {
+    ...bundle.assessments[0],
+    basis: 'disputed',
+    evidenceIds: [alt.id],
+  };
+  bundle.assessments.push(
+    {
+      ...bundle.assessments[0],
+      id: 'asmt_alt',
+      reportId: alt.id,
+      basis: 'unverified',
+      evidenceIds: [],
+      until: alt.expires,
+    },
+    {
+      ...bundle.assessments[0],
+      id: 'asmt_counter2',
+      reportId: counter.id,
+      basis: 'authority',
+      evidenceIds: [counter.id],
+      until: counter.expires,
+    },
+  );
+  bundle.links.push({
+    fromEventId: 'evt_wx1',
+    toEventId: counter.eventId,
+    relation: 'contradicts',
+    evidenceIds: ['rep_wx1', counter.id],
+    explanation: 'Synthetic cross-event conflict alongside explicit dispute.',
+  });
+
+  const data = auditSnapshot(bundle);
+  assert.equal(data.ok, true, data.error);
+  const bytes = JSON.stringify(data.bundle);
+  const at12 = projectSnapshot(data.manifest, data.bundle, '2030-01-01T12:00:00Z', 'CA_ON');
+  assert.deepEqual(at12.place, []);
+  assert.equal(at12.world.includes('evt_on1'), false);
+  assert.deepEqual([...at12.disputed].sort(), ['evt_counter2', 'evt_wx1']);
+  assert.deepEqual(at12.decisions, []);
+
+  // At 13:00Z counter2 expires -> contradicts link drops, explicit dispute on evt_wx1 remains
+  const at13 = projectSnapshot(data.manifest, data.bundle, '2030-01-01T13:00:00Z', 'CA_QC_MTL');
+  assert.deepEqual(at13.disputed, ['evt_wx1']);
+  assert.deepEqual(at13.place, []);
+  assert.deepEqual(at13.decisions, []);
+
+  // At 15:00Z alt expires -> explicit dispute degrades to unverified (never silently confirmed)
+  const at15 = projectSnapshot(data.manifest, data.bundle, '2030-01-01T15:00:00Z', 'CA_QC_MTL');
+  assert.deepEqual(at15.disputed, []);
+  assert.deepEqual(at15.place, []);
+  assert.deepEqual(at15.decisions, []);
+  assert.equal(JSON.stringify(data.bundle), bytes);
 });

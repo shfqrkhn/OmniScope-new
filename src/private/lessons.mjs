@@ -20,7 +20,7 @@ export const BUNDLED_LESSONS = Object.freeze([
   {
     id: 'fr_03',
     prompt: 'La route principale est fermée en raison du verglas.',
-    model: 'The main road is closed because of freezing rain.',
+    model: 'The main road is closed because of ice.',
     level: 'beginner',
     credit: 'OmniScope original starter French lesson',
   },
@@ -69,7 +69,7 @@ export const BUNDLED_LESSONS = Object.freeze([
   {
     id: 'fr_10',
     prompt: 'Les données provisoires font l’objet d’une contestation en attendant la révision finale.',
-    model: 'The provisional figures are disputed pending the final revision.',
+    model: 'The provisional data are disputed pending the final revision.',
     level: 'advanced',
     credit: 'OmniScope original starter French lesson',
   },

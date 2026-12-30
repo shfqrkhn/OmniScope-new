@@ -4,34 +4,67 @@
  * Zero network calls, zero draft persistence, staged encrypted backup/restore.
  */
 import { lockDownPrivateNetwork } from './runtime-lockdown.mjs';
+
 lockDownPrivateNetwork(globalThis);
 
+import { commitStagedRestore, encryptPrivateExport, stageEncryptedRestore } from '/lib/crypto-backup.mjs';
+import { BUNDLED_LESSONS } from '/lib/lessons.mjs';
 import {
+  checkLongAbsence,
   createPrivateState,
+  erasePrivateData,
   recordPracticeAction,
   toggleAdaptation,
   undoLastSessionAction,
-  checkLongAbsence,
-  erasePrivateData,
 } from '/lib/practice.mjs';
-import {
-  encryptPrivateExport,
-  stageEncryptedRestore,
-  commitStagedRestore,
-} from '/lib/crypto-backup.mjs';
 import { createAtomicStore } from '/lib/storage.mjs';
-import { BUNDLED_LESSONS } from '/lib/lessons.mjs';
-import { verifyAuthorityWebCrypto, sha256HexWeb, validateSnapshotWeb, projectSnapshot } from '/schema3/web-verify.mjs';
+import { CLOCK_MODE, FIXTURE_CLOCK_ISO, PINNED_KEYS } from '/pinned-key.mjs';
 import { parseStrictJson } from '/schema3/jcs.mjs';
-import { PINNED_KEYS, CLOCK_MODE, FIXTURE_CLOCK_ISO } from '/pinned-key.mjs';
+import { projectSnapshot, sha256HexWeb, validateSnapshotWeb, verifyAuthorityWebCrypto } from '/schema3/web-verify.mjs';
 
 const STORAGE_KEY = 'omniscope_private_v1';
+const IMPORT_FLOOR_KEY = 'omniscope_private_import_floor_v1';
 
 let lessons = [...BUNDLED_LESSONS];
 let importedManifest = null;
 let importedBundle = null;
 let importedClockIso = null;
 let stagedRestore = null;
+let restoreVersion = 0;
+function invalidateRestore() {
+  restoreVersion++;
+  stagedRestore = null;
+  els.restorePreview.hidden = true;
+  els.restorePreviewText.textContent = '';
+  els.restoreNotices.textContent = '';
+}
+
+function loadImportFloor() {
+  try {
+    const raw = globalThis.localStorage?.getItem(IMPORT_FLOOR_KEY);
+    if (!raw) return { localEpochFloor: 0, lastAuthorityIssued: null };
+    const parsed = parseStrictJson(raw, 4096);
+    if (!parsed.ok || !parsed.value || typeof parsed.value !== 'object') {
+      return { localEpochFloor: 0, lastAuthorityIssued: null };
+    }
+    return {
+      localEpochFloor: Number.isInteger(parsed.value.localEpochFloor) ? parsed.value.localEpochFloor : 0,
+      lastAuthorityIssued:
+        typeof parsed.value.lastAuthorityIssued === 'string' ? parsed.value.lastAuthorityIssued : null,
+    };
+  } catch {
+    return { localEpochFloor: 0, lastAuthorityIssued: null };
+  }
+}
+
+function saveImportFloor(floor) {
+  try {
+    globalThis.localStorage?.setItem(IMPORT_FLOOR_KEY, JSON.stringify(floor));
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 function loadInitialPersisted() {
   const fresh = createPrivateState();
@@ -57,19 +90,36 @@ const atomicStore = createAtomicStore({
   practice: state.practice,
 });
 
+function syncLatestFromStorage() {
+  const latest = loadInitialPersisted();
+  const prevUndo = state.sessionUndo;
+  const prevOffer = state.offerPauseChoice;
+  state = {
+    preferences: latest.preferences,
+    practice: latest.practice,
+    offerPauseChoice: prevOffer,
+    sessionUndo: prevUndo,
+  };
+  atomicStore.replaceAtomic({ preferences: state.preferences, practice: state.practice });
+}
+
 function persistState() {
+  const prevPersisted = atomicStore.get();
   const committed = atomicStore.replaceAtomic({
     preferences: state.preferences,
     practice: state.practice,
   });
   if (!committed.ok) {
+    state = { ...state, preferences: prevPersisted.preferences, practice: prevPersisted.practice };
     setStatus(committed.error, true);
     return false;
   }
   try {
     globalThis.localStorage?.setItem(STORAGE_KEY, JSON.stringify(atomicStore.get()));
   } catch {
-    setStatus('Browser storage quota exceeded; previous state kept in memory.', true);
+    atomicStore.replaceAtomic(prevPersisted);
+    state = { ...state, preferences: prevPersisted.preferences, practice: prevPersisted.practice };
+    setStatus('Browser storage quota exceeded; change was NOT saved.', true);
     return false;
   }
   return true;
@@ -123,13 +173,15 @@ function renderLessons() {
   const visible = filter === 'all' ? lessons : lessons.filter((l) => l.level === filter);
   const pool = visible.length > 0 ? visible : lessons;
   const currentId = els.lessonSelect.value || state.preferences.lessonId || pool[0].id;
-  els.lessonSelect.replaceChildren(...pool.map((l) => {
-    const opt = document.createElement('option');
-    opt.value = l.id;
-    opt.textContent = `${l.id} (${l.level})`;
-    if (l.id === currentId) opt.selected = true;
-    return opt;
-  }));
+  els.lessonSelect.replaceChildren(
+    ...pool.map((l) => {
+      const opt = document.createElement('option');
+      opt.value = l.id;
+      opt.textContent = `${l.id} (${l.level})`;
+      if (l.id === currentId) opt.selected = true;
+      return opt;
+    }),
+  );
   const active = pool.find((l) => l.id === els.lessonSelect.value) || pool[0];
   els.lessonPrompt.textContent = active.prompt;
   els.lessonMeta.textContent = `Level: ${active.level} · ${active.credit}`;
@@ -153,19 +205,20 @@ function renderPracticeHistory() {
 function renderPrivatePlace() {
   const saved = state.preferences.savedAreaId || '';
   els.savedAreaSelect.value = saved;
-  els.savedAreaStatus.textContent = saved
-    ? `Saved locally: ${saved} (never transmitted)`
-    : 'No saved Place set.';
+  els.savedAreaStatus.textContent = saved ? `Saved locally: ${saved} (never transmitted)` : 'No saved Place set.';
 
   if (!importedBundle || !importedManifest) {
     els.privatePlaceList.replaceChildren(textEl('p', 'No verified public snapshot imported in this session.', 'meta'));
     return;
   }
   if (!saved) {
-    els.privatePlaceList.replaceChildren(textEl('p', 'Select a Saved Place above to filter the imported snapshot locally.', 'meta'));
+    els.privatePlaceList.replaceChildren(
+      textEl('p', 'Select a Saved Place above to filter the imported snapshot locally.', 'meta'),
+    );
     return;
   }
-  const evalClock = importedClockIso || (CLOCK_MODE === 'fixture' && FIXTURE_CLOCK_ISO ? FIXTURE_CLOCK_ISO : nowUtcSec());
+  const evalClock =
+    importedClockIso || (CLOCK_MODE === 'fixture' && FIXTURE_CLOCK_ISO ? FIXTURE_CLOCK_ISO : nowUtcSec());
   const proj = projectSnapshot(importedManifest, importedBundle, evalClock, saved);
   if (!proj.ok || proj.unknownTime) {
     els.privatePlaceList.replaceChildren(textEl('p', 'Imported snapshot cannot be projected at current time.', 'meta'));
@@ -179,16 +232,18 @@ function renderPrivatePlace() {
     }
   }
   const matched = proj.place.map((evId) => bestByEvent.get(evId)).filter(Boolean);
-  els.privatePlaceList.replaceChildren(...(matched.length
-    ? matched.map((r) => {
-      const card = document.createElement('article');
-      card.className = 'card';
-      card.appendChild(textEl('h3', r.title));
-      card.appendChild(textEl('p', `Published: ${r.published} · Origin: ${r.originId}`, 'meta'));
-      card.appendChild(textEl('p', r.summary));
-      return card;
-    })
-    : [textEl('p', 'No confirmed observations match your Saved Place in this verified snapshot.', 'meta')]));
+  els.privatePlaceList.replaceChildren(
+    ...(matched.length
+      ? matched.map((r) => {
+          const card = document.createElement('article');
+          card.className = 'card';
+          card.appendChild(textEl('h3', r.title));
+          card.appendChild(textEl('p', `Published: ${r.published} · Origin: ${r.originId}`, 'meta'));
+          card.appendChild(textEl('p', r.summary));
+          return card;
+        })
+      : [textEl('p', 'No confirmed observations match your Saved Place in this verified snapshot.', 'meta')]),
+  );
 }
 
 function renderAll() {
@@ -214,10 +269,19 @@ els.skipBtn.addEventListener('click', () => {
 document.querySelectorAll('[data-tab]').forEach((btn) => {
   btn.addEventListener('click', () => {
     const tab = btn.getAttribute('data-tab');
-    document.querySelectorAll('[data-tab]').forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+    document.querySelectorAll('[data-tab]').forEach((b) => {
+      b.setAttribute('aria-pressed', String(b === btn));
+    });
     document.getElementById('view-practice').hidden = tab !== 'practice';
     document.getElementById('view-place').hidden = tab !== 'place';
     document.getElementById('view-backup').hidden = tab !== 'backup';
+    const heading = document.querySelector(`#view-${tab} h2`);
+    const bottomNav = document.querySelector('.bottom-nav');
+    const visibleBottom = bottomNav?.getBoundingClientRect().top ?? window.innerHeight;
+    const headingBounds = heading?.getBoundingClientRect();
+    if (headingBounds && (headingBounds.top < 0 || headingBounds.bottom > visibleBottom)) {
+      heading.scrollIntoView({ block: 'start' });
+    }
   });
 });
 
@@ -234,9 +298,11 @@ function finishLesson(rating) {
   const lessonId = els.lessonSelect.value;
   // Draft text is deliberately discarded and never passed to persistence.
   els.draftInput.value = '';
+  syncLatestFromStorage();
   state = recordPracticeAction(state, { type: 'done', lessonId, rating, nowIso: nowUtcSec() });
-  persistState();
-  setStatus(`Saved local self-rating (${rating}) for ${lessonId}. Draft cleared.`);
+  if (persistState()) {
+    setStatus(`Saved local self-rating (${rating}) for ${lessonId}. Draft cleared.`);
+  }
   renderAll();
 }
 
@@ -245,16 +311,20 @@ document.getElementById('btn-rate-ready').addEventListener('click', () => finish
 
 document.getElementById('btn-skip-lesson').addEventListener('click', () => {
   els.draftInput.value = '';
+  syncLatestFromStorage();
   state = recordPracticeAction(state, { type: 'skip', lessonId: els.lessonSelect.value });
-  persistState();
-  setStatus('Lesson skipped.');
+  if (persistState()) {
+    setStatus('Lesson skipped.');
+  }
   renderAll();
 });
 
 document.getElementById('btn-pause-yes').addEventListener('click', () => {
+  syncLatestFromStorage();
   state = recordPracticeAction(state, { type: 'pause' });
-  persistState();
-  setStatus('Practice prompts paused locally.');
+  if (persistState()) {
+    setStatus('Practice prompts paused locally.');
+  }
   renderAll();
 });
 
@@ -264,31 +334,66 @@ document.getElementById('btn-pause-no').addEventListener('click', () => {
 });
 
 els.chkAdaptation.addEventListener('change', () => {
-  state = toggleAdaptation(state, els.chkAdaptation.checked);
-  persistState();
-  setStatus(els.chkAdaptation.checked ? 'Local adaptation enabled.' : 'Local adaptation disabled and skip counter reset.');
+  const enabled = els.chkAdaptation.checked;
+  syncLatestFromStorage();
+  state = toggleAdaptation(state, enabled);
+  if (persistState()) {
+    setStatus(enabled ? 'Local adaptation enabled.' : 'Local adaptation disabled and skip counter reset.');
+  }
   renderAll();
 });
 
 els.undoBtn.addEventListener('click', () => {
   state = undoLastSessionAction(state);
-  persistState();
-  setStatus('Reverted last session action.');
+  if (persistState()) {
+    setStatus('Reverted last session action.');
+  }
   renderAll();
 });
 
-document.getElementById('btn-erase').addEventListener('click', () => {
+function clearTransientInputs() {
   els.draftInput.value = '';
+  els.passphrase.value = '';
+  els.restoreFile.value = '';
+  invalidateRestore();
+}
+
+// A repeated erase can write identical bytes, which emits no storage event.
+const eraseSignal = 'omniscope_private_erase_signal';
+const eraseChannel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('omniscope-private-erase') : null;
+eraseChannel?.addEventListener('message', (event) => {
+  if (event.data !== 'erase') return;
+  clearTransientInputs();
+  state = loadInitialPersisted();
+  atomicStore.replaceAtomic({ preferences: state.preferences, practice: state.practice });
+  renderAll();
+});
+globalThis.addEventListener('pagehide', clearTransientInputs);
+
+document.getElementById('btn-erase').addEventListener('click', () => {
+  clearTransientInputs();
   state = erasePrivateData();
-  stagedRestore = null;
-  els.restorePreview.hidden = true;
-  persistState();
-  setStatus('All local private preferences and practice records erased.');
+  if (persistState()) {
+    eraseChannel?.postMessage('erase');
+    // Local-file WebKit may share storage without delivering BroadcastChannel messages.
+    if (location.protocol === 'file:' || !eraseChannel) {
+      try {
+        localStorage.setItem(eraseSignal, 'erase');
+        localStorage.removeItem(eraseSignal);
+      } catch {
+        setStatus('Local data erased. Close other tabs to clear any remaining drafts.', true);
+        renderAll();
+        return;
+      }
+    }
+    setStatus('All local private preferences and practice records erased.');
+  }
   renderAll();
 });
 
 els.savedAreaSelect.addEventListener('change', () => {
   const val = els.savedAreaSelect.value;
+  syncLatestFromStorage();
   state.sessionUndo = {
     preferences: { ...state.preferences },
     practice: state.practice.map((r) => ({ ...r })),
@@ -296,8 +401,22 @@ els.savedAreaSelect.addEventListener('change', () => {
   };
   if (val) state.preferences.savedAreaId = val;
   else delete state.preferences.savedAreaId;
-  persistState();
-  setStatus(val ? `Saved Place updated locally to ${val}.` : 'Saved Place cleared.');
+  if (persistState()) {
+    setStatus(val ? `Saved Place updated locally to ${val}.` : 'Saved Place cleared.');
+  }
+  renderAll();
+});
+
+globalThis.addEventListener?.('storage', (ev) => {
+  if (ev.key === eraseSignal && ev.newValue === 'erase') {
+    clearTransientInputs();
+    return;
+  }
+  if (ev.key !== STORAGE_KEY && ev.key !== null) return;
+  if (ev.newValue === null) clearTransientInputs();
+  else invalidateRestore();
+  state = loadInitialPersisted();
+  atomicStore.replaceAtomic({ preferences: state.preferences, practice: state.practice });
   renderAll();
 });
 
@@ -308,20 +427,45 @@ els.snapshotFile.addEventListener('change', async () => {
     const raw = await file.text();
     const parsed = parseStrictJson(raw, 640_000);
     if (!parsed.ok) throw new Error(parsed.error);
-    const { authorityRaw, manifestRaw, bundleRaw, fixtureClock } = parsed.value;
-    const evalClock = fixtureClock || (CLOCK_MODE === 'fixture' && FIXTURE_CLOCK_ISO ? FIXTURE_CLOCK_ISO : nowUtcSec());
-    const authRes = await verifyAuthorityWebCrypto(authorityRaw, PINNED_KEYS, evalClock, { expectedSpec: 'OS-1.0-rc8' });
+    const { authorityRaw, manifestRaw, bundleRaw } = parsed.value;
+    // NEVER trust a user-supplied clock inside the imported file; use the shell's own clock only.
+    const evalClock = CLOCK_MODE === 'fixture' && FIXTURE_CLOCK_ISO ? FIXTURE_CLOCK_ISO : nowUtcSec();
+    const authRes = await verifyAuthorityWebCrypto(authorityRaw, PINNED_KEYS, evalClock, {
+      expectedSpec: 'OS-1.0-rc8',
+    });
     if (!authRes.ok) throw new Error(authRes.error);
-    if (authRes.statement.state !== 'active') throw new Error('Imported AuthorityStatement is suspended');
-    if ((await sha256HexWeb(manifestRaw)) !== authRes.statement.currentManifestSha256) {
+    const auth = authRes.statement;
+
+    // Enforce monotonic epoch & issued replay floor locally in Private workspace.
+    const floor = loadImportFloor();
+    if (auth.epoch < floor.localEpochFloor) {
+      throw new Error('Imported snapshot epoch precedes persisted local epoch floor (replay rejected)');
+    }
+    if (floor.lastAuthorityIssued !== null && Date.parse(auth.issued) < Date.parse(floor.lastAuthorityIssued)) {
+      throw new Error('Imported snapshot precedes persisted lastAuthorityIssued floor (replay rejected)');
+    }
+    if (auth.state !== 'active') {
+      saveImportFloor({ localEpochFloor: auth.epoch, lastAuthorityIssued: auth.issued });
+      throw new Error('Imported AuthorityStatement is suspended');
+    }
+    if ((await sha256HexWeb(manifestRaw)) !== auth.currentManifestSha256) {
       throw new Error('Manifest SHA-256 mismatch');
     }
     const snap = await validateSnapshotWeb(manifestRaw, bundleRaw);
     if (!snap.ok) throw new Error(snap.error);
-    if (snap.manifest.generation !== authRes.statement.currentGeneration || snap.manifest.epoch !== authRes.statement.epoch) {
-      throw new Error('Manifest generation/epoch mismatch against AuthorityStatement');
+    if (
+      snap.manifest.spec !== 'OS-1.0-rc8' ||
+      snap.manifest.generation !== auth.currentGeneration ||
+      snap.manifest.epoch !== auth.epoch
+    ) {
+      throw new Error('Manifest spec/generation/epoch mismatch against AuthorityStatement');
+    }
+    const chainTip = auth.epochChain[auth.epochChain.length - 1];
+    if (chainTip.issued !== snap.manifest.issued) {
+      throw new Error('Manifest.issued does not match authenticated epochChain tip');
     }
 
+    saveImportFloor({ localEpochFloor: auth.epoch, lastAuthorityIssued: auth.issued });
     importedManifest = snap.manifest;
     importedBundle = snap.bundle;
     importedClockIso = evalClock;
@@ -343,13 +487,16 @@ els.snapshotFile.addEventListener('change', async () => {
 
 document.getElementById('btn-export-backup').addEventListener('click', async () => {
   try {
-    const envelope = await encryptPrivateExport({
-      schema: 1,
-      spec: 'OS-1.0-rc8',
-      exported: nowUtcSec(),
-      preferences: state.preferences,
-      practice: state.practice,
-    }, els.passphrase.value);
+    const envelope = await encryptPrivateExport(
+      {
+        schema: 1,
+        spec: 'OS-1.0-rc8',
+        exported: nowUtcSec(),
+        preferences: state.preferences,
+        practice: state.practice,
+      },
+      els.passphrase.value,
+    );
 
     const blob = new Blob([envelope], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -364,7 +511,11 @@ document.getElementById('btn-export-backup').addEventListener('click', async () 
   }
 });
 
+els.restoreFile.addEventListener('change', invalidateRestore);
+els.passphrase.addEventListener('input', invalidateRestore);
 document.getElementById('btn-stage-restore').addEventListener('click', async () => {
+  invalidateRestore();
+  const version = restoreVersion;
   const file = els.restoreFile.files?.[0];
   if (!file) {
     setStatus('Select an encrypted backup file first.', true);
@@ -372,12 +523,14 @@ document.getElementById('btn-stage-restore').addEventListener('click', async () 
   }
   try {
     const raw = await file.text();
+    if (version !== restoreVersion) return;
     const validAreas = new Set([...els.savedAreaSelect.options].map((o) => o.value).filter(Boolean));
     const validLessons = new Set(lessons.map((l) => l.id));
     const res = await stageEncryptedRestore(raw, els.passphrase.value, {
       validAreaIds: validAreas,
       validLessonIds: validLessons,
     });
+    if (version !== restoreVersion) return;
     if (!res.ok) {
       stagedRestore = null;
       els.restorePreview.hidden = true;
@@ -385,12 +538,12 @@ document.getElementById('btn-stage-restore').addEventListener('click', async () 
       return;
     }
     stagedRestore = res;
-    els.restorePreviewText.textContent =
-      `Preview (not yet committed): exported ${res.preview.exported} · ${res.preview.practiceCount} practice records · Saved Place: ${res.preview.savedAreaId ?? 'none'} · Adaptation: ${res.preview.adaptation ? 'ON' : 'OFF'}`;
+    els.restorePreviewText.textContent = `Preview (not yet committed): exported ${res.preview.exported} · ${res.preview.practiceCount} practice records · Saved Place: ${res.preview.savedAreaId ?? 'none'} · Adaptation: ${res.preview.adaptation ? 'ON' : 'OFF'}`;
     els.restoreNotices.textContent = res.notices.join(' ');
     els.restorePreview.hidden = false;
     setStatus('Backup decrypted and staged. Review preview before committing.');
   } catch (err) {
+    if (version !== restoreVersion) return;
     stagedRestore = null;
     els.restorePreview.hidden = true;
     setStatus(`Restore failed: ${err.message}`, true);
@@ -399,28 +552,34 @@ document.getElementById('btn-stage-restore').addEventListener('click', async () 
 
 document.getElementById('btn-commit-restore').addEventListener('click', () => {
   if (!stagedRestore) return;
+  const prevPersisted = atomicStore.get();
   const committed = commitStagedRestore(atomicStore, stagedRestore);
   if (!committed.ok) {
     setStatus(`Commit failed: ${committed.error}`, true);
     return;
   }
   const latest = atomicStore.get();
+  try {
+    globalThis.localStorage?.setItem(STORAGE_KEY, JSON.stringify(latest));
+  } catch {
+    atomicStore.replaceAtomic(prevPersisted);
+    setStatus('Browser storage quota exceeded; restore was NOT committed.', true);
+    renderAll();
+    return;
+  }
   state = {
     preferences: latest.preferences,
     practice: latest.practice,
     offerPauseChoice: false,
     sessionUndo: null,
   };
-  stagedRestore = null;
-  els.restorePreview.hidden = true;
-  persistState();
+  invalidateRestore();
   setStatus('Encrypted backup restored atomically.');
   renderAll();
 });
 
 document.getElementById('btn-cancel-restore').addEventListener('click', () => {
-  stagedRestore = null;
-  els.restorePreview.hidden = true;
+  invalidateRestore();
   setStatus('Staged restore cancelled; live data unchanged.');
 });
 

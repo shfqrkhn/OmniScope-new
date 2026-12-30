@@ -6,14 +6,11 @@
  * - Runs full Web Crypto Ed25519 + Schema 3 structural validation + sync-core anti-rollback/epoch-floor
  *   + deterministic P1/RC8 projection (projectSnapshot).
  */
-import { PINNED_KEYS, CLOCK_MODE, FIXTURE_CLOCK_ISO } from './pinned-key.mjs';
+
+import { applyRefreshWeb, migrateLegacyCache, openOffline } from '/client/web-sync.mjs';
 import { parseStrictJson } from '/schema3/jcs.mjs';
-import { projectSnapshot } from '/schema3/web-verify.mjs';
-import {
-  applyRefreshWeb,
-  migrateLegacyCache,
-  openOffline,
-} from '/client/web-sync.mjs';
+import { projectSnapshot, verifyAuthorityWebCrypto } from '/schema3/web-verify.mjs';
+import { CLOCK_MODE, FIXTURE_CLOCK_ISO, PINNED_KEYS } from './pinned-key.mjs';
 
 const SYNC_STORAGE_KEY = 'omniscope_public_sync_v3';
 
@@ -33,6 +30,11 @@ const els = {
 
 let verifiedPacket = null;
 
+function setVerifiedPacket(packet) {
+  verifiedPacket = packet;
+  if (els.exportBtn) els.exportBtn.disabled = !packet;
+}
+
 function currentClockIso() {
   if (CLOCK_MODE === 'fixture' && FIXTURE_CLOCK_ISO) return FIXTURE_CLOCK_ISO;
   return new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
@@ -50,11 +52,39 @@ function loadSyncState() {
   }
 }
 
-function saveSyncState(state) {
+function isStoredStateNewer(stored, candidate, verifiedFrom) {
+  if (stored.localEpochFloor > candidate.localEpochFloor) return true;
+  if (stored.localEpochFloor < candidate.localEpochFloor) return false;
+  const sMs = stored.lastAuthorityIssued ? Date.parse(stored.lastAuthorityIssued) : -Infinity;
+  const cMs = candidate.lastAuthorityIssued ? Date.parse(candidate.lastAuthorityIssued) : -Infinity;
+  if (sMs > cMs) return true;
+  if (sMs === cMs && stored.pending && !candidate.pending) {
+    // Only finish the exact non-suspended hold used as the verified refresh input.
+    return !(
+      verifiedFrom?.pending &&
+      stored.suspendedAt === null &&
+      stored.suspendedEpoch === null &&
+      JSON.stringify(stored) === JSON.stringify(verifiedFrom)
+    );
+  }
+  return false;
+}
+
+function saveSyncState(candidate, verifiedFrom = null) {
+  const latest = loadSyncState();
+  if (isStoredStateNewer(latest, candidate, verifiedFrom)) {
+    return { ok: false, superseded: true, state: latest };
+  }
   try {
-    globalThis.localStorage?.setItem(SYNC_STORAGE_KEY, JSON.stringify(state));
+    globalThis.localStorage?.setItem(SYNC_STORAGE_KEY, JSON.stringify(candidate));
+    return { ok: true, superseded: false, state: candidate };
   } catch {
-    // Ignore storage quota failure on public cache; in-memory verification still applies.
+    return {
+      ok: false,
+      superseded: false,
+      error: 'Browser storage quota exceeded; sync state not persisted',
+      state: candidate,
+    };
   }
 }
 
@@ -80,7 +110,9 @@ function renderReportCard(report, areaMap, decisionList, asmtByReportId) {
   art.appendChild(badges);
 
   const areaLabels = report.areaIds.map((id) => areaMap.get(id)?.label || id).join(', ');
-  art.appendChild(textEl('p', `Place: ${areaLabels} · Published: ${report.published} · Status: ${report.issuerState}`, 'meta'));
+  art.appendChild(
+    textEl('p', `Place: ${areaLabels} · Published: ${report.published} · Status: ${report.issuerState}`, 'meta'),
+  );
   art.appendChild(textEl('p', `Why it matters: ${report.reason}`));
   art.appendChild(textEl('p', report.summary));
 
@@ -132,7 +164,8 @@ function renderProjected(manifest, bundle, nowIso) {
   if (worldProj.unknownTime) {
     clearViews();
     els.status.className = 'banner banner--warn';
-    els.status.textContent = 'Device clock is more than 5 minutes behind AuthorityStatement.issued — briefing display held.';
+    els.status.textContent =
+      'Device clock is more than 5 minutes behind AuthorityStatement.issued — briefing display held.';
     return;
   }
 
@@ -148,47 +181,85 @@ function renderProjected(manifest, bundle, nowIso) {
   const worldReports = worldProj.world.map((evId) => bestReportByEvent.get(evId)).filter(Boolean);
   const disputedReports = worldProj.disputed.map((evId) => bestReportByEvent.get(evId)).filter(Boolean);
   const nowMs = Date.parse(nowIso);
-  const forecastReports = bundle.reports.filter(
-    (r) => r.kind === 'forecast' && r.issuerState === 'active' && Date.parse(r.expires) > nowMs,
+  const latestByChain = new Map();
+  for (const r of bundle.reports) {
+    const chainKey = `${r.eventId}\0${r.originId}`;
+    const prev = latestByChain.get(chainKey);
+    if (!prev || r.revision > prev.revision) latestByChain.set(chainKey, r);
+  }
+  const sourceById = new Map(manifest.sources.map((s) => [s.id, s]));
+  const forecastReports = [...latestByChain.values()].filter((r) => {
+    if (r.kind !== 'forecast' || r.issuerState !== 'active') return false;
+    const src = sourceById.get(r.sourceId);
+    if (!src) return false;
+    const cutoff = Math.min(
+      Date.parse(r.expires),
+      Date.parse(src.reviewDue),
+      Date.parse(r.retrieved) + src.maxAgeSec * 1000,
+    );
+    return nowMs < cutoff;
+  });
+
+  els.worldList.replaceChildren(
+    ...(worldReports.length
+      ? worldReports.map((r) => renderReportCard(r, areaMap, worldProj.decisions, asmtByReportId))
+      : [textEl('p', 'No confirmed observations in current scope.')]),
+  );
+  els.disputedList.replaceChildren(
+    ...(disputedReports.length
+      ? disputedReports.map((r) => renderReportCard(r, areaMap, [], asmtByReportId))
+      : [textEl('p', 'No active disputed signals.')]),
+  );
+  els.forecastList.replaceChildren(
+    ...(forecastReports.length
+      ? forecastReports.map((r) => renderReportCard(r, areaMap, [], asmtByReportId))
+      : [textEl('p', 'No current forecasts.')]),
   );
 
-  els.worldList.replaceChildren(...(worldReports.length
-    ? worldReports.map((r) => renderReportCard(r, areaMap, worldProj.decisions, asmtByReportId))
-    : [textEl('p', 'No confirmed observations in current scope.')]));
-  els.disputedList.replaceChildren(...(disputedReports.length
-    ? disputedReports.map((r) => renderReportCard(r, areaMap, [], asmtByReportId))
-    : [textEl('p', 'No active disputed signals.')]));
-  els.forecastList.replaceChildren(...(forecastReports.length
-    ? forecastReports.map((r) => renderReportCard(r, areaMap, [], asmtByReportId))
-    : [textEl('p', 'No current forecasts.')]));
+  els.areaSelect.replaceChildren(
+    ...bundle.areas.map((a) => {
+      const opt = document.createElement('option');
+      opt.value = a.id;
+      opt.textContent = `${a.label} (${a.level})`;
+      return opt;
+    }),
+  );
 
-  els.areaSelect.replaceChildren(...bundle.areas.map((a) => {
-    const opt = document.createElement('option');
-    opt.value = a.id;
-    opt.textContent = `${a.label} (${a.level})`;
-    return opt;
-  }));
-
+  const placeProjCache = new Map();
   const renderPlace = () => {
     const sel = els.areaSelect.value || rootArea;
-    const placeProj = projectSnapshot(manifest, bundle, nowIso, sel);
+    let placeProj = placeProjCache.get(sel);
+    if (!placeProj) {
+      placeProj = projectSnapshot(manifest, bundle, nowIso, sel);
+      placeProjCache.set(sel, placeProj);
+    }
     if (!placeProj.ok || placeProj.unknownTime) {
       els.placeList.replaceChildren(textEl('p', 'Place view unavailable.'));
       return;
     }
     const matched = placeProj.place.map((evId) => bestReportByEvent.get(evId)).filter(Boolean);
-    els.placeList.replaceChildren(...(matched.length
-      ? matched.map((r) => renderReportCard(r, areaMap, placeProj.decisions, asmtByReportId))
-      : [textEl('p', 'No matching confirmed observations in this area. Check coverage under Sources.')]));
+    els.placeList.replaceChildren(
+      ...(matched.length
+        ? matched.map((r) => renderReportCard(r, areaMap, placeProj.decisions, asmtByReportId))
+        : [textEl('p', 'No matching confirmed observations in this area. Check coverage under Sources.')]),
+    );
   };
   els.areaSelect.onchange = renderPlace;
   renderPlace();
 
-  els.coverageList.replaceChildren(...manifest.coverage.map((c) => {
-    const lbl = c.completeness === 'partial' ? 'Limited coverage' : c.completeness;
-    return textEl('p', `${c.sourceId} · ${areaMap.get(c.areaId)?.label || c.areaId} · ${c.domain}: ${c.state} (${lbl})`, 'meta');
-  }));
-  els.sourcesList.replaceChildren(...manifest.sources.map((s) => textEl('p', `${s.label} — ${s.credit} (${s.rightsURL})`, 'meta')));
+  els.coverageList.replaceChildren(
+    ...manifest.coverage.map((c) => {
+      const lbl = c.completeness === 'partial' ? 'Limited coverage' : c.completeness;
+      return textEl(
+        'p',
+        `${c.sourceId} · ${areaMap.get(c.areaId)?.label || c.areaId} · ${c.domain}: ${c.state} (${lbl})`,
+        'meta',
+      );
+    }),
+  );
+  els.sourcesList.replaceChildren(
+    ...manifest.sources.map((s) => textEl('p', `${s.label} — ${s.credit} (${s.rightsURL})`, 'meta')),
+  );
 }
 
 async function fetchStaticText(path) {
@@ -203,31 +274,77 @@ async function fetchStaticText(path) {
 
 async function loadBriefing() {
   const nowIso = currentClockIso();
-  const modeLabel = CLOCK_MODE === 'fixture'
-    ? 'Synthetic fixture preview'
-    : 'Local live dry-run (real UTC clock)';
+  const modeLabel = CLOCK_MODE === 'fixture' ? 'Synthetic fixture preview' : 'Local live dry-run (real UTC clock)';
   let state = loadSyncState();
 
   try {
-    const authorityRaw = await fetchStaticText('/public/authority.json');
+    // 1. Fetch AuthorityStatement and current Manifest in parallel for LCP speed,
+    //    but ALWAYS authenticate AuthorityStatement FIRST and durably commit any
+    //    suspension or epoch advance BEFORE touching Manifest or fetching Bundle (P2-30).
+    const [authSettled, manSettled] = await Promise.allSettled([
+      fetchStaticText('/public/authority.json'),
+      fetchStaticText('/public/current.json'),
+    ]);
+    if (authSettled.status !== 'fulfilled') throw authSettled.reason;
+    const authorityRaw = authSettled.value;
+    const preAuth = await verifyAuthorityWebCrypto(authorityRaw, PINNED_KEYS, nowIso, { expectedSpec: 'OS-1.0-rc8' });
+
+    // Re-read latest persisted state to avoid clobbering concurrent suspension/epoch writes.
+    state = loadSyncState();
+
+    if (preAuth.ok) {
+      const auth = preAuth.statement;
+      // Durably commit authenticated suspension or epoch advance BEFORE touching manifest/bundle!
+      if (auth.state === 'suspended' || auth.epoch > state.localEpochFloor) {
+        const preCommit = await applyRefreshWeb(state, {
+          authorityRaw,
+          keys: PINNED_KEYS,
+          nowIso,
+          expectedSpec: 'OS-1.0-rc8',
+        });
+        const savedPre = saveSyncState(preCommit.state);
+        state = savedPre.state;
+        if (auth.state === 'suspended') {
+          clearViews();
+          setVerifiedPacket(null);
+          els.status.className = 'banner banner--warn';
+          els.status.textContent = savedPre.error
+            ? `Briefing suspended (Epoch ${state.localEpochFloor}) — ${savedPre.error}`
+            : `Briefing suspended by authority (Epoch ${state.localEpochFloor}) — display held until trusted recovery.`;
+          return;
+        }
+        clearViews();
+        setVerifiedPacket(null);
+      }
+    }
+
     let manifestRaw = null;
     let bundleRaw = null;
     let priorManifestRaw = null;
     let priorBundleRaw = null;
 
-    const authPeek = parseStrictJson(authorityRaw, 64_000);
-    if (authPeek.ok && authPeek.value && authPeek.value.state === 'active') {
-      manifestRaw = await fetchStaticText('/public/current.json');
+    if (preAuth.ok && preAuth.statement.state === 'active') {
+      if (manSettled.status !== 'fulfilled') throw manSettled.reason;
+      manifestRaw = manSettled.value;
       const manPeek = parseStrictJson(manifestRaw, 64_000);
       if (manPeek.ok && manPeek.value && typeof manPeek.value.generation === 'string') {
-        bundleRaw = await fetchStaticText(`/public/bundles/${manPeek.value.generation}.json`);
-        if (manPeek.value.mode === 'regular' && typeof manPeek.value.prior === 'string') {
-          priorManifestRaw = await fetchStaticText(`/public/manifests/${manPeek.value.prior}.json`);
-          priorBundleRaw = await fetchStaticText(`/public/bundles/${manPeek.value.prior}.json`);
+        const fetches = [fetchStaticText(`/public/bundles/${manPeek.value.generation}.json`)];
+        const hasPrior = manPeek.value.mode === 'regular' && typeof manPeek.value.prior === 'string';
+        if (hasPrior) {
+          fetches.push(fetchStaticText(`/public/manifests/${manPeek.value.prior}.json`));
+          fetches.push(fetchStaticText(`/public/bundles/${manPeek.value.prior}.json`));
+        }
+        const results = await Promise.all(fetches);
+        bundleRaw = results[0];
+        if (hasPrior) {
+          priorManifestRaw = results[1];
+          priorBundleRaw = results[2];
         }
       }
     }
 
+    // Re-read latest persisted state right before committing so a slow tab never undoes a newer suspension.
+    state = loadSyncState();
     const res = await applyRefreshWeb(state, {
       authorityRaw,
       manifestRaw,
@@ -239,11 +356,25 @@ async function loadBriefing() {
       expectedSpec: 'OS-1.0-rc8',
     });
 
-    // Always persist state immediately (epoch advances / suspensions must be durable before UI).
-    state = res.state;
-    saveSyncState(state);
+    const saved = saveSyncState(res.state, res.ok && !res.suspended ? state : null);
+    state = saved.state;
+    if (saved.superseded) {
+      const offline = openOffline(state, nowIso);
+      if (offline.blocked) {
+        clearViews();
+        setVerifiedPacket(null);
+        els.status.className = 'banner banner--warn';
+        els.status.textContent = `Briefing held (${offline.reason}) — newer revocation or epoch state active in another tab.`;
+      } else {
+        els.status.className = 'banner banner--warn';
+        els.status.textContent = `${modeLabel} · Newer state stored by another tab; showing verified snapshot from ${offline.manifest.issued}`;
+        renderProjected(offline.manifest, offline.bundle, nowIso);
+      }
+      return;
+    }
 
     if (!res.ok) {
+      setVerifiedPacket(null);
       const offline = openOffline(state, nowIso);
       if (!offline.blocked && !res.unknownTime) {
         els.status.className = 'banner banner--warn';
@@ -259,25 +390,28 @@ async function loadBriefing() {
 
     if (res.suspended) {
       clearViews();
-      verifiedPacket = null;
+      setVerifiedPacket(null);
       els.status.className = 'banner banner--warn';
       els.status.textContent = `Briefing suspended by authority (Epoch ${state.localEpochFloor}) — display held until trusted recovery.`;
       return;
     }
 
-    verifiedPacket = {
+    setVerifiedPacket({
       schema: 3,
       clockMode: CLOCK_MODE,
-      ...(CLOCK_MODE === 'fixture' ? { fixtureClock: FIXTURE_CLOCK_ISO } : {}),
       authorityRaw,
       manifestRaw,
       bundleRaw,
-    };
-    els.status.className = 'banner';
-    els.status.textContent = `${modeLabel} · Verified schema 3 · Gen ${state.currentGeneration.slice(-4)} · Issued ${state.currentIssued} · Epoch ${state.localEpochFloor}`;
+    });
+    els.status.className = saved.error ? 'banner banner--warn' : 'banner';
+    els.status.textContent = saved.error
+      ? `${modeLabel} · Verified in memory (Gen ${state.currentGeneration.slice(-4)}) · Warning: ${saved.error}`
+      : `${modeLabel} · Verified schema 3 · Gen ${state.currentGeneration.slice(-4)} · Issued ${state.currentIssued} · Epoch ${state.localEpochFloor}`;
     renderProjected(state.currentManifest, state.currentBundle, nowIso);
   } catch (err) {
-    // Decision 1A: transport error keeps prior verified baseline without setting pending.
+    // Re-read persisted state (an epoch advance may already have been durably committed before fetch failure!).
+    state = loadSyncState();
+    setVerifiedPacket(null);
     const offline = openOffline(state, nowIso);
     if (!offline.blocked) {
       els.status.className = 'banner banner--warn';
@@ -291,13 +425,34 @@ async function loadBriefing() {
   }
 }
 
+globalThis.addEventListener?.('storage', (ev) => {
+  if (ev.key !== SYNC_STORAGE_KEY) return;
+  const latest = loadSyncState();
+  const offline = openOffline(latest, currentClockIso());
+  if (offline.blocked) {
+    clearViews();
+    setVerifiedPacket(null);
+    els.status.className = 'banner banner--warn';
+    els.status.textContent = `Briefing held (${offline.reason}) — updated in another tab.`;
+  }
+});
+
 document.querySelectorAll('[data-tab]').forEach((btn) => {
   btn.addEventListener('click', () => {
     const tab = btn.getAttribute('data-tab');
-    document.querySelectorAll('[data-tab]').forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+    document.querySelectorAll('[data-tab]').forEach((b) => {
+      b.setAttribute('aria-pressed', String(b === btn));
+    });
     document.getElementById('view-world').hidden = tab !== 'world';
     document.getElementById('view-place').hidden = tab !== 'place';
     document.getElementById('view-sources').hidden = tab !== 'sources';
+    const heading = document.querySelector(`#view-${tab} h2`);
+    const bottomNav = document.querySelector('.bottom-nav');
+    const visibleBottom = bottomNav?.getBoundingClientRect().top ?? window.innerHeight;
+    const headingBounds = heading?.getBoundingClientRect();
+    if (headingBounds && (headingBounds.top < 0 || headingBounds.bottom > visibleBottom)) {
+      heading.scrollIntoView({ block: 'start' });
+    }
   });
 });
 

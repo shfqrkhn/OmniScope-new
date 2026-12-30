@@ -2,14 +2,14 @@ import crypto from 'node:crypto';
 import { verifyAuthorityStatement } from '../schema3/authority.mjs';
 import { validateSnapshot } from '../schema3/validate.mjs';
 import {
-  migrateLegacyCache,
-  createClientState,
-  rollbackShell,
-  openOffline,
   applyVerifiedRefresh,
+  createClientState,
+  migrateLegacyCache,
+  openOffline,
+  rollbackShell,
 } from './sync-core.mjs';
 
-export { migrateLegacyCache, createClientState, rollbackShell, openOffline };
+export { createClientState, migrateLegacyCache, openOffline, rollbackShell };
 
 function sha256Hex(raw) {
   const buf = Buffer.isBuffer(raw) ? raw : Buffer.from(raw, 'utf8');

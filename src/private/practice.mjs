@@ -93,7 +93,7 @@ export function checkLongAbsence(state, nowIso) {
   if (!state.practice || state.practice.length === 0) return false;
   const nowMs = Date.parse(nowIso);
   const latestMs = Math.max(...state.practice.map((r) => Date.parse(r.last)));
-  return Number.isFinite(nowMs) && Number.isFinite(latestMs) && (nowMs - latestMs) >= FOURTEEN_DAYS_MS;
+  return Number.isFinite(nowMs) && Number.isFinite(latestMs) && nowMs - latestMs >= FOURTEEN_DAYS_MS;
 }
 
 export function erasePrivateData() {

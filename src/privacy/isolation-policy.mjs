@@ -33,7 +33,10 @@ const FORBIDDEN_PATTERNS = [
   { name: 'form_tag', re: /<form\b/i },
   { name: 'iframe_tag', re: /<iframe\b/i },
   { name: 'object_or_embed', re: /<(?:object|embed)\b/i },
-  { name: 'prefetch_or_preload', re: /<link\b[^>]*\brel\s*=\s*["']?[^"'>]*(?:prefetch|preload|preconnect|dns-prefetch)/i },
+  {
+    name: 'prefetch_or_preload',
+    re: /<link\b[^>]*\brel\s*=\s*["']?[^"'>]*(?:prefetch|preload|preconnect|dns-prefetch)/i,
+  },
   { name: 'meta_refresh', re: /<meta\b[^>]*http-equiv\s*=\s*["']?refresh/i },
 ];
 
@@ -68,7 +71,10 @@ export function compareOutboundTraffic(profileATraffic, profileBTraffic) {
   const normA = profileATraffic.map(normalizeRequest);
   const normB = profileBTraffic.map(normalizeRequest);
 
-  for (const [label, trace] of [['A', normA], ['B', normB]]) {
+  for (const [label, trace] of [
+    ['A', normA],
+    ['B', normB],
+  ]) {
     for (const req of trace) {
       if (req.path.includes('?')) {
         return { ok: false, error: `Profile ${label} issued query-string request: ${req.path}` };

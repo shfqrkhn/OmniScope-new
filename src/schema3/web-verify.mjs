@@ -4,7 +4,7 @@
  * and clock-skew checks identically to Node authority.mjs with zero Node-only deps.
  */
 import { canonicalizeJcs, parseStrictJson } from './jcs.mjs';
-import { validateSnapshotCore, projectSnapshot } from './validate-core.mjs';
+import { projectSnapshot, validateSnapshotCore } from './validate-core.mjs';
 
 export { projectSnapshot };
 
@@ -20,12 +20,31 @@ const SIG_B64URL_RE = /^[A-Za-z0-9_-]{85}[AQgw]$/;
 const textEncoder = new TextEncoder();
 
 const ALLOWED_ACTIVE_KEYS = new Set([
-  'schema', 'spec', 'keyId', 'epoch', 'state', 'issued', 'validUntil',
-  'currentGeneration', 'currentManifestSha256', 'epochChainComplete', 'epochChain', 'signature',
+  'schema',
+  'spec',
+  'keyId',
+  'epoch',
+  'state',
+  'issued',
+  'validUntil',
+  'currentGeneration',
+  'currentManifestSha256',
+  'epochChainComplete',
+  'epochChain',
+  'signature',
 ]);
 const ALLOWED_SUSPENDED_KEYS = new Set([
-  'schema', 'spec', 'keyId', 'epoch', 'state', 'issued', 'validUntil',
-  'epochChainComplete', 'epochChain', 'suspensionReason', 'signature',
+  'schema',
+  'spec',
+  'keyId',
+  'epoch',
+  'state',
+  'issued',
+  'validUntil',
+  'epochChainComplete',
+  'epochChain',
+  'suspensionReason',
+  'signature',
 ]);
 const ALLOWED_CHAIN_KEYS = new Set(['generation', 'manifestSha256', 'issued']);
 
@@ -167,9 +186,7 @@ export async function verifyAuthorityWebCrypto(rawJson, pinnedRawHexKeys, nowIso
   if (typeof stmt.signature !== 'string' || !SIG_B64URL_RE.test(stmt.signature)) {
     return { ok: false, error: 'Non-canonical Ed25519 signature encoding' };
   }
-  const pubHex = pinnedRawHexKeys && Object.prototype.hasOwnProperty.call(pinnedRawHexKeys, stmt.keyId)
-    ? pinnedRawHexKeys[stmt.keyId]
-    : null;
+  const pubHex = pinnedRawHexKeys && Object.hasOwn(pinnedRawHexKeys, stmt.keyId) ? pinnedRawHexKeys[stmt.keyId] : null;
   if (typeof pubHex !== 'string' || !/^[0-9a-fA-F]{64}$/.test(pubHex)) {
     return { ok: false, error: `Unknown pinned keyId: ${stmt.keyId}` };
   }
@@ -198,8 +215,7 @@ export async function verifyAuthorityWebCrypto(rawJson, pinnedRawHexKeys, nowIso
 }
 
 export async function validateSnapshotWeb(manifestRaw, bundleRaw) {
-  const actualBundleHash = (typeof bundleRaw === 'string' || bundleRaw instanceof Uint8Array)
-    ? await sha256HexWeb(bundleRaw)
-    : '';
+  const actualBundleHash =
+    typeof bundleRaw === 'string' || bundleRaw instanceof Uint8Array ? await sha256HexWeb(bundleRaw) : '';
   return validateSnapshotCore(manifestRaw, bundleRaw, actualBundleHash);
 }

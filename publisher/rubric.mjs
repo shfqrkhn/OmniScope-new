@@ -96,7 +96,11 @@ export function scoreTsunami({ title = '', summary = '' } = {}) {
   if (/tsunami\s+(advisory|watch)/.test(combined) && !/no\s+tsunami\s+(threat|danger)/.test(combined)) {
     return { impact: 2, reach: 3, reason: 'Active NOAA/NWS Tsunami Advisory or Watch.' };
   }
-  return { impact: 1, reach: 2, reason: 'Official NOAA/NWS tsunami information statement (no active tsunami warning).' };
+  return {
+    impact: 1,
+    reach: 2,
+    reason: 'Official NOAA/NWS tsunami information statement (no active tsunami warning).',
+  };
 }
 
 /**
@@ -106,7 +110,11 @@ export function scoreGovUk({ documentType = '', title = '' } = {}) {
   const dt = String(documentType).toLowerCase();
   const t = String(title).toLowerCase();
   if (dt === 'world_news_story' || /\b(sanctions|strikes|treaty|defence|emergency|security|tariff)\b/.test(t)) {
-    return { impact: 2, reach: 3, reason: 'International or cross-border UK government statement verified via GOV.UK Content API.' };
+    return {
+      impact: 2,
+      reach: 3,
+      reason: 'International or cross-border UK government statement verified via GOV.UK Content API.',
+    };
   }
   if (dt === 'press_release' || dt === 'news_story' || dt === 'government_response' || dt === 'oral_statement') {
     return { impact: 2, reach: 2, reason: 'National UK government policy release verified via GOV.UK Content API.' };

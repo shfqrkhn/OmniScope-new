@@ -1,8 +1,8 @@
-import test from 'node:test';
 import assert from 'node:assert/strict';
+import test from 'node:test';
 import {
-  buildPrivateWorkspaceHeaders,
   auditPrivateDocumentHtml,
+  buildPrivateWorkspaceHeaders,
   compareOutboundTraffic,
 } from '../../src/privacy/isolation-policy.mjs';
 
@@ -40,7 +40,11 @@ test('Two-profile outbound traffic comparator passes identical public traffic an
   const commonTraffic = [
     { method: 'GET', path: '/public/authority.json', headers: { accept: 'application/json' } },
     { method: 'GET', path: '/public/current.json', headers: { accept: 'application/json' } },
-    { method: 'GET', path: '/public/bundles/00000000000000000000000000000001.json', headers: { accept: 'application/json' } },
+    {
+      method: 'GET',
+      path: '/public/bundles/00000000000000000000000000000001.json',
+      headers: { accept: 'application/json' },
+    },
   ];
 
   // Identical public requests across two profiles with different private areas/practice state -> PASS

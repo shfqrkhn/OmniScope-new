@@ -1,15 +1,22 @@
 import crypto from 'node:crypto';
 
+const MAX_ATOM_XML_BYTES = 256_000;
 const FORBIDDEN_XML_RE = /<!(?:DOCTYPE|ENTITY)\b/i;
+const FORBIDDEN_PI_RE = /<\?(?!xml(?:\s|\?>))/i;
 
 function stripHtmlTags(str) {
-  return str
-    .replace(/<[^>]+>/g, ' ')
+  const unescaped = str
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
     .replace(/&quot;/g, '"')
     .replace(/&apos;/g, "'")
-    .replace(/&amp;/g, '&')
+    .replace(/&amp;/g, '&');
+  return unescaped
+    .replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi, ' ')
+    .replace(/<\/?[a-z][^<>]*>/gi, ' ')
+    .replace(/</g, ' less than ')
+    .replace(/>/g, ' more than ')
+    .replace(/\b(less|more) than\s+/g, '$1 than ')
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -39,17 +46,24 @@ export function parseTsunamiAtomXml(xmlText, opts = {}) {
   if (typeof xmlText !== 'string' || xmlText.length === 0) {
     return { ok: false, error: 'Empty Tsunami Atom XML' };
   }
-  if (FORBIDDEN_XML_RE.test(xmlText)) {
-    return { ok: false, error: 'Hostile DOCTYPE/ENTITY declaration rejected' };
+  if (Buffer.byteLength(xmlText, 'utf8') > MAX_ATOM_XML_BYTES) {
+    return { ok: false, error: 'Tsunami Atom XML exceeds 256000-byte cap' };
   }
-  const entry = extractTag(xmlText, 'entry');
+  if (FORBIDDEN_XML_RE.test(xmlText) || FORBIDDEN_PI_RE.test(xmlText)) {
+    return { ok: false, error: 'Hostile DOCTYPE/ENTITY or processing instruction rejected' };
+  }
+  const cleanXml = xmlText.replace(/<!--[\s\S]*?-->/g, '');
+  if (cleanXml.includes('<!--')) {
+    return { ok: false, error: 'Malformed unclosed XML comment rejected' };
+  }
+  const entry = extractTag(cleanXml, 'entry');
   if (!entry) return { ok: false, error: 'No <entry> in Tsunami Atom feed' };
 
   const idRaw = extractTag(entry, 'id');
   const titleRaw = extractTag(entry, 'title');
   const updatedRaw = extractTag(entry, 'updated');
   const summaryRaw = extractTag(entry, 'summary') || '';
-  const authorBlock = extractTag(xmlText, 'author') || '';
+  const authorBlock = extractTag(cleanXml, 'author') || '';
   const authorName = stripHtmlTags(extractTag(authorBlock, 'name') || 'NOAA NWS Tsunami Warning Center');
   const bulletinUrl = extractLinkHref(entry, 'alternate') || extractLinkHref(entry, 'related');
 
@@ -63,7 +77,12 @@ export function parseTsunamiAtomXml(xmlText, opts = {}) {
   } catch {
     return { ok: false, error: 'Invalid Tsunami bulletin URL' };
   }
-  if (parsedUrl.protocol !== 'https:' || parsedUrl.hostname !== 'www.tsunami.gov' || parsedUrl.search || parsedUrl.hash) {
+  if (
+    parsedUrl.protocol !== 'https:' ||
+    parsedUrl.hostname !== 'www.tsunami.gov' ||
+    parsedUrl.search ||
+    parsedUrl.hash
+  ) {
     return { ok: false, error: 'Tsunami URL fails strict HTTPS host/no-query invariant' };
   }
 

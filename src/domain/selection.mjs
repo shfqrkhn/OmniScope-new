@@ -92,12 +92,25 @@ export function selectBriefing(input) {
 
   for (const raw of records) {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return INVALID;
-    if (!Object.prototype.hasOwnProperty.call(raw, 'supersedesId')) return INVALID;
+    if (!Object.hasOwn(raw, 'supersedesId')) return INVALID;
 
     const {
-      id, eventId, originId, revision, areaIds, impact, reach,
-      status, kind, occurred, published, retrieved, expires,
-      validFrom, validTo, supersedesId,
+      id,
+      eventId,
+      originId,
+      revision,
+      areaIds,
+      impact,
+      reach,
+      status,
+      kind,
+      occurred,
+      published,
+      retrieved,
+      expires,
+      validFrom,
+      validTo,
+      supersedesId,
     } = raw;
 
     if (!isValidId(id) || !isValidId(eventId) || !isValidId(originId)) return INVALID;
