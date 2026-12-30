@@ -1,0 +1,296 @@
+{
+  "contract": "OS-1.0-rc8",
+  "date": "2030-01-01",
+  "nowUTC": "12:00",
+  "columns": [
+    "id",
+    "eventId",
+    "originId",
+    "revision",
+    "area",
+    "impact",
+    "reach",
+    "status",
+    "kind",
+    "published",
+    "retrieved",
+    "expires",
+    "supersedesId"
+  ],
+  "base": [
+    [
+      "A",
+      "A",
+      "srcA",
+      1,
+      "X",
+      3,
+      3,
+      "confirmed",
+      "observation",
+      "10:30",
+      "11:00",
+      "13:00",
+      null
+    ],
+    [
+      "B",
+      "B",
+      "srcB",
+      1,
+      "Y",
+      3,
+      2,
+      "confirmed",
+      "observation",
+      "10:30",
+      "11:00",
+      "13:00",
+      null
+    ],
+    [
+      "C",
+      "C",
+      "srcC",
+      1,
+      "X",
+      2,
+      1,
+      "confirmed",
+      "observation",
+      "10:30",
+      "11:00",
+      "13:00",
+      null
+    ],
+    [
+      "D",
+      "D",
+      "srcD",
+      1,
+      "Y",
+      2,
+      1,
+      "confirmed",
+      "observation",
+      "10:30",
+      "11:00",
+      "13:00",
+      null
+    ],
+    [
+      "E",
+      "E",
+      "srcE",
+      1,
+      "Y",
+      1,
+      2,
+      "confirmed",
+      "observation",
+      "10:30",
+      "11:00",
+      "13:00",
+      null
+    ],
+    [
+      "F",
+      "F",
+      "srcF",
+      1,
+      "X",
+      1,
+      1,
+      "confirmed",
+      "observation",
+      "10:30",
+      "11:00",
+      "13:00",
+      null
+    ]
+  ],
+  "variants": {
+    "withdraw": [
+      "A2",
+      "A",
+      "srcA",
+      2,
+      "X",
+      3,
+      3,
+      "withdrawn",
+      "observation",
+      "11:15",
+      "11:20",
+      "13:00",
+      "A"
+    ],
+    "expiredWithdrawal": [
+      "A2",
+      "A",
+      "srcA",
+      2,
+      "X",
+      3,
+      3,
+      "withdrawn",
+      "observation",
+      "11:15",
+      "11:20",
+      "11:45",
+      "A"
+    ],
+    "move": [
+      "A2",
+      "A",
+      "srcA",
+      2,
+      "Y",
+      3,
+      3,
+      "confirmed",
+      "observation",
+      "11:15",
+      "11:20",
+      "13:00",
+      "A"
+    ],
+    "dispute": [
+      "Aother",
+      "A",
+      "srcZ",
+      1,
+      "X",
+      3,
+      3,
+      "disputed",
+      "observation",
+      "11:15",
+      "11:20",
+      "13:00",
+      null
+    ]
+  },
+  "expectedColumns": [
+    "case",
+    "world",
+    "X",
+    "Y",
+    "disputed"
+  ],
+  "expect": [
+    [
+      "base",
+      "ABCDE",
+      "ACF",
+      "BDE",
+      ""
+    ],
+    [
+      "reverse",
+      "ABCDE",
+      "ACF",
+      "BDE",
+      ""
+    ],
+    [
+      "withdraw",
+      "BCDEF",
+      "CF",
+      "BDE",
+      ""
+    ],
+    [
+      "expiredWithdrawal",
+      "BCDEF",
+      "CF",
+      "BDE",
+      ""
+    ],
+    [
+      "move",
+      "ABCDE",
+      "CF",
+      "ABDE",
+      ""
+    ],
+    [
+      "dispute",
+      "BCDEF",
+      "CF",
+      "BDE",
+      "A"
+    ],
+    [
+      "forecastA",
+      "BCDEF",
+      "CF",
+      "BDE",
+      ""
+    ],
+    [
+      "atExpiry",
+      "",
+      "",
+      "",
+      ""
+    ],
+    [
+      "duplicateKey",
+      "INVALID",
+      null,
+      null,
+      null
+    ]
+  ],
+  "issuedUTC": "11:30",
+  "occurredUTC": "10:00",
+  "children": {
+    "W": [
+      "X",
+      "Y"
+    ],
+    "X": [],
+    "Y": []
+  },
+  "timeConvention": "UTC HH:MM on date, zero seconds. maxAgeSec 86400, source reviews and coverage valid.",
+  "operations": {
+    "base": "unchanged",
+    "reverse": "reverse base",
+    "withdraw": "append variants.withdraw",
+    "expiredWithdrawal": "append variants.expiredWithdrawal",
+    "move": "append variants.move",
+    "dispute": "append variants.dispute",
+    "forecastA": {
+      "editId": "A",
+      "kind": "forecast",
+      "validFrom": "11:00",
+      "validTo": "14:00"
+    },
+    "atExpiry": {
+      "nowUTC": "13:00"
+    },
+    "duplicateKey": {
+      "cloneId": "A",
+      "newId": "Aduplicate"
+    }
+  },
+  "invalidResponse": {
+    "error": "INVALID"
+  },
+  "exampleBaseX": {
+    "world": [
+      "A",
+      "B",
+      "C",
+      "D",
+      "E"
+    ],
+    "place": [
+      "A",
+      "C",
+      "F"
+    ],
+    "disputed": []
+  }
+}
