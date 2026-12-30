@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { writeRunRecord } from '../../tools/run-record.mjs';
 import { createAlphaServers } from '../../tools/serve-alpha.mjs';
 
 const ROOT = resolve(fileURLToPath(new URL('../..', import.meta.url)));
@@ -172,3 +173,9 @@ try {
   await browser.close();
   await servers.close();
 }
+writeRunRecord('ui-modernization', {
+  status: 'PASS',
+  executionKind: 'browser',
+  browserEngine: 'chromium',
+  details: {},
+});

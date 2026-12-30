@@ -10,9 +10,9 @@ Status: **Manual gates unexecuted on physical devices.** Desktop Chromium (Playw
   - Zero WCAG AA text contrast failures (`>= 4.5:1` computed ratio on all visible text and controls).
   - Zero heading level skips and zero unlabeled form inputs.
   - Zero text/URL clipping inside `.card` / `.meta` / `.verbatim` at `320px` and `200%` zoom.
-  - Service Worker (`omniscope-public-v3-alpha2`) registered and cached all shell & verification modules (`17` cached entries).
+  - Service Worker (`omniscope-public-v6-icons`) registered and cached all shell & verification modules (`21` cached entries).
   - Private workspace blocked `fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource`, and `navigator.sendBeacon` under `default-src 'none'; connect-src 'none'`.
-- **Not run in desktop Chromium:** `@axe-core/cli` / `pa11y` (omitted to preserve zero-install constraint) and live physical screen reader (NVDA / VoiceOver).
+- **Automated accessibility:** `axe-core` (devDependency) runs inside the Chromium + WebKit browser suites (`tests/browser/mcp-browser-qa.mjs`, `tests/browser/ui-modernization.mjs`) with WCAG 2.2 tags and zero violations required. `pa11y` is not used. Live physical screen readers (NVDA / VoiceOver / TalkBack) remain **not run** — see §2.
 
 ## 2. Required physical device tests (Android Chrome & iOS Safari)
 

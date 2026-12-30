@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { chromium, webkit } from 'playwright';
 import { BUNDLED_LESSONS } from '../../src/private/lessons.mjs';
-import { getWorkspaceBinding } from '../../tools/run-record.mjs';
+import { getWorkspaceBinding, writeRunRecord } from '../../tools/run-record.mjs';
 import { createAlphaServers } from '../../tools/serve-alpha.mjs';
 
 const servers = createAlphaServers({ distMode: true, publicPort: 0, privatePort: 0 });
@@ -89,6 +89,16 @@ try {
       await reopened.waitForFunction(() => document.querySelector('#draft-input').value === '', null, {
         timeout: 4000,
       });
+      // A5: the export gate lives in the handler, not only in the disabled
+      // attribute — forcing the button enabled must still refuse to export.
+      await reopened.click('[data-tab="backup"]');
+      await reopened.evaluate(() => document.getElementById('btn-export-backup')?.removeAttribute('disabled'));
+      await reopened.click('#btn-export-backup');
+      await reopened.waitForFunction(
+        () => document.querySelector('#status-live')?.textContent.includes('disabled until the P5'),
+        null,
+        { timeout: 4000 },
+      );
       assert.deepEqual(outbound, []);
       console.log(
         engine.name(),
@@ -102,3 +112,9 @@ try {
 } finally {
   await servers.close();
 }
+writeRunRecord('practice-flow', {
+  status: 'PASS',
+  executionKind: 'browser',
+  browserEngine: 'chromium',
+  details: { engines: ['chromium', 'webkit'] },
+});

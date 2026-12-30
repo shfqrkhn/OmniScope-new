@@ -23,10 +23,18 @@ function isPlausibleSchema3Cache(c) {
   if (!(c.suspendedEpoch === null || (Number.isInteger(c.suspendedEpoch) && c.suspendedEpoch >= 0))) return false;
   if (!strictUtcOrNull(c.lastAuthorityIssued) || !strictUtcOrNull(c.suspendedAt) || !strictUtcOrNull(c.currentIssued))
     return false;
-  if (!(c.currentGeneration === null || (typeof c.currentGeneration === 'string' && /^[0-9a-f]{32}$/.test(c.currentGeneration))))
+  if (
+    !(
+      c.currentGeneration === null ||
+      (typeof c.currentGeneration === 'string' && /^[0-9a-f]{32}$/.test(c.currentGeneration))
+    )
+  )
     return false;
   if (
-    !(c.currentManifestSha256 === null || (typeof c.currentManifestSha256 === 'string' && /^[0-9a-f]{64}$/.test(c.currentManifestSha256)))
+    !(
+      c.currentManifestSha256 === null ||
+      (typeof c.currentManifestSha256 === 'string' && /^[0-9a-f]{64}$/.test(c.currentManifestSha256))
+    )
   )
     return false;
   const hasManifest = c.currentManifest !== null && c.currentManifest !== undefined;

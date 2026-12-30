@@ -5,6 +5,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
+import { writeRunRecord } from '../../tools/run-record.mjs';
 import { createAlphaServers } from '../../tools/serve-alpha.mjs';
 
 const RULES = [
@@ -73,4 +74,10 @@ try {
   rmSync(tmp, { recursive: true, force: true });
 }
 assert.deepEqual([...new Set(found)], []);
+writeRunRecord('readable-text', {
+  status: 'PASS',
+  executionKind: 'browser',
+  browserEngine: 'chromium',
+  details: { screens: screens.length },
+});
 console.log(`Readable text: ${screens.length} screens checked, none raw.`);

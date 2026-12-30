@@ -93,6 +93,23 @@ function showCards(reportIds) {
   shown[0].focus({ preventScroll: true });
 }
 
+const GENERATION_RE = /^[0-9a-f]{32}$/;
+
+// Defer the globe's parse/eval cost until the browser is idle so first paint
+// and the briefing list never pay for decoration up front (receipts still
+// deterministic: assets are uniform shell files, fetched identically).
+function scheduleGlobe() {
+  if (globeStarted) return;
+  const kick = () => {
+    void startGlobe();
+  };
+  if (typeof globalThis.requestIdleCallback === 'function') {
+    globalThis.requestIdleCallback(kick, { timeout: 2000 });
+  } else {
+    globalThis.setTimeout(kick, 0);
+  }
+}
+
 async function startGlobe() {
   if (globeStarted) return;
   globeStarted = true;
@@ -363,7 +380,7 @@ function renderProjected(manifest, bundle, nowIso) {
     ],
     areaMap,
   );
-  startGlobe();
+  scheduleGlobe();
 
   els.areaSelect.replaceChildren(
     ...bundle.areas.map((a) => {
@@ -500,9 +517,19 @@ async function loadBriefing() {
       if (manSettled.status !== 'fulfilled') throw manSettled.reason;
       manifestRaw = manSettled.value;
       const manPeek = parseStrictJson(manifestRaw, 64_000);
-      if (manPeek.ok && manPeek.value && typeof manPeek.value.generation === 'string') {
+      // Pre-auth peek: generation/prior reach fetch paths before signature
+      // verification, so only canonical 32-hex IDs may ever be interpolated.
+      if (
+        manPeek.ok &&
+        manPeek.value &&
+        typeof manPeek.value.generation === 'string' &&
+        GENERATION_RE.test(manPeek.value.generation)
+      ) {
         const fetches = [fetchStaticText(`/public/bundles/${manPeek.value.generation}.json`)];
-        const hasPrior = manPeek.value.mode === 'regular' && typeof manPeek.value.prior === 'string';
+        const hasPrior =
+          manPeek.value.mode === 'regular' &&
+          typeof manPeek.value.prior === 'string' &&
+          GENERATION_RE.test(manPeek.value.prior);
         if (hasPrior) {
           fetches.push(fetchStaticText(`/public/manifests/${manPeek.value.prior}.json`));
           fetches.push(fetchStaticText(`/public/bundles/${manPeek.value.prior}.json`));

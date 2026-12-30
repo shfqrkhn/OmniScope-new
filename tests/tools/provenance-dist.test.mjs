@@ -1,0 +1,65 @@
+// C5/B8: hygiene must assert the actual dist/ inventory against the build
+// allow-list (generated edge files included), so an unexpected shipped file
+// or a missing expected file fails instead of passing silently.
+import assert from 'node:assert/strict';
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import { buildDualOriginRelease } from '../../tools/build-release.mjs';
+import { distInventoryFailures, isLiveDist } from '../../tools/verify-release-hygiene.mjs';
+
+test('C5: freshly built fixture dist matches the allow-list inventory exactly', () => {
+  const distDir = mkdtempSync(join(tmpdir(), 'omniscope-dist-'));
+  try {
+    buildDualOriginRelease({ distDir });
+    assert.deepEqual(distInventoryFailures({ distDir, live: false }), []);
+    assert.equal(isLiveDist(distDir), false);
+  } finally {
+    rmSync(distDir, { recursive: true, force: true });
+  }
+});
+
+test('C5: unexpected and missing dist files are reported', () => {
+  const distDir = mkdtempSync(join(tmpdir(), 'omniscope-dist-'));
+  try {
+    buildDualOriginRelease({ distDir });
+    writeFileSync(join(distDir, 'public-site', 'evil.mjs'), 'x');
+    unlinkSync(join(distDir, 'private-site', 'app.mjs'));
+    const failures = distInventoryFailures({ distDir, live: false });
+    assert.ok(
+      failures.some((f) => f.includes('evil.mjs') && f.includes('unexpected')),
+      failures.join('\n'),
+    );
+    assert.ok(
+      failures.some((f) => f.includes('private-site/app.mjs') && f.includes('missing')),
+      failures.join('\n'),
+    );
+  } finally {
+    rmSync(distDir, { recursive: true, force: true });
+  }
+});
+
+test('C5: live-mode inventory reads the data root public tree and live detection follows the pinned key', () => {
+  const distDir = mkdtempSync(join(tmpdir(), 'omniscope-dist-'));
+  const dataRoot = mkdtempSync(join(tmpdir(), 'omniscope-data-'));
+  try {
+    buildDualOriginRelease({ distDir });
+    cpSync(new URL('../../src/public/public', import.meta.url), join(dataRoot, 'public'), { recursive: true });
+    const pinnedPath = join(distDir, 'public-site', 'pinned-key.mjs');
+    const pinned = readFileSync(pinnedPath, 'utf8').replace("CLOCK_MODE = 'fixture'", "CLOCK_MODE = 'system'");
+    writeFileSync(pinnedPath, pinned, 'utf8');
+    assert.equal(isLiveDist(distDir), true);
+    assert.deepEqual(distInventoryFailures({ distDir, live: true, dataRoot }), []);
+    writeFileSync(join(dataRoot, 'public', 'extra.json'), '{}');
+    const failures = distInventoryFailures({ distDir, live: true, dataRoot });
+    assert.ok(
+      failures.some((f) => f.includes('extra.json')),
+      failures.join('\n'),
+    );
+    assert.equal(existsSync(join(distDir, 'public-site', 'public', 'extra.json')), false);
+  } finally {
+    rmSync(distDir, { recursive: true, force: true });
+    rmSync(dataRoot, { recursive: true, force: true });
+  }
+});

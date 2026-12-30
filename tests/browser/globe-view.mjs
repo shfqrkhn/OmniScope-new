@@ -1,6 +1,7 @@
 // H6, H7: behaviour of the 3D globe, judged from what it draws and what it requests.
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
+import { writeRunRecord } from '../../tools/run-record.mjs';
 import { createAlphaServers } from '../../tools/serve-alpha.mjs';
 
 const servers = createAlphaServers({ publicPort: 0, privatePort: 0 });
@@ -165,3 +166,9 @@ try {
   await browser.close();
   await servers.close();
 }
+writeRunRecord('globe-view', {
+  status: 'PASS',
+  executionKind: 'browser',
+  browserEngine: 'chromium',
+  details: {},
+});

@@ -181,7 +181,11 @@ async function safeFetchText(urlStr, allowedHosts, maxBytes = 512_000, timeoutMs
   }
 }
 
-export async function fetchGovUk(issued, retrieved, { fetcher = safeFetchText, priorReports = [], priorDocs = {} } = {}) {
+export async function fetchGovUk(
+  issued,
+  retrieved,
+  { fetcher = safeFetchText, priorReports = [], priorDocs = {} } = {},
+) {
   const hosts = ['www.gov.uk', 'content-api.publishing.service.gov.uk', 'www.nationalarchives.gov.uk'];
   const reports = [];
   const diagnostics = [];
@@ -203,7 +207,13 @@ export async function fetchGovUk(issued, retrieved, { fetcher = safeFetchText, p
   try {
     const feed = await fetcher('https://www.gov.uk/search/news-and-communications.atom', hosts, 512_000);
     if (feed.status !== 200) {
-      return { state: 'failed', completeness: 'unknown', reports, diagnostics: [`GOV.UK Atom HTTP ${feed.status}`], fetchedDocs };
+      return {
+        state: 'failed',
+        completeness: 'unknown',
+        reports,
+        diagnostics: [`GOV.UK Atom HTTP ${feed.status}`],
+        fetchedDocs,
+      };
     }
     const eligible = extractGovUkAlternateLinks(feed.text);
     if (eligible.length === 0) {
@@ -253,7 +263,9 @@ export async function fetchGovUk(issued, retrieved, { fetcher = safeFetchText, p
             }
           } else {
             partial = true;
-            diagnostics.push(`GOV.UK withdrawal for untracked prior ${basePath}; cannot chain without reviewed predecessor`);
+            diagnostics.push(
+              `GOV.UK withdrawal for untracked prior ${basePath}; cannot chain without reviewed predecessor`,
+            );
           }
           continue;
         }
@@ -302,7 +314,13 @@ export async function fetchGovUk(issued, retrieved, { fetcher = safeFetchText, p
     }
     return { state: 'ok', completeness: partial ? 'partial' : 'complete', reports, diagnostics, fetchedDocs };
   } catch (err) {
-    return { state: 'failed', completeness: 'unknown', reports, diagnostics: [`GOV.UK error: ${err.message}`], fetchedDocs };
+    return {
+      state: 'failed',
+      completeness: 'unknown',
+      reports,
+      diagnostics: [`GOV.UK error: ${err.message}`],
+      fetchedDocs,
+    };
   }
 }
 

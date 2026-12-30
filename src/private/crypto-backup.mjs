@@ -215,7 +215,13 @@ export async function stageEncryptedRestore(envelopeJson, passphrase, opts = {})
   if (env.format !== FORMAT_ID || env.schema !== 1 || env.spec !== SPEC_ID) {
     return { ok: false, error: 'Incompatible backup format, schema version, or spec' };
   }
-  if (!env.kdf || typeof env.kdf !== 'object' || Array.isArray(env.kdf) || env.kdf.name !== 'PBKDF2' || env.kdf.hash !== 'SHA-256') {
+  if (
+    !env.kdf ||
+    typeof env.kdf !== 'object' ||
+    Array.isArray(env.kdf) ||
+    env.kdf.name !== 'PBKDF2' ||
+    env.kdf.hash !== 'SHA-256'
+  ) {
     return { ok: false, error: 'Unsupported KDF' };
   }
   if (Object.keys(env.kdf).sort().join(',') !== 'hash,iterations,name,salt') {

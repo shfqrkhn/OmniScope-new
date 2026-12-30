@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { chromium } from 'playwright';
 import { packGeneration } from '../../publisher/pack.mjs';
 import { generateAuthorityKeyPair } from '../../src/schema3/authority.mjs';
+import { writeRunRecord } from '../../tools/run-record.mjs';
 import { createAlphaServers } from '../../tools/serve-alpha.mjs';
 
 const kp = generateAuthorityKeyPair('ctx_test_k1');
@@ -179,3 +180,9 @@ try {
   await servers.close();
   rmSync(dataDir, { recursive: true, force: true });
 }
+writeRunRecord('place-context', {
+  status: 'PASS',
+  executionKind: 'browser',
+  browserEngine: 'chromium',
+  details: {},
+});

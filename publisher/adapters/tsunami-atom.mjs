@@ -100,7 +100,11 @@ export function parseTsunamiAtomXml(xmlText, opts = {}) {
   for (const block of entryBlocks) {
     const parsed = parseEntry(block);
     if (!parsed) continue;
-    if (!best || parsed.updatedMs > best.updatedMs || (parsed.updatedMs === best.updatedMs && parsed.idRaw > best.idRaw)) {
+    if (
+      !best ||
+      parsed.updatedMs > best.updatedMs ||
+      (parsed.updatedMs === best.updatedMs && parsed.idRaw > best.idRaw)
+    ) {
       best = parsed;
     }
   }

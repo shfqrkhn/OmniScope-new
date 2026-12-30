@@ -195,7 +195,7 @@ export function eventLayers(events, areaNames, shapes) {
 export async function createGlobe(container, { onSelect }) {
   const maplibre = await import('/vendor/maplibre-gl.mjs');
   maplibre.setWorkerUrl('/vendor/maplibre-gl-worker.mjs');
-  const shapes = await (await fetch(asset('areas'))).json();
+  const shapes = await (await fetch(asset('areas'), { credentials: 'omit', referrerPolicy: 'no-referrer' })).json();
   const map = new maplibre.Map({
     container,
     style: style(),

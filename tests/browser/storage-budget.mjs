@@ -73,7 +73,7 @@ async function changedGeneration(browser, origin) {
 
 import assert from 'node:assert/strict';
 import { chromium, webkit } from 'playwright';
-import { getWorkspaceBinding } from '../../tools/run-record.mjs';
+import { getWorkspaceBinding, writeRunRecord } from '../../tools/run-record.mjs';
 import { createAlphaServers } from '../../tools/serve-alpha.mjs';
 
 // Logical payload byte counts only. No values leave the in-page instrument.
@@ -178,13 +178,12 @@ try {
         await priv.selectOption('#lesson-select', id);
         await priv.click('#btn-rate-ready');
       }
-      assert.equal(
-        await priv.evaluate(() => JSON.parse(localStorage.getItem('omniscope_private_v1')).practice.length),
-        12,
-      );
+      // PERSIST_PRIVATE is off until the P5 real-device audit (G0): completing
+      // every lesson leaves zero persisted private writes this session.
+      assert.equal(await priv.evaluate(() => localStorage.getItem('omniscope_private_v1')), null);
       const practice = await measure(priv);
       assert.equal(practice.entries.length, 0);
-      assert.ok(practice.writes.length >= 12);
+      assert.equal(practice.writes.length, 0);
       results.engines[engine.name()] = {
         cold,
         refresh,
@@ -199,4 +198,10 @@ try {
 } finally {
   await servers.close();
 }
+writeRunRecord('storage-budget', {
+  status: 'PASS',
+  executionKind: 'browser',
+  browserEngine: 'chromium',
+  details: { engines: Object.keys(results.engines) },
+});
 console.log(JSON.stringify(results, null, 2));

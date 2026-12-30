@@ -67,7 +67,16 @@ test('B5: prior manifest hash is verified against disk; missing signing key afte
     assert.equal(verifyPriorManifestOnDisk(dir, priorGen, sha256Hex('other')), false);
     writeFileSync(
       join(dir, 'publisher-state.json'),
-      JSON.stringify({ priorGeneration: priorGen, priorManifestHash: sha256Hex(raw), epoch: 0, generationSeq: 1, epochChain: [], epochChainComplete: true, priorReports: [], priorAssessments: [] }),
+      JSON.stringify({
+        priorGeneration: priorGen,
+        priorManifestHash: sha256Hex(raw),
+        epoch: 0,
+        generationSeq: 1,
+        epochChain: [],
+        epochChainComplete: true,
+        priorReports: [],
+        priorAssessments: [],
+      }),
       'utf8',
     );
     await assert.rejects(runLiveDryRun({ liveDir: dir, env: ACK }), /[Ss]igning key/);
@@ -114,7 +123,10 @@ test('B4: GOV.UK link extraction counts eligible items; truncation and zero-link
 
 test('B2: GOV.UK withdrawal chains onto the tracked prior revision; substantive edits hold as partial', async () => {
   const original = govDoc(1);
-  const priorReport = gov.normalizeGovUkContent(original, { retrieved: ISSUED, expires: '2030-01-03T15:00:00Z' }).report;
+  const priorReport = gov.normalizeGovUkContent(original, {
+    retrieved: ISSUED,
+    expires: '2030-01-03T15:00:00Z',
+  }).report;
   const withdrawn = {
     ...original,
     public_updated_at: '2030-01-01T14:00:00Z',
@@ -198,7 +210,9 @@ test('B3: tsunami series chaining — fresh, update, cancel, stale, lone no-thre
   );
   assert.equal(cancel.action, 'chain');
   assert.equal(cancel.report.issuerState, 'withdrawn');
-  const stale = chainTsunamiReport(tsunamiReport({ published: '2030-01-01T09:00:00Z' }), prior, { isCancellation: false });
+  const stale = chainTsunamiReport(tsunamiReport({ published: '2030-01-01T09:00:00Z' }), prior, {
+    isCancellation: false,
+  });
   assert.equal(stale.action, 'skip');
   const lone = chainTsunamiReport(tsunamiReport({ title: 'No tsunami threat' }), null, { isCancellation: true });
   assert.equal(lone.action, 'skip');
@@ -222,7 +236,10 @@ test('B3/B4: tsunami fetch uses latest bulletin per feed; parse failure marks pa
 });
 
 test('B4: ECCC hour listing truncation beyond the examined cap marks coverage partial', async () => {
-  assert.deepEqual(extractEcccCapFilenames('<a href="b.cap">x</a><a href="a.cap">y</a><a href="../evil.cap">z</a>'), ['b.cap', 'a.cap']);
+  assert.deepEqual(extractEcccCapFilenames('<a href="b.cap">x</a><a href="a.cap">y</a><a href="../evil.cap">z</a>'), [
+    'b.cap',
+    'a.cap',
+  ]);
   const listing = Array.from({ length: 5 }, (_, i) => `<a href="f${i}.cap">x</a>`).join('');
   const capXml = (id) =>
     `<?xml version="1.0"?><alert><identifier>${id}</identifier><sender>s</sender><sent>2030-01-01T10:00:00Z</sent><status>Actual</status><msgType>Alert</msgType><scope>Public</scope><info><language>en-CA</language><event>wind</event><headline>H ${id}</headline><severity>Severe</severity><urgency>Expected</urgency><expires>2030-01-02T10:00:00Z</expires><area><areaDesc>Montreal</areaDesc></area></info></alert>`;

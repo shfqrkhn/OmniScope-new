@@ -142,9 +142,7 @@ export function packGeneration(params) {
   const finalDecisions = decisionsFor(admittedReports);
   const droppedDecisionCount = decisions.length - finalDecisions.length;
   if (droppedDecisionCount > 0) {
-    const pool = new Map(
-      [...baseReports, ...optionalGroups.flatMap((g) => g.reports || [])].map((r) => [r.id, r]),
-    );
+    const pool = new Map([...baseReports, ...optionalGroups.flatMap((g) => g.reports || [])].map((r) => [r.id, r]));
     for (const d of decisions) {
       if (finalDecisions.includes(d)) continue;
       for (const eId of d.evidenceIds || []) {

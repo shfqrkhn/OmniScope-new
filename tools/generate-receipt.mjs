@@ -17,17 +17,51 @@ function sha256File(path) {
   return existsSync(path) ? crypto.createHash('sha256').update(readFileSync(path)).digest('hex') : null;
 }
 
-function loadBoundRun(runId, expectedCommit, expectedArtifact) {
-  const p = resolve(ROOT, 'tmp/runs', `${runId}.json`);
+const MAX_RUN_AGE_MS = 24 * 3600 * 1000;
+const EXPECTED_ENGINE = { 'chromium-mcp-qa': 'chromium', 'webkit-mcp-qa': 'webkit' };
+
+export function loadBoundRun(
+  runId,
+  expectedCommit,
+  expectedArtifact,
+  { expectedVariant = null, nowMs = Date.now(), rootDir = ROOT } = {},
+) {
+  const p = resolve(rootDir, 'tmp/runs', `${runId}.json`);
   if (!existsSync(p)) {
     return { runId, status: 'NOT_RUN', reason: 'Run record file missing' };
   }
-  const rec = JSON.parse(readFileSync(p, 'utf8'));
+  let rec;
+  try {
+    rec = JSON.parse(readFileSync(p, 'utf8'));
+  } catch {
+    return { runId, status: 'STALE', reason: 'Run record unreadable' };
+  }
+  const stale = (reason) => ({ ...rec, status: 'STALE', reason });
   if (rec.gitCommitSha !== expectedCommit) {
-    return { ...rec, status: 'STALE', reason: `Commit mismatch (${rec.gitCommitSha} != ${expectedCommit})` };
+    return stale(`Commit mismatch (${rec.gitCommitSha} != ${expectedCommit})`);
   }
   if (rec.testedArtifactSha256 !== expectedArtifact) {
-    return { ...rec, status: 'STALE', reason: 'dist/ artifact SHA-256 mismatch' };
+    return stale('dist/ artifact SHA-256 mismatch');
+  }
+  if (rec.workingTreeClean !== true) {
+    return stale('Run was recorded on a dirty working tree');
+  }
+  if (expectedVariant && rec.buildVariant !== expectedVariant) {
+    return stale(`Build variant mismatch (${rec.buildVariant} != ${expectedVariant})`);
+  }
+  const ts = Date.parse(rec.timestampUtc);
+  if (!Number.isFinite(ts) || ts > nowMs + 60_000 || nowMs - ts > MAX_RUN_AGE_MS) {
+    return stale('Run record timestamp outside the 24h freshness window');
+  }
+  const expectedEngine = EXPECTED_ENGINE[runId];
+  if (expectedEngine && rec.browserEngine !== expectedEngine) {
+    return stale(`Browser engine mismatch for ${runId}`);
+  }
+  if (
+    runId === 'stryker-core-mutation' &&
+    !(typeof rec.details?.mutationScorePct === 'number' && rec.details.mutationScorePct >= 85)
+  ) {
+    return stale('Mutation score below the 85% gate');
   }
   return rec;
 }
@@ -46,14 +80,29 @@ export async function generateReleaseReceipt({ requireAllPass = true } = {}) {
     'webkit-mcp-qa',
     'r08-privacy',
     'p4-suspension',
+    'practice-flow',
+    'readable-text',
+    'place-context',
+    'globe-view',
+    'ui-modernization',
+    'storage-budget',
     'lighthouse-matrix-chaos',
   ];
 
-  const runs = requiredRunIds.map((id) => loadBoundRun(id, binding.gitCommitSha, binding.artifactSha256));
+  const runs = requiredRunIds.map((id) =>
+    loadBoundRun(id, binding.gitCommitSha, binding.artifactSha256, { expectedVariant: binding.buildVariant }),
+  );
   const strykerRun = runs.find((r) => r.runId === 'stryker-core-mutation');
   const lhRun = runs.find((r) => r.runId === 'lighthouse-matrix-chaos');
   const allRunsPassed = runs.every((r) => r.status === 'PASS');
   const receiptOk = binding.workingTreeClean && hygiene.ok && Boolean(binding.artifactSha256) && allRunsPassed;
+  // Alpha evidence may PASS with disclosed budget gaps (constitution rule 4
+  // order), but the public-release gate stays HOLD until size/performance
+  // targets are actually met — PASS never silently implies release-ready (C3).
+  const missedRaw = lhRun?.details?.missedTargets;
+  const missedTargets = Array.isArray(missedRaw) ? missedRaw : missedRaw ? [missedRaw] : [];
+  const perfGateOk = hygiene.warnings.length === 0 && missedTargets.length === 0;
+  const publicReleaseStatus = receiptOk && perfGateOk ? 'READY' : 'HOLD';
 
   const receipt = {
     schemaVersion: '2.2',
@@ -73,7 +122,14 @@ export async function generateReleaseReceipt({ requireAllPass = true } = {}) {
       publicSite: binding.publicSite,
       privateSite: binding.privateSite,
       publicJsGzipBytes: hygiene.publicJsGzipBytes,
+      globeGzipBytes: hygiene.globeGzipBytes,
       runtimeDependencyCount: hygiene.runtimeDependencyCount,
+    },
+    publicReleaseStatus,
+    perfGate: {
+      ok: perfGateOk,
+      hygieneWarnings: hygiene.warnings,
+      lighthouseMissedTargets: missedTargets,
     },
     qualityMetrics: {
       mutationScorePct: strykerRun?.details?.mutationScorePct ?? null,
