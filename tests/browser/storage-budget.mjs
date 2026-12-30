@@ -146,7 +146,7 @@ try {
       const page = await ctx.newPage();
       await page.goto(publicOrigin, { waitUntil: 'networkidle' });
       await page.waitForFunction(() =>
-        document.querySelector('#status-live').textContent.includes('Verified schema 3'),
+        document.querySelector('#status-live').textContent.includes('Signature verified'),
       );
       await page.waitForFunction(() => navigator.serviceWorker.controller !== null, null, { timeout: 10000 });
       const cold = await measure(page);
@@ -161,7 +161,7 @@ try {
       await page.waitForFunction(
         () =>
           window.meter.writes.length > 0 &&
-          document.querySelector('#status-live').textContent.includes('Verified schema 3'),
+          document.querySelector('#status-live').textContent.includes('Signature verified'),
       );
       const refresh = await measure(page);
       assert.equal(refresh.local.utf8, cold.local.utf8);

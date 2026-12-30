@@ -184,7 +184,7 @@ function renderLessons() {
     ...pool.map((l) => {
       const opt = document.createElement('option');
       opt.value = l.id;
-      opt.textContent = `${l.id} (${l.level})`;
+      opt.textContent = `${lessonName(l.id)} (${l.level})`;
       if (l.id === currentId) opt.selected = true;
       return opt;
     }),
@@ -196,6 +196,24 @@ function renderLessons() {
   els.modelBox.hidden = true;
 }
 
+const DATE_FORMAT = new Intl.DateTimeFormat(undefined, {
+  year: 'numeric',
+  month: 'short',
+  day: 'numeric',
+  hour: 'numeric',
+  minute: '2-digit',
+  timeZoneName: 'short',
+});
+const when = (iso) => DATE_FORMAT.format(new Date(iso));
+
+function lessonName(id) {
+  const at = lessons.findIndex((l) => l.id === id);
+  return at < 0 ? 'Earlier lesson' : `Lesson ${at + 1}`;
+}
+
+const areaName = (id) =>
+  [...els.savedAreaSelect.options].find((o) => o.value === id)?.textContent ?? 'an area not in this list';
+
 function renderPracticeHistory() {
   if (!els.practiceHistory) return;
   if (!state.practice.length) {
@@ -204,7 +222,7 @@ function renderPracticeHistory() {
   }
   const ul = document.createElement('ul');
   for (const row of [...state.practice].reverse()) {
-    ul.appendChild(textEl('li', `${row.lessonId} — ${row.rating} (${row.last})`, 'meta'));
+    ul.appendChild(textEl('li', `${lessonName(row.lessonId)} — ${row.rating} (${when(row.last)})`, 'meta'));
   }
   els.practiceHistory.replaceChildren(ul);
 }
@@ -212,7 +230,7 @@ function renderPracticeHistory() {
 function renderPrivatePlace() {
   const saved = state.preferences.savedAreaId || '';
   els.savedAreaSelect.value = saved;
-  els.savedAreaStatus.textContent = saved ? `Selected: ${saved} (never transmitted)` : 'No saved Place set.';
+  els.savedAreaStatus.textContent = saved ? `Selected: ${areaName(saved)} (never transmitted)` : 'No saved Place set.';
 
   if (!importedBundle || !importedManifest) {
     els.privatePlaceList.replaceChildren(textEl('p', 'No verified public snapshot imported in this session.', 'meta'));
@@ -245,7 +263,13 @@ function renderPrivatePlace() {
           const card = document.createElement('article');
           card.className = 'card';
           card.appendChild(textEl('h3', r.title));
-          card.appendChild(textEl('p', `Published: ${r.published} · Origin: ${r.originId}`, 'meta'));
+          card.appendChild(
+            textEl(
+              'p',
+              `Published: ${when(r.published)} · Source: ${importedManifest.sources.find((s) => s.id === r.sourceId)?.label ?? 'Unlisted source'}`,
+              'meta',
+            ),
+          );
           card.appendChild(textEl('p', r.summary));
           return card;
         })
@@ -308,7 +332,7 @@ function finishLesson(rating) {
   syncLatestFromStorage();
   state = recordPracticeAction(state, { type: 'done', lessonId, rating, nowIso: nowUtcSec() });
   if (persistState()) {
-    setStatus(`Self-rating (${rating}) recorded for ${lessonId}. Draft cleared.${sessionNote}`);
+    setStatus(`Self-rating (${rating}) recorded for ${lessonName(lessonId)}. Draft cleared.${sessionNote}`);
   }
   renderAll();
 }
@@ -491,8 +515,8 @@ els.snapshotFile.addEventListener('change', async () => {
     if (Array.isArray(importedBundle.lessons) && importedBundle.lessons.length > 0) {
       lessons = importedBundle.lessons;
     }
-    els.snapshotStatus.textContent = `Verified imported snapshot gen=${snap.manifest.generation} (epoch ${snap.manifest.epoch}).`;
-    setStatus('Imported public snapshot verified locally via Web Crypto Ed25519 + full Schema 3 validator.');
+    els.snapshotStatus.textContent = `Verified imported snapshot, issued ${when(snap.manifest.issued)}.`;
+    setStatus('Imported public snapshot verified locally via its Ed25519 signature and the full format check.');
     renderAll();
   } catch (err) {
     importedManifest = null;
@@ -559,7 +583,7 @@ document.getElementById('btn-stage-restore').addEventListener('click', async () 
       return;
     }
     stagedRestore = res;
-    els.restorePreviewText.textContent = `Preview (not yet committed): exported ${res.preview.exported} · ${res.preview.practiceCount} practice records · Saved Place: ${res.preview.savedAreaId ?? 'none'} · Adaptation: ${res.preview.adaptation ? 'ON' : 'OFF'}`;
+    els.restorePreviewText.textContent = `Preview (not yet committed): exported ${when(res.preview.exported)} · ${res.preview.practiceCount} practice records · Saved Place: ${res.preview.savedAreaId ? areaName(res.preview.savedAreaId) : 'none'} · Adaptation: ${res.preview.adaptation ? 'ON' : 'OFF'}`;
     els.restoreNotices.textContent = res.notices.join(' ');
     els.restorePreview.hidden = false;
     setStatus('Backup decrypted and staged. Review preview before committing.');

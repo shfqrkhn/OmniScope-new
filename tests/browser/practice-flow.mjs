@@ -49,7 +49,10 @@ try {
         await page.keyboard.press('Tab');
         await page.keyboard.press('Enter');
         await clean();
-        assert.match(await page.innerText('#practice-history'), new RegExp(lesson.id));
+        assert.match(
+          await page.innerText('#practice-history'),
+          new RegExp(`Lesson ${BUNDLED_LESSONS.indexOf(lesson) + 1} `),
+        );
       }
       await page.press('#btn-undo', 'Enter');
       assert.match(await summary(), /11\/12/);

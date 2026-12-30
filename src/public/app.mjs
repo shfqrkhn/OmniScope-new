@@ -160,6 +160,18 @@ function textEl(tag, text, className) {
 }
 
 const REACH_LABELS = ['Single site', 'Local', 'National', 'Global'];
+const DOMAIN_LABELS = { hazards: 'Hazards', publicAffairs: 'Public affairs' };
+const DATE_FORMAT = new Intl.DateTimeFormat(undefined, {
+  year: 'numeric',
+  month: 'short',
+  day: 'numeric',
+  hour: 'numeric',
+  minute: '2-digit',
+  timeZoneName: 'short',
+});
+const when = (iso) => DATE_FORMAT.format(new Date(iso));
+let sourceLabels = new Map();
+const sourceName = (id) => sourceLabels.get(id) ?? 'Unlisted source';
 
 function renderReportCard(report, areaMap, decisionList, asmtByReportId) {
   const art = document.createElement('article');
@@ -169,14 +181,18 @@ function renderReportCard(report, areaMap, decisionList, asmtByReportId) {
 
   const badges = document.createElement('div');
   badges.className = 'badges';
-  badges.appendChild(textEl('span', report.domain === 'hazards' ? 'Hazards' : 'Public affairs', 'badge'));
+  badges.appendChild(textEl('span', DOMAIN_LABELS[report.domain] ?? report.domain, 'badge'));
   badges.appendChild(textEl('span', `Impact ${report.impact}/3`, report.impact >= 3 ? 'badge badge--high' : 'badge'));
   badges.appendChild(textEl('span', `Scope: ${REACH_LABELS[report.reach] || report.reach}`, 'badge'));
   art.appendChild(badges);
 
   const areaLabels = report.areaIds.map((id) => areaMap.get(id)?.label || id).join(', ');
   art.appendChild(
-    textEl('p', `Place: ${areaLabels} · Published: ${report.published} · Status: ${report.issuerState}`, 'meta'),
+    textEl(
+      'p',
+      `Place: ${areaLabels} · Published: ${when(report.published)} · Until: ${when(report.expires)} · Status: ${report.issuerState}`,
+      'meta',
+    ),
   );
   art.appendChild(textEl('p', `Why it matters: ${report.reason}`));
   art.appendChild(textEl('p', report.summary));
@@ -202,10 +218,10 @@ function renderReportCard(report, areaMap, decisionList, asmtByReportId) {
     details.appendChild(textEl('p', 'Verbatim official warning:', 'meta'));
     details.appendChild(textEl('pre', report.verbatimAlert, 'verbatim'));
   }
-  details.appendChild(textEl('p', `Origin: ${report.originId} · Citation: ${report.url}`, 'meta'));
+  details.appendChild(textEl('p', `Source: ${sourceName(report.sourceId)} · Citation: ${report.url}`, 'meta'));
   const relDecs = decisionList.filter((d) => d.eventId === report.eventId);
   for (const dec of relDecs) {
-    details.appendChild(textEl('p', `Sourced options (next check ${dec.nextCheck}):`, 'meta'));
+    details.appendChild(textEl('p', `Sourced options (next check ${when(dec.nextCheck)}):`, 'meta'));
     const ul = document.createElement('ul');
     for (const opt of [...dec.options, 'Wait for the next update', 'Do nothing']) {
       ul.appendChild(textEl('li', opt));
@@ -227,6 +243,7 @@ function clearViews() {
 }
 
 function renderProjected(manifest, bundle, nowIso) {
+  sourceLabels = new Map(manifest.sources.map((s) => [s.id, s.label]));
   const areaMap = new Map(bundle.areas.map((a) => [a.id, a]));
   const asmtByReportId = new Map(bundle.assessments.map((a) => [a.reportId, a]));
   const rootArea = bundle.areas.find((a) => a.level === 'world')?.id || bundle.areas[0].id;
@@ -342,7 +359,7 @@ function renderProjected(manifest, bundle, nowIso) {
       const lbl = c.completeness === 'partial' ? 'Limited coverage' : c.completeness;
       return textEl(
         'p',
-        `${c.sourceId} · ${areaMap.get(c.areaId)?.label || c.areaId} · ${c.domain}: ${c.state} (${lbl})`,
+        `${sourceName(c.sourceId)} · ${areaMap.get(c.areaId)?.label || c.areaId} · ${DOMAIN_LABELS[c.domain] ?? c.domain}: ${c.state} (${lbl})`,
         'meta',
       );
     }),
@@ -399,8 +416,8 @@ async function loadBriefing() {
           setVerifiedPacket(null);
           els.status.className = 'banner banner--warn';
           els.status.textContent = savedPre.error
-            ? `Briefing suspended (Epoch ${state.localEpochFloor}) — ${savedPre.error}`
-            : `Briefing suspended by authority (Epoch ${state.localEpochFloor}) — display held until trusted recovery.`;
+            ? `Briefing suspended — ${savedPre.error}`
+            : 'Briefing suspended by authority — display held until trusted recovery.';
           return;
         }
         clearViews();
@@ -455,10 +472,10 @@ async function loadBriefing() {
         clearViews();
         setVerifiedPacket(null);
         els.status.className = 'banner banner--warn';
-        els.status.textContent = `Briefing held (${offline.reason}) — newer revocation or epoch state active in another tab.`;
+        els.status.textContent = `Briefing held (${offline.reason}) — a newer revocation is active in another tab.`;
       } else {
         els.status.className = 'banner banner--warn';
-        els.status.textContent = `${modeLabel} · Newer state stored by another tab; showing verified snapshot from ${offline.manifest.issued}`;
+        els.status.textContent = `${modeLabel} · Newer state stored by another tab; showing verified snapshot from ${when(offline.manifest.issued)}`;
         renderProjected(offline.manifest, offline.bundle, nowIso);
       }
       return;
@@ -469,7 +486,7 @@ async function loadBriefing() {
       const offline = openOffline(state, nowIso);
       if (!offline.blocked && !res.unknownTime) {
         els.status.className = 'banner banner--warn';
-        els.status.textContent = `${modeLabel} · Update rejected (${res.error}); showing prior verified snapshot from ${offline.manifest.issued}`;
+        els.status.textContent = `${modeLabel} · Update rejected (${res.error}); showing prior verified snapshot from ${when(offline.manifest.issued)}`;
         renderProjected(offline.manifest, offline.bundle, nowIso);
       } else {
         clearViews();
@@ -483,7 +500,7 @@ async function loadBriefing() {
       clearViews();
       setVerifiedPacket(null);
       els.status.className = 'banner banner--warn';
-      els.status.textContent = `Briefing suspended by authority (Epoch ${state.localEpochFloor}) — display held until trusted recovery.`;
+      els.status.textContent = 'Briefing suspended by authority — display held until trusted recovery.';
       return;
     }
 
@@ -496,8 +513,8 @@ async function loadBriefing() {
     });
     els.status.className = saved.error ? 'banner banner--warn' : 'banner';
     els.status.textContent = saved.error
-      ? `${modeLabel} · Verified in memory (Gen ${state.currentGeneration.slice(-4)}) · Warning: ${saved.error}`
-      : `${modeLabel} · Verified schema 3 · Gen ${state.currentGeneration.slice(-4)} · Issued ${state.currentIssued} · Epoch ${state.localEpochFloor}`;
+      ? `${modeLabel} · Verified in memory · Warning: ${saved.error}`
+      : `${modeLabel} · Signature verified · Issued ${when(state.currentIssued)}`;
     renderProjected(state.currentManifest, state.currentBundle, nowIso);
   } catch (err) {
     // Re-read persisted state (an epoch advance may already have been durably committed before fetch failure!).
@@ -506,7 +523,7 @@ async function loadBriefing() {
     const offline = openOffline(state, nowIso);
     if (!offline.blocked) {
       els.status.className = 'banner banner--warn';
-      els.status.textContent = `${modeLabel} · Offline dated snapshot (issued ${offline.manifest.issued}) · Refresh failed: ${err.message}`;
+      els.status.textContent = `${modeLabel} · Offline dated snapshot (issued ${when(offline.manifest.issued)}) · Refresh failed: ${err.message}`;
       renderProjected(offline.manifest, offline.bundle, nowIso);
     } else {
       clearViews();

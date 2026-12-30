@@ -67,7 +67,7 @@ async function runEngineSuite(engineName, browserType, viewport, { publicOrigin,
     const pubAxePage = await pubAxeCtx.newPage();
     await pubAxePage.goto(publicOrigin, { waitUntil: 'networkidle' });
     await pubAxePage.waitForFunction(() =>
-      (document.getElementById('status-live')?.textContent || '').includes('Verified schema 3'),
+      (document.getElementById('status-live')?.textContent || '').includes('Signature verified'),
     );
     await pubAxePage.locator('#world-list details summary').first().click();
     report.checks.push(await runAxeAudit(pubAxePage, `${engineName}-public-world`));
@@ -94,7 +94,7 @@ async function runEngineSuite(engineName, browserType, viewport, { publicOrigin,
     assert.match(pubCsp, /frame-ancestors 'none'/, `[${engineName}] Public _headers CSP missing frame-ancestors`);
     assert.match(pubCsp, /default-src 'none'/, `[${engineName}] Public _headers CSP missing default-src 'none'`);
     await pubPage.waitForFunction(() =>
-      (document.getElementById('status-live')?.textContent || '').includes('Verified schema 3'),
+      (document.getElementById('status-live')?.textContent || '').includes('Signature verified'),
     );
     assert.equal(pubErrors.length, 0, `[${engineName}] Public console/page errors: ${pubErrors.join('; ')}`);
 
@@ -392,7 +392,7 @@ async function runTwoProfilePrivacyProof() {
       const pPub = await ctx.newPage();
       await pPub.goto(publicOrigin, { waitUntil: 'networkidle' });
       await pPub.waitForFunction(() =>
-        (document.getElementById('status-live')?.textContent || '').includes('Verified schema 3'),
+        (document.getElementById('status-live')?.textContent || '').includes('Signature verified'),
       );
       const trace = servers.publicTraffic
         .filter((r) => r.path !== '/favicon.ico')
@@ -530,7 +530,7 @@ async function runSuspensionEpochAndTabHoldProof(tmpDir) {
     const pEpoch = await ctxEpoch.newPage();
     await pEpoch.goto(publicOrigin, { waitUntil: 'networkidle' });
     await pEpoch.waitForFunction(() =>
-      (document.getElementById('status-live')?.textContent || '').includes('Verified schema 3'),
+      (document.getElementById('status-live')?.textContent || '').includes('Signature verified'),
     );
     assert.equal(await pEpoch.locator('#world-list .card').count(), 1);
     assert.equal(await pEpoch.locator('#btn-export-bundle').isDisabled(), false);
@@ -583,10 +583,10 @@ async function runSuspensionEpochAndTabHoldProof(tmpDir) {
     await tabA.goto(publicOrigin, { waitUntil: 'networkidle' });
     await tabB.goto(publicOrigin, { waitUntil: 'networkidle' });
     await tabA.waitForFunction(() =>
-      (document.getElementById('status-live')?.textContent || '').includes('Verified schema 3'),
+      (document.getElementById('status-live')?.textContent || '').includes('Signature verified'),
     );
     await tabB.waitForFunction(() =>
-      (document.getElementById('status-live')?.textContent || '').includes('Verified schema 3'),
+      (document.getElementById('status-live')?.textContent || '').includes('Signature verified'),
     );
 
     // Publish authenticated suspension -> Tab B refreshes -> Tab A receives storage event and clears display + export!

@@ -76,7 +76,7 @@ async function runLighthouseChecks(publicOrigin, privateOrigin) {
     await pptrPage.setViewport({ width: 390, height: 844 });
     await pptrPage.goto(publicOrigin, { waitUntil: 'networkidle0' });
     await pptrPage.waitForFunction(() =>
-      (document.getElementById('status-live')?.textContent || '').includes('Verified schema 3'),
+      (document.getElementById('status-live')?.textContent || '').includes('Signature verified'),
     );
 
     const summaryEl = await pptrPage.$('#world-list details summary');
@@ -154,7 +154,7 @@ async function runViewportPseudoL10nPixelAndChaos(publicOrigin, privateOrigin) {
       await page.goto(site.url, { waitUntil: 'networkidle' });
       if (site.name === 'public') {
         await page.waitForFunction(() =>
-          (document.getElementById('status-live')?.textContent || '').includes('Verified schema 3'),
+          (document.getElementById('status-live')?.textContent || '').includes('Signature verified'),
         );
       } else {
         await page.waitForFunction(() => Boolean(document.getElementById('lesson-prompt')?.textContent));
@@ -212,7 +212,7 @@ async function runViewportPseudoL10nPixelAndChaos(publicOrigin, privateOrigin) {
     const pmPage = await pmCtx.newPage();
     await pmPage.goto(publicOrigin, { waitUntil: 'networkidle' });
     await pmPage.waitForFunction(() =>
-      (document.getElementById('status-live')?.textContent || '').includes('Verified schema 3'),
+      (document.getElementById('status-live')?.textContent || '').includes('Signature verified'),
     );
     console.log('[Matrix] screenshot page ready');
     const shotA = PNG.sync.read(await pmPage.screenshot({ fullPage: false }));

@@ -167,7 +167,7 @@ export function parseEcccCapXml(xmlText, opts = {}) {
   const headlineClean = stripControls(chosen.headline || chosen.event, false).slice(0, 120);
   const areaClean = stripControls(chosen.areaDesc || 'Canada', false).slice(0, 120);
   const summary = stripControls(
-    `${headlineClean} | ECCC MSC | ${areaClean} | ${chosen.effective} to ${chosen.expires}`,
+    `${headlineClean.replace(/\.$/, '')} for ${areaClean}. Issued by ECCC (MSC).`,
     false,
   ).slice(0, 500);
 

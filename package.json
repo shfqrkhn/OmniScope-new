@@ -20,7 +20,7 @@
     "knip": "knip",
     "test": "node tools/run-verified-node-tests.mjs",
     "test:mutation": "node tools/run-stryker-verified.mjs",
-    "test:browser": "node tests/browser/mcp-browser-qa.mjs",
+    "test:browser": "node tests/browser/mcp-browser-qa.mjs && node tests/browser/readable-text.mjs",
     "test:lighthouse": "node tests/browser/lighthouse-qa.mjs",
     "verify:release-hygiene": "node tools/verify-release-hygiene.mjs",
     "verify:receipt": "node tools/generate-receipt.mjs",
