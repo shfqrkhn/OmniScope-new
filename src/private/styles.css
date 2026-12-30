@@ -54,6 +54,11 @@ h1 { font-size: 1.25rem; margin: 0; }
 h2 { font-size: 1.125rem; margin: 1.25rem 0 0.5rem; }
 h3 { font-size: 1rem; margin: 0.75rem 0 0.25rem; }
 
+h1, h2, h3, p, li, label, .card, .meta, .banner, .verbatim {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
 .banner {
   background: var(--surface);
   border: 1px solid var(--border);
@@ -119,11 +124,19 @@ textarea, input[type="password"], select {
   margin-top: 0.25rem;
 }
 
+input[type="file"] {
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 input[type="checkbox"] {
   width: 24px;
   height: 24px;
   min-width: 24px;
   min-height: 24px;
+  flex-shrink: 0;
 }
 
 .check-row {
@@ -132,6 +145,12 @@ input[type="checkbox"] {
   gap: 0.5rem;
   font-weight: 400;
   min-height: 44px;
+  max-width: 100%;
+}
+.check-row span {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow-wrap: anywhere;
 }
 
 .btn-row {
@@ -168,4 +187,9 @@ button[aria-pressed="true"], .btn-primary {
 
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}
+
+@media (forced-colors: active) {
+  .card, .banner, button, select, input, textarea { border: 1px solid CanvasText; }
+  :focus-visible { outline: 3px solid Highlight; }
 }

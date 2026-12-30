@@ -191,5 +191,12 @@ test('Browser portability & static accessibility checks across Public and Privat
     assert.match(css, /min-width:\s*44px/);
     assert.match(css, /:focus-visible/);
     assert.match(css, /prefers-reduced-motion:\s*reduce/);
+    assert.match(css, /forced-colors:\s*active/);
+    assert.match(css, /overflow-wrap:\s*anywhere/);
   }
+  const pubCss = readFileSync(resolve(ROOT, 'src/public/styles.css'), 'utf8');
+  assert.match(pubCss, /summary\s*\{[\s\S]*min-height:\s*44px/);
+  const privCss = readFileSync(resolve(ROOT, 'src/private/styles.css'), 'utf8');
+  assert.match(privCss, /input\[type="file"\][\s\S]*overflow:\s*hidden/);
+  assert.match(privCss, /\.check-row span[\s\S]*min-width:\s*0/);
 });

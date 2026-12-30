@@ -54,6 +54,11 @@ h1 { font-size: 1.25rem; margin: 0; }
 h2 { font-size: 1.125rem; margin: 1.25rem 0 0.5rem; }
 h3 { font-size: 1rem; margin: 0.75rem 0 0.25rem; }
 
+h1, h2, h3, p, li, summary, .card, .meta, .banner, .verbatim {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
 .banner {
   background: var(--surface);
   border: 1px solid var(--border);
@@ -87,11 +92,22 @@ h3 { font-size: 1rem; margin: 0.75rem 0 0.25rem; }
   border: 1px solid var(--border);
   padding: 0.75rem;
   font-size: 0.9375rem;
+  max-width: 100%;
+}
+
+summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  padding: 0.5rem 0;
+  cursor: pointer;
+  font-weight: 600;
 }
 
 button, select, input {
   min-height: 44px;
   min-width: 44px;
+  max-width: 100%;
   padding: 0.5rem 0.875rem;
   font: inherit;
   border: 1px solid var(--border);
@@ -136,4 +152,9 @@ button[aria-pressed="true"], .btn-primary {
 
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}
+
+@media (forced-colors: active) {
+  .card, .banner, button, select { border: 1px solid CanvasText; }
+  :focus-visible { outline: 3px solid Highlight; }
 }
