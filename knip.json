@@ -6,7 +6,6 @@
     "src/private/app.mjs",
     "publisher/adapters/nws-reserve.mjs",
     "tests/**/*.test.mjs",
-    "tests/browser/practice-flow.mjs",
     "tests/browser/storage-budget.mjs"
   ],
   "project": [
