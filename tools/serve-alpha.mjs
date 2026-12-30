@@ -63,6 +63,7 @@ export function createAlphaServers({
     ['/app.mjs', resolve(rootDir, 'src/private/app.mjs')],
     ['/runtime-lockdown.mjs', resolve(rootDir, 'src/private/runtime-lockdown.mjs')],
     ['/lib/practice.mjs', resolve(rootDir, 'src/private/practice.mjs')],
+    ['/lib/lessons.mjs', resolve(rootDir, 'src/private/lessons.mjs')],
     ['/lib/crypto-backup.mjs', resolve(rootDir, 'src/private/crypto-backup.mjs')],
     ['/lib/storage.mjs', resolve(rootDir, 'src/client/storage.mjs')],
     ['/domain/selection.mjs', resolve(rootDir, 'src/domain/selection.mjs')],
@@ -106,12 +107,13 @@ export function createAlphaServers({
     }
 
     const body = readFileSync(filePath);
+    const isMutablePointer = pathname === '/public/authority.json' || pathname === '/public/current.json';
     const headers = {
       'Content-Type': MIME[extname(filePath)] || 'application/octet-stream',
       'Referrer-Policy': 'no-referrer',
       'X-Content-Type-Options': 'nosniff',
       'Accept-Ranges': 'none',
-      'Cache-Control': 'public, max-age=60',
+      'Cache-Control': isMutablePointer ? 'no-store' : 'public, max-age=60',
     };
     return send(res, 200, headers, req.method === 'HEAD' ? undefined : body);
   });

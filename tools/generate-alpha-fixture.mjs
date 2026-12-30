@@ -7,6 +7,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { generateAuthorityKeyPair } from '../src/schema3/authority.mjs';
 import { packGeneration } from '../publisher/pack.mjs';
+import { BUNDLED_LESSONS } from '../src/private/lessons.mjs';
 
 const outRoot = resolve(process.cwd(), 'src/public');
 const pubDir = resolve(outRoot, 'public');
@@ -23,8 +24,10 @@ const areas = [
   { id: 'CA', label: 'Canada', level: 'country', parentId: 'W' },
   { id: 'CA_QC', label: 'Quebec', level: 'subdivision', parentId: 'CA' },
   { id: 'CA_QC_MTL', label: 'Montreal', level: 'municipality', parentId: 'CA_QC' },
+  { id: 'CA_QC_QBC', label: 'Quebec City', level: 'municipality', parentId: 'CA_QC' },
   { id: 'CA_ON', label: 'Ontario', level: 'subdivision', parentId: 'CA' },
   { id: 'CA_ON_OTT', label: 'Ottawa', level: 'municipality', parentId: 'CA_ON' },
+  { id: 'CA_ON_TOR', label: 'Toronto', level: 'municipality', parentId: 'CA_ON' },
   { id: 'GB', label: 'United Kingdom', level: 'country', parentId: 'W' },
 ];
 
@@ -233,30 +236,7 @@ const assessments = [
   },
 ];
 
-const lessons = [
-  {
-    id: 'fr_01',
-    prompt: 'Bonjour. Pouvez-vous répéter, s’il vous plaît ?',
-    model: 'Hello. Could you repeat that, please?',
-    level: 'beginner',
-    credit: 'OmniScope bundled starter French lesson (original)',
-  },
-  {
-    id: 'fr_02',
-    prompt: 'Il y a un avertissement de tempête hivernale aujourd’hui.',
-    model: 'There is a winter storm warning today.',
-    level: 'beginner',
-    eventId: 'evt_eccc_wx1',
-    credit: 'OmniScope bundled starter French lesson (original)',
-  },
-  {
-    id: 'fr_03',
-    prompt: 'Nous devons vérifier les sources officielles avant de décider.',
-    model: 'We need to verify official sources before deciding.',
-    level: 'intermediate',
-    credit: 'OmniScope bundled starter French lesson (original)',
-  },
-];
+const lessons = [...BUNDLED_LESSONS];
 
 const decisions = [
   {

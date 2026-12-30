@@ -20,34 +20,12 @@ import {
   commitStagedRestore,
 } from '/lib/crypto-backup.mjs';
 import { createAtomicStore } from '/lib/storage.mjs';
+import { BUNDLED_LESSONS } from '/lib/lessons.mjs';
 import { verifyAuthorityWebCrypto, sha256HexWeb, validateSnapshotWeb, projectSnapshot } from '/schema3/web-verify.mjs';
 import { parseStrictJson } from '/schema3/jcs.mjs';
 import { PINNED_KEYS, CLOCK_MODE, FIXTURE_CLOCK_ISO } from '/pinned-key.mjs';
 
 const STORAGE_KEY = 'omniscope_private_v1';
-const BUNDLED_LESSONS = [
-  {
-    id: 'fr_01',
-    prompt: 'Bonjour. Pouvez-vous répéter, s’il vous plaît ?',
-    model: 'Hello. Could you repeat that, please?',
-    level: 'beginner',
-    credit: 'OmniScope bundled starter French lesson (original)',
-  },
-  {
-    id: 'fr_02',
-    prompt: 'Il y a un avertissement de tempête hivernale aujourd’hui.',
-    model: 'There is a winter storm warning today.',
-    level: 'beginner',
-    credit: 'OmniScope bundled starter French lesson (original)',
-  },
-  {
-    id: 'fr_03',
-    prompt: 'Nous devons vérifier les sources officielles avant de décider.',
-    model: 'We need to verify official sources before deciding.',
-    level: 'intermediate',
-    credit: 'OmniScope bundled starter French lesson (original)',
-  },
-];
 
 let lessons = [...BUNDLED_LESSONS];
 let importedManifest = null;
@@ -103,6 +81,7 @@ const els = {
   pauseBanner: document.getElementById('pause-banner'),
   undoBtn: document.getElementById('btn-undo'),
   skipBtn: document.getElementById('btn-skip'),
+  levelFilter: document.getElementById('level-filter'),
   lessonSelect: document.getElementById('lesson-select'),
   lessonPrompt: document.getElementById('lesson-prompt'),
   lessonMeta: document.getElementById('lesson-meta'),
@@ -110,6 +89,7 @@ const els = {
   modelBox: document.getElementById('model-box'),
   chkAdaptation: document.getElementById('chk-adaptation'),
   practiceSummary: document.getElementById('practice-summary'),
+  practiceHistory: document.getElementById('practice-history'),
   savedAreaSelect: document.getElementById('saved-area-select'),
   savedAreaStatus: document.getElementById('saved-area-status'),
   snapshotFile: document.getElementById('snapshot-file'),
@@ -139,19 +119,35 @@ function textEl(tag, text, className) {
 }
 
 function renderLessons() {
-  const currentId = state.preferences.lessonId || lessons[0].id;
-  els.lessonSelect.replaceChildren(...lessons.map((l) => {
+  const filter = els.levelFilter?.value || 'all';
+  const visible = filter === 'all' ? lessons : lessons.filter((l) => l.level === filter);
+  const pool = visible.length > 0 ? visible : lessons;
+  const currentId = els.lessonSelect.value || state.preferences.lessonId || pool[0].id;
+  els.lessonSelect.replaceChildren(...pool.map((l) => {
     const opt = document.createElement('option');
     opt.value = l.id;
     opt.textContent = `${l.id} (${l.level})`;
     if (l.id === currentId) opt.selected = true;
     return opt;
   }));
-  const active = lessons.find((l) => l.id === els.lessonSelect.value) || lessons[0];
+  const active = pool.find((l) => l.id === els.lessonSelect.value) || pool[0];
   els.lessonPrompt.textContent = active.prompt;
   els.lessonMeta.textContent = `Level: ${active.level} · ${active.credit}`;
   els.modelBox.textContent = `Model answer: ${active.model}`;
   els.modelBox.hidden = true;
+}
+
+function renderPracticeHistory() {
+  if (!els.practiceHistory) return;
+  if (!state.practice.length) {
+    els.practiceHistory.replaceChildren(textEl('p', 'No completed lessons recorded yet.', 'meta'));
+    return;
+  }
+  const ul = document.createElement('ul');
+  for (const row of [...state.practice].reverse()) {
+    ul.appendChild(textEl('li', `${row.lessonId} — ${row.rating} (${row.last})`, 'meta'));
+  }
+  els.practiceHistory.replaceChildren(ul);
 }
 
 function renderPrivatePlace() {
@@ -200,10 +196,16 @@ function renderAll() {
   els.chkAdaptation.checked = Boolean(state.preferences.adaptation);
   els.pauseBanner.hidden = !state.offerPauseChoice;
   els.absenceBanner.hidden = !checkLongAbsence(state, nowUtcSec());
-  els.practiceSummary.textContent = `Completed lessons: ${state.practice.length} · Adaptation: ${state.preferences.adaptation ? 'ON' : 'OFF'} · Paused: ${state.preferences.paused ? 'Yes' : 'No'}`;
+  els.practiceSummary.textContent = `Completed lessons: ${state.practice.length}/${lessons.length} · Adaptation: ${state.preferences.adaptation ? 'ON' : 'OFF'} · Paused: ${state.preferences.paused ? 'Yes' : 'No'}`;
   renderLessons();
+  renderPracticeHistory();
   renderPrivatePlace();
 }
+
+els.levelFilter?.addEventListener('change', () => {
+  els.draftInput.value = '';
+  renderLessons();
+});
 
 els.skipBtn.addEventListener('click', () => {
   document.getElementById('main-content').focus();

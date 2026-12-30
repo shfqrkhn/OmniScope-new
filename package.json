@@ -1,6 +1,6 @@
 {
   "name": "omniscope",
-  "version": "0.1.0-alpha.0",
+  "version": "0.2.0-mcp.0",
   "private": true,
   "type": "module",
   "description": "Cleanroom OmniScope implementation targeting OS-1.0-rc8 schema 3",
@@ -10,13 +10,20 @@
   "scripts": {
     "fixture:alpha": "node tools/generate-alpha-fixture.mjs",
     "publish:live-dry-run": "node publisher/run-live.mjs",
+    "build:release": "node tools/build-release.mjs",
+    "build:release:live": "node tools/build-release.mjs --live",
     "serve:alpha": "node tools/serve-alpha.mjs",
     "serve:live": "node tools/serve-alpha.mjs --live",
     "test": "node --test tests/domain/*.test.mjs tests/schema3/*.test.mjs tests/client/*.test.mjs tests/publisher/*.test.mjs tests/privacy/*.test.mjs tests/private/*.test.mjs tests/e2e/*.test.mjs",
+    "test:browser": "node tests/browser/mcp-browser-qa.mjs",
     "test:p1": "node --test tests/domain/selection.test.mjs",
     "test:p2": "node --test tests/schema3/*.test.mjs tests/client/*.test.mjs tests/publisher/*.test.mjs",
     "test:p5": "node --test tests/privacy/*.test.mjs",
     "test:p6": "node --test tests/private/*.test.mjs",
     "test:e2e": "node --test tests/e2e/*.test.mjs"
+  },
+  "devDependencies": {
+    "axe-core": "^4.14.1",
+    "playwright": "^1.66.1"
   }
 }

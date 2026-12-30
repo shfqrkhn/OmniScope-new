@@ -37,6 +37,14 @@
     <section id="view-practice" aria-labelledby="h-practice">
       <h2 id="h-practice">Practice — French</h2>
       <div class="card">
+        <label for="level-filter">Level filter</label>
+        <select id="level-filter">
+          <option value="all">All levels</option>
+          <option value="beginner">Beginner</option>
+          <option value="intermediate">Intermediate</option>
+          <option value="advanced">Advanced</option>
+        </select>
+
         <label for="lesson-select">Lesson</label>
         <select id="lesson-select"></select>
         <p id="lesson-prompt" class="prompt-text" lang="fr"></p>
@@ -62,6 +70,7 @@
           <span>Enable optional local adaptation (off by default)</span>
         </label>
         <p id="practice-summary" class="meta"></p>
+        <div id="practice-history"></div>
         <div class="btn-row">
           <button id="btn-erase" type="button">Erase all private data</button>
         </div>
@@ -78,8 +87,10 @@
           <option value="CA">Canada (country)</option>
           <option value="CA_QC">Quebec (subdivision)</option>
           <option value="CA_QC_MTL">Montreal (municipality)</option>
+          <option value="CA_QC_QBC">Quebec City (municipality)</option>
           <option value="CA_ON">Ontario (subdivision)</option>
           <option value="CA_ON_OTT">Ottawa (municipality)</option>
+          <option value="CA_ON_TOR">Toronto (municipality)</option>
           <option value="GB">United Kingdom (country)</option>
         </select>
         <p id="saved-area-status" class="meta"></p>

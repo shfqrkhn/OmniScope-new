@@ -1,0 +1,23 @@
+name: OmniScope CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26.15.1'
+      - name: Run unit, schema 3, privacy & loopback tests (zero runtime deps)
+        run: npm test
+      - name: Build dual-origin static release
+        run: node tools/build-release.mjs
+      - name: Install dev-only Playwright & axe-core QA harness
+        run: npm ci && npx playwright install chromium webkit
+      - name: Run automated Chromium + WebKit + axe-core + offline + privacy QA
+        run: npm run test:browser

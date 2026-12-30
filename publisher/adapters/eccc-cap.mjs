@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { scoreEcccCap, mapEcccAreaIds, extractCapOptions } from '../rubric.mjs';
 
 const FORBIDDEN_XML_RE = /<!(?:DOCTYPE|ENTITY)\b/i;
 
@@ -83,8 +84,11 @@ export function parseEcccCapXml(xmlText, opts = {}) {
   const parsedInfos = infoBlocks.map((blk) => ({
     language: extractTag(blk, 'language') || 'und',
     event: extractTag(blk, 'event') || '',
+    severity: extractTag(blk, 'severity') || '',
+    urgency: extractTag(blk, 'urgency') || '',
     headline: extractTag(blk, 'headline') || '',
     description: extractTag(blk, 'description') || '',
+    instruction: extractTag(blk, 'instruction') || '',
     effective: toUtcIsoFloor(extractTag(blk, 'effective')) || sentUtc,
     expires: toUtcIsoFloor(extractTag(blk, 'expires')),
     areaDesc: extractTag(blk, 'areaDesc') || '',
@@ -112,6 +116,16 @@ export function parseEcccCapXml(xmlText, opts = {}) {
   const shortHash = crypto.createHash('sha256').update(identifier, 'utf8').digest('hex').slice(0, 16);
   const references = refsRaw.split(/\s+/).filter(Boolean);
   const issuerState = msgType === 'Cancel' ? 'withdrawn' : 'active';
+  const rubric = scoreEcccCap({
+    severity: chosen.severity,
+    urgency: chosen.urgency,
+    msgType,
+    headline: chosen.headline || chosen.event,
+  });
+  const areaIds = opts.areaIds && opts.areaIds.length > 0
+    ? opts.areaIds
+    : mapEcccAreaIds(opts.office, chosen.areaDesc);
+  const officialOptions = extractCapOptions(chosen.instruction);
 
   const report = {
     id: `eccc_${shortHash}`,
@@ -120,11 +134,11 @@ export function parseEcccCapXml(xmlText, opts = {}) {
     originId: 'eccc_msc',
     sourceId: opts.sourceId || 'src_eccc',
     domain: 'hazards',
-    areaIds: opts.areaIds && opts.areaIds.length > 0 ? opts.areaIds : ['CA'],
+    areaIds,
     title: headlineClean,
     summary,
     ...(verbatimAlert.length > 0 ? { verbatimAlert } : {}),
-    reason: 'Official primary weather warning issued by Environment and Climate Change Canada.',
+    reason: opts.reason || rubric.reason,
     url: opts.url,
     timeBasis: msgType === 'Update' ? 'revision' : 'declared',
     occurred: sentUtc,
@@ -133,10 +147,10 @@ export function parseEcccCapXml(xmlText, opts = {}) {
     expires: chosen.expires,
     kind: 'observation',
     issuerState,
-    impact: opts.impact ?? 2,
-    reach: opts.reach ?? 1,
+    impact: opts.impact ?? rubric.impact,
+    reach: opts.reach ?? rubric.reach,
     ...(opts.revision > 1 && opts.supersedesId ? { supersedesId: opts.supersedesId } : {}),
   };
 
-  return { ok: true, omittedOversized: false, report, references };
+  return { ok: true, omittedOversized: false, report, references, officialOptions };
 }

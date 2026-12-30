@@ -14,6 +14,8 @@ import { packGeneration } from './pack.mjs';
 import { parseEcccCapXml, classifyEcccHourStatus } from './adapters/eccc-cap.mjs';
 import { normalizeGovUkContent } from './adapters/govuk.mjs';
 import { parseTsunamiAtomXml } from './adapters/tsunami-atom.mjs';
+import { scoreGovUk, scoreTsunami } from './rubric.mjs';
+import { BUNDLED_LESSONS } from '../src/private/lessons.mjs';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const LIVE_DIR = resolve(ROOT, '.live');
@@ -25,32 +27,12 @@ const AREAS = [
   { id: 'W', label: 'World', level: 'world' },
   { id: 'CA', label: 'Canada', level: 'country', parentId: 'W' },
   { id: 'CA_QC', label: 'Quebec', level: 'subdivision', parentId: 'CA' },
+  { id: 'CA_QC_MTL', label: 'Montreal', level: 'municipality', parentId: 'CA_QC' },
+  { id: 'CA_QC_QBC', label: 'Quebec City', level: 'municipality', parentId: 'CA_QC' },
   { id: 'CA_ON', label: 'Ontario', level: 'subdivision', parentId: 'CA' },
+  { id: 'CA_ON_OTT', label: 'Ottawa', level: 'municipality', parentId: 'CA_ON' },
+  { id: 'CA_ON_TOR', label: 'Toronto', level: 'municipality', parentId: 'CA_ON' },
   { id: 'GB', label: 'United Kingdom', level: 'country', parentId: 'W' },
-];
-
-const BUNDLED_LESSONS = [
-  {
-    id: 'fr_01',
-    prompt: 'Bonjour. Pouvez-vous répéter, s’il vous plaît ?',
-    model: 'Hello. Could you repeat that, please?',
-    level: 'beginner',
-    credit: 'OmniScope bundled starter French lesson (original)',
-  },
-  {
-    id: 'fr_02',
-    prompt: 'Vérifions les bulletins officiels avant de prendre une décision.',
-    model: 'Let us check the official bulletins before making a decision.',
-    level: 'beginner',
-    credit: 'OmniScope bundled starter French lesson (original)',
-  },
-  {
-    id: 'fr_03',
-    prompt: 'Les mises à jour locales restent enregistrées uniquement sur cet appareil.',
-    model: 'Local updates stay saved only on this device.',
-    level: 'intermediate',
-    credit: 'OmniScope bundled starter French lesson (original)',
-  },
 ];
 
 function nowUtcSec(offsetSec = 0) {
@@ -143,12 +125,14 @@ async function fetchGovUk(issued, retrieved) {
           continue;
         }
         const doc = JSON.parse(itemRes.text);
+        const rubric = scoreGovUk({ documentType: doc.document_type, title: doc.title });
         const norm = normalizeGovUkContent(doc, {
           retrieved,
           expires,
           areaIds: ['GB'],
-          impact: 2,
-          reach: 2,
+          impact: rubric.impact,
+          reach: rubric.reach,
+          reason: rubric.reason,
         });
         if (!norm.ok) {
           partial = true;
@@ -194,14 +178,13 @@ async function fetchTsunami(issued, retrieved) {
         retrieved,
         ttlSec: 7 * 86400,
         areaIds: ['W'],
-        impact: 2,
-        reach: 3,
       });
       if (!parsed.ok) {
         diagnostics.push(`Tsunami parse note (${url}): ${parsed.error}`);
         continue;
       }
-      const r = parsed.report;
+      const rubric = scoreTsunami({ title: parsed.report.title, summary: parsed.report.summary });
+      const r = { ...parsed.report, impact: rubric.impact, reach: rubric.reach, reason: rubric.reason };
       if (Date.parse(r.published) <= Date.parse(retrieved) && Date.parse(r.expires) > Date.parse(issued)) {
         reports.push(r);
       } else {
@@ -276,9 +259,7 @@ async function fetchEcccOffice(office, areaId, issued, retrieved) {
         const parsed = parseEcccCapXml(capRes.text, {
           url: capUrl,
           retrieved,
-          areaIds: [areaId],
-          impact: 2,
-          reach: 1,
+          office,
         });
         if (!parsed.ok) {
           partial = true;
@@ -292,7 +273,7 @@ async function fetchEcccOffice(office, areaId, issued, retrieved) {
         }
         const r = parsed.report;
         if (Date.parse(r.published) <= Date.parse(retrieved) && Date.parse(r.expires) > Date.parse(issued)) {
-          reports.push(r);
+          reports.push({ report: r, officialOptions: parsed.officialOptions || [] });
         }
       } catch (err) {
         partial = true;
@@ -397,6 +378,16 @@ export async function runLiveDryRun() {
   const issuedMs = Date.parse(issued);
   const srcById = new Map(sources.map((s) => [s.id, s]));
 
+  const areaById = new Map(AREAS.map((a) => [a.id, a]));
+  const isAreaCovered = (sourceId, areaId, domain) => {
+    let cur = areaId;
+    while (cur) {
+      if (covOk.has(`${sourceId}\0${cur}\0${domain}`)) return true;
+      cur = areaById.get(cur)?.parentId || null;
+    }
+    return false;
+  };
+
   // Carry forward still-in-time prior reports & assessments verbatim (anti-resurrection & immutability).
   const mandatoryReports = [];
   const mandatoryAssessments = [];
@@ -414,7 +405,7 @@ export async function runLiveDryRun() {
       carriedReportIds.add(r.id);
       if (r.issuerState === 'active') {
         const oldAsmt = priorAsmtByRep.get(r.id);
-        const isCovered = r.areaIds.every((aId) => covOk.has(`${r.sourceId}\0${aId}\0${r.domain}`));
+        const isCovered = r.areaIds.every((aId) => isAreaCovered(r.sourceId, aId, r.domain));
         if (oldAsmt && Date.parse(oldAsmt.until) > issuedMs && (oldAsmt.basis !== 'authority' || isCovered)) {
           mandatoryAssessments.push(oldAsmt);
         } else {
@@ -436,15 +427,21 @@ export async function runLiveDryRun() {
   }
 
   // Admit newly fetched reports as optional dependency groups, deduplicating against carried chains & IDs.
-  const freshRaw = [...ecccQc.reports, ...ecccOn.reports, ...tsunami.reports, ...govuk.reports];
+  const freshEntries = [
+    ...ecccQc.reports,
+    ...ecccOn.reports,
+    ...tsunami.reports.map((report) => ({ report, officialOptions: [] })),
+    ...govuk.reports.map((report) => ({ report, officialOptions: [] })),
+  ];
   const seenFreshChains = new Set(carriedChainKeys);
   const seenFreshIds = new Set(carriedReportIds);
   const optionalGroups = [];
+  const decisions = [];
 
-  for (const r of freshRaw) {
+  for (const { report: r, officialOptions } of freshEntries) {
     const ck = `${r.eventId}\0${r.originId}`;
     if (seenFreshChains.has(ck) || seenFreshIds.has(r.id)) continue;
-    const isCovered = r.areaIds.every((aId) => covOk.has(`${r.sourceId}\0${aId}\0${r.domain}`));
+    const isCovered = r.areaIds.every((aId) => isAreaCovered(r.sourceId, aId, r.domain));
     const asmt = r.issuerState === 'active'
       ? [{
           id: `asmt_${sha256Hex(`${r.id}|${issued}`).slice(0, 16)}`,
@@ -462,6 +459,21 @@ export async function runLiveDryRun() {
     optionalGroups.push({ reports: [r], assessments: asmt });
     seenFreshChains.add(ck);
     seenFreshIds.add(r.id);
+
+    if (r.issuerState === 'active' && isCovered && r.impact >= 2 && officialOptions.length > 0 && decisions.length < 20) {
+      const expMs = Date.parse(r.expires);
+      const nextCheckMs = Math.min(expMs, issuedMs + 6 * 3600 * 1000);
+      if (issuedMs <= nextCheckMs && nextCheckMs <= expMs) {
+        decisions.push({
+          id: `dec_${sha256Hex(`${r.eventId}|${r.id}`).slice(0, 16)}`,
+          eventId: r.eventId,
+          evidenceIds: [r.id],
+          options: officialOptions.slice(0, 3),
+          nextCheck: new Date(nextCheckMs).toISOString().replace('.000Z', 'Z'),
+          expires: r.expires,
+        });
+      }
+    }
   }
 
   const nextSeq = prevState.generationSeq + 1;
@@ -482,8 +494,8 @@ export async function runLiveDryRun() {
     mandatoryGroups: mandatoryReports.length > 0 ? [{ reports: mandatoryReports, assessments: mandatoryAssessments }] : [],
     optionalGroups,
     links: [],
-    lessons: BUNDLED_LESSONS,
-    decisions: [],
+    lessons: [...BUNDLED_LESSONS],
+    decisions,
     epochChainPrev: prevState.epochChain,
     epochChainComplete: prevState.epochChainComplete,
     signingKey,

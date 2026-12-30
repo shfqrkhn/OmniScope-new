@@ -1,9 +1,11 @@
 /**
- * P4 Uniform Static Cache Service Worker (public origin only — never shared with private workspace).
- * Caches only uniform static public assets; rejects HTTP Range and query-string fetches.
+ * P4 Uniform Static Shell Service Worker (public origin only — never shared with private workspace).
+ * Caches ONLY uniform static public shell assets (never /public/* dynamic snapshots so
+ * app.mjs explicitly distinguishes live verified refresh vs dated offline state / suspension).
  */
-const CACHE_NAME = 'omniscope-public-v3-alpha2';
+const CACHE_NAME = 'omniscope-public-v3-mcp1';
 const SHELL_ASSETS = [
+  '/',
   '/index.html',
   '/styles.css',
   '/app.mjs',
@@ -18,14 +20,18 @@ const SHELL_ASSETS = [
 ];
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(SHELL_ASSETS)));
+  event.waitUntil(
+    caches.open(CACHE_NAME)
+      .then((cache) => cache.addAll(SHELL_ASSETS))
+      .then(() => self.skipWaiting()),
+  );
 });
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))),
-    ),
+    caches.keys()
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim()),
   );
 });
 
@@ -34,6 +40,10 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin || url.search || req.headers.has('range')) {
+    return;
+  }
+  // Never serve stale /public/* JSON from SW cache; app.mjs manages verified offline state in sync-core.
+  if (url.pathname.startsWith('/public/')) {
     return;
   }
   event.respondWith(
@@ -45,6 +55,14 @@ self.addEventListener('fetch', (event) => {
         }
         return res;
       })
-      .catch(() => caches.match(req)),
+      .catch(async () => {
+        const hit = await caches.match(req);
+        if (hit) return hit;
+        if (req.mode === 'navigate') {
+          const idx = await caches.match('/index.html');
+          if (idx) return idx;
+        }
+        return Response.error();
+      }),
   );
 });

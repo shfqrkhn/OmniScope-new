@@ -26,6 +26,7 @@ const els = {
   areaSelect: document.getElementById('area-select'),
   coverageList: document.getElementById('coverage-list'),
   sourcesList: document.getElementById('sources-list'),
+  refreshBtn: document.getElementById('btn-refresh'),
   exportBtn: document.getElementById('btn-export-bundle'),
   returnNowBtn: document.getElementById('btn-return-now'),
 };
@@ -64,10 +65,20 @@ function textEl(tag, text, className) {
   return node;
 }
 
-function renderReportCard(report, areaMap, decisionList) {
+const REACH_LABELS = ['Single site', 'Local', 'National', 'Global'];
+
+function renderReportCard(report, areaMap, decisionList, asmtByReportId) {
   const art = document.createElement('article');
   art.className = 'card';
   art.appendChild(textEl('h3', report.title));
+
+  const badges = document.createElement('div');
+  badges.className = 'badges';
+  badges.appendChild(textEl('span', report.domain === 'hazards' ? 'Hazards' : 'Public affairs', 'badge'));
+  badges.appendChild(textEl('span', `Impact ${report.impact}/3`, report.impact >= 3 ? 'badge badge--high' : 'badge'));
+  badges.appendChild(textEl('span', `Scope: ${REACH_LABELS[report.reach] || report.reach}`, 'badge'));
+  art.appendChild(badges);
+
   const areaLabels = report.areaIds.map((id) => areaMap.get(id)?.label || id).join(', ');
   art.appendChild(textEl('p', `Place: ${areaLabels} · Published: ${report.published} · Status: ${report.issuerState}`, 'meta'));
   art.appendChild(textEl('p', `Why it matters: ${report.reason}`));
@@ -76,6 +87,10 @@ function renderReportCard(report, areaMap, decisionList) {
   const details = document.createElement('details');
   const sum = textEl('summary', 'Details, evidence & options');
   details.appendChild(sum);
+  const asmt = asmtByReportId?.get(report.id);
+  if (asmt) {
+    details.appendChild(textEl('p', `Verification basis (${asmt.basis}): ${asmt.rationale}`, 'meta'));
+  }
   if (report.verbatimAlert) {
     details.appendChild(textEl('p', 'Verbatim official warning:', 'meta'));
     details.appendChild(textEl('pre', report.verbatimAlert, 'verbatim'));
@@ -105,6 +120,7 @@ function clearViews() {
 
 function renderProjected(manifest, bundle, nowIso) {
   const areaMap = new Map(bundle.areas.map((a) => [a.id, a]));
+  const asmtByReportId = new Map(bundle.assessments.map((a) => [a.reportId, a]));
   const rootArea = bundle.areas.find((a) => a.level === 'world')?.id || bundle.areas[0].id;
   const worldProj = projectSnapshot(manifest, bundle, nowIso, rootArea);
   if (!worldProj.ok) {
@@ -137,13 +153,13 @@ function renderProjected(manifest, bundle, nowIso) {
   );
 
   els.worldList.replaceChildren(...(worldReports.length
-    ? worldReports.map((r) => renderReportCard(r, areaMap, worldProj.decisions))
+    ? worldReports.map((r) => renderReportCard(r, areaMap, worldProj.decisions, asmtByReportId))
     : [textEl('p', 'No confirmed observations in current scope.')]));
   els.disputedList.replaceChildren(...(disputedReports.length
-    ? disputedReports.map((r) => renderReportCard(r, areaMap, []))
+    ? disputedReports.map((r) => renderReportCard(r, areaMap, [], asmtByReportId))
     : [textEl('p', 'No active disputed signals.')]));
   els.forecastList.replaceChildren(...(forecastReports.length
-    ? forecastReports.map((r) => renderReportCard(r, areaMap, []))
+    ? forecastReports.map((r) => renderReportCard(r, areaMap, [], asmtByReportId))
     : [textEl('p', 'No current forecasts.')]));
 
   els.areaSelect.replaceChildren(...bundle.areas.map((a) => {
@@ -162,7 +178,7 @@ function renderProjected(manifest, bundle, nowIso) {
     }
     const matched = placeProj.place.map((evId) => bestReportByEvent.get(evId)).filter(Boolean);
     els.placeList.replaceChildren(...(matched.length
-      ? matched.map((r) => renderReportCard(r, areaMap, placeProj.decisions))
+      ? matched.map((r) => renderReportCard(r, areaMap, placeProj.decisions, asmtByReportId))
       : [textEl('p', 'No matching confirmed observations in this area. Check coverage under Sources.')]));
   };
   els.areaSelect.onchange = renderPlace;
@@ -176,7 +192,11 @@ function renderProjected(manifest, bundle, nowIso) {
 }
 
 async function fetchStaticText(path) {
-  const res = await fetch(path, { credentials: 'omit', referrerPolicy: 'no-referrer' });
+  const res = await fetch(path, {
+    credentials: 'omit',
+    referrerPolicy: 'no-referrer',
+    cache: path === '/public/authority.json' || path === '/public/current.json' ? 'no-store' : 'default',
+  });
   if (!res.ok) throw new Error(`HTTP ${res.status} for ${path}`);
   return res.text();
 }
@@ -283,6 +303,12 @@ document.querySelectorAll('[data-tab]').forEach((btn) => {
 
 els.returnNowBtn.addEventListener('click', () => {
   document.querySelector('[data-tab="world"]').click();
+});
+
+els.refreshBtn?.addEventListener('click', () => {
+  els.status.className = 'banner';
+  els.status.textContent = 'Checking for latest signed snapshot…';
+  loadBriefing();
 });
 
 els.exportBtn.addEventListener('click', () => {
