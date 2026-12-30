@@ -1,0 +1,91 @@
+# OmniScope — Codebase Reconstruction Contract
+
+Companion to `docs/MPES.md` (spec = intent; this file = as-built behavior). A cold worker with only these two documents and the repository must be able to build, test, and recover the product. No private data, companion files, or prior conversation is required.
+
+## 1. Environment and pins
+
+| Tool | Pin | Record |
+|---|---|---|
+| Node.js | v26.15.1 (`package.json` engines `>=26.15.1`) | `docs/operations/runtime-pin.md` (SHA-256 `B1ACE379…5500E`) |
+| Python | 3.15.0 on PATH | Offline verifier only (`tools/verify-handover.py`) |
+| Git | 2.56.1 | `git` worktree + `git ls-files` drive hygiene scans |
+
+- **PATH gotcha:** the default `node` on some workstations is v24.x, which violates `engines`. Put the pinned Node first on PATH before any `npm` command and confirm with `node -v` → `v26.15.1`.
+- Install: `npm ci` (exact pins + lockfile). Runtime dependencies are exactly two, both directory-shipped with the app and removable: `maplibre-gl@6.22.0` (globe renderer + worker + CSS) and `lucide-static@1.93.0` (icons inlined at build time by `tools/icons.mjs`; no icon file is ever requested). Everything else is dev-only QA tooling in `devDependencies`. Overrides: `@maplibre/maplibre-gl-style-spec@27.5.0`, `qs@6.16.3`. Dependency age/licence/pin checks: `assets/DEPENDENCIES.csv` + hygiene negative controls.
+- No environment variables, secrets, or accounts are needed for build/test. Live dry-run writes gitignored `.live/` (never built into `dist/` unless `--live` is passed deliberately).
+
+## 2. Commands (verbatim from `package.json`)
+
+| Purpose | Command | Expected |
+|---|---|---|
+| Full Node suite (unit/schema3/client/publisher/privacy/private/property/tools/public/e2e) | `npm test` | 128+ pass, 0 fail at adoption baseline; writes bound record `tmp/runs/node-suite.json` |
+| Lint (Biome) | `npm run lint` | 0 errors (warnings may remain; see MPES §9) |
+| Dead code (Knip) | `npm run knip` | 0 unused files/exports/dependencies |
+| Typecheck (TS 7 checkJs, no emit) | `npm run typecheck` | exit 0 |
+| Mutation gate (Stryker, core modules ≥85%) | `npm run test:mutation` | score ≥85% or honest `NOT_RUN`/`STALE` in receipt |
+| Browser QA (Chromium + WebKit) | `npm run test:browser` | axe 0 violations; offline SW reload; R08 equivalence; P4 suspension; practice flow |
+| Lighthouse CWV/INP + viewports + pseudo-l10n + chaos | `npm run test:lighthouse` | Recorded vs ≥90 target; known gap score 70 (MPES §9) — reports, does not block |
+| Build release (`dist/public-site`, `dist/private-site`) | `npm run build:release` | Deterministic dual-origin trees with `_headers`/`vercel.json` |
+| Release hygiene + provenance + negative controls | `npm run verify:release-hygiene` | `ok: true`, controls 5/5; budget warnings non-blocking |
+| Regenerate provenance after any `src/` edit | `node tools/verify-release-hygiene.mjs --update-provenance` | `assets/PROVENANCE.csv` SHAs match shipped sources |
+| Reproducible-build check | `npm run verify:reproducible` | Two builds byte-identical |
+| Release receipt (binds runs to HEAD + dist) | `npm run verify:receipt` | PASS only if every run record binds to current commit + artifact; else HOLD naming stale runs |
+| Synthetic alpha fixture build | `npm run fixture:alpha` | Offline fixture envelopes under `src/public/public/` |
+| Local-only live dry-run | `npm run publish:live-dry-run` | Writes gitignored `.live/`; no keys committed |
+| Serve built sites locally (ports 4810/4811) | `npm run serve:alpha` / `npm run serve:live` | Public + private origins on loopback |
+| SBOM/evidence bundle | `npm run evidence` | CycloneDX SBOM + offline OSV scan under `tmp/evidence/` |
+
+Focused suites: `npm run test:p1` (selection), `test:p2` (schema3+client+publisher), `test:p5` (privacy), `test:p6` (private), `test:e2e`. CI (`.github/workflows/ci.yml`) runs: biome (error level) + knip → `npm test` → mutation → build + hygiene → Playwright Chromium/WebKit install → browser QA → Lighthouse.
+
+## 3. Module map
+
+| Path | Responsibility | Key tests |
+|---|---|---|
+| `src/domain/selection.mjs` | Pure deterministic World/Place/Disputed selector (P1 oracle); revision resolution before filters; no I/O, time, storage, or randomness | `tests/domain/selection.test.mjs` |
+| `src/schema3/jcs.mjs` | RFC 8785 JCS canonicalization + strict JSON parse (dup-key/control rejection, caps) | `tests/schema3/` |
+| `src/schema3/authority.mjs` | Ed25519 keygen/sign/verify for `AuthorityStatement`; freshness + skew guard post-signature | `tests/schema3/` |
+| `src/schema3/web-verify.mjs` | Browser Web Crypto verifier (must match Node signer byte-for-byte) | `tests/schema3/` + hygiene crypto control |
+| `src/schema3/validate.mjs`, `validate-core.mjs` | Closed schema-3 validation (`MAX_MANIFEST_BYTES` 64000, `MAX_BUNDLE_BYTES` 512000), coverage/time/revision/decision invariants, `projectSnapshot` projection | `tests/schema3/schema3.test.mjs`, `schema3-boundaries.test.mjs` |
+| `src/client/sync-core.mjs`, `sync-state.mjs`, `web-sync.mjs`, `storage.mjs` | Sync/revocation state machine: epoch floors, `suspendedAtEpochBoundary`, prior-chain checks, atomic store replacement | `tests/client/` (refresh-matrix, sync-core-boundaries, c6-resilience-drills) |
+| `src/public/` (`app.mjs`, `sw.js`, `index.html`, `styles.css`, `pinned-key.mjs`) | Stateless public PWA shell: verified snapshot display, SW offline cache, `no-store` mutable pointers, card list + optional globe | `tests/public/`, `tests/browser/mcp-browser-qa.mjs`, `globe-view.mjs` |
+| `src/public/globe/` | MapLibre globe over shipped local bytes only (geo JSON generated by `tools/generate-globe-geo.mjs` from `world-atlas`); never required for navigation | `tests/browser/globe-view.mjs`, `tools/` geo tests |
+| `src/private/` (`app.mjs`, `practice.mjs`, `crypto-backup.mjs`, `runtime-lockdown.mjs`, `lessons.mjs`) | Separate-origin network-denied workspace: 12-lesson French practice, PBKDF2+AES-GCM staged backup/restore, boot lockdown. `PERSIST_PRIVATE=false` — session-only until P5 audit | `tests/private/`, `tests/browser/practice-flow.mjs` |
+| `src/privacy/isolation-policy.mjs` | Origin/CSP/network invariants | `tests/privacy/` |
+| `publisher/` (`run-live.mjs`, `rubric.mjs`, `pack.mjs`, `adapters/`) | Offline normalizers for ECCC CAP, GOV.UK, PTWC/NTWC (NWS reserve adapter present, not in pilot); deterministic editorial rubric; CAP Decision extractor; local dry-run only | `tests/publisher/` |
+| `tools/` | `build-release`, `verify-release-hygiene` (provenance, budgets, 5 negative controls), `verify-reproducible`, `generate-receipt` + `run-record` (commit/dist binding), `run-verified-node-tests`, `run-stryker-verified`, `icons.mjs`, `serve-alpha`, `generate-alpha-fixture`, `build-evidence`, `verify-handover.py` | `tests/tools/` |
+| `tests/browser/*.mjs` | Playwright Chromium/WebKit QA: mcp-browser-qa, practice-flow, readable-text, place-context, globe-view, ui-modernization, lighthouse-qa, storage-budget | (self-running scripts) |
+| `assets/` | `PROVENANCE.csv` (100% shipped-file ledger), `DEPENDENCIES.csv` (pin/age/licence record) | hygiene tests |
+| `docs/` | `constitution.md` (guardrails), `MPES.md` (contract), `Codebase.md` (this file), `decisions/` ADR-001..003, `operations/` (device checklist, runtime pin, source-rights register) | hygiene text scans |
+
+## 4. Data flow (as built)
+
+1. Publisher normalizes approved feeds offline → rubric scoring → `pack.mjs` emits generation-stamped `Manifest`+`Bundle` → `AuthorityStatement` signed with the pinned key → immutable files under `public/manifests/`, `public/bundles/`, pointers `public/current.json` + `public/authority.json`.
+2. Public shell (SW-cached) fetches pointers with `no-store`, verifies signature → manifest → bundle digest → closed-schema validation → projects World/Place/Disputed. Mutable-pointer responses are never SW-cached as current.
+3. User exports the verified snapshot file manually → private origin validates bytes + schema locally → in-memory projection → practice. No return channel exists.
+4. Private practice/backup stays on-device (session-only while `PERSIST_PRIVATE=false`); encrypted export file is manual-transfer only.
+
+## 5. Invariant → test index (load-bearing subset)
+
+- M-1 `suspendedAtEpochBoundary` persistence + purge-recovery asymmetry → `tests/schema3/schema3-boundaries.test.mjs`, `tests/client/sync-core-boundaries.test.mjs`, `tests/client/refresh-matrix.test.mjs`.
+- M-3 disputed-tip `Assessment` rejection → `tests/schema3/schema3.test.mjs`.
+- Closed records / dup keys / control chars / `verbatimAlert` hazards-only → `tests/schema3/` + property tests (`tests/property/`, fast-check).
+- P1 frozen oracle (base/withdraw/move/dispute/forecast/expiry/duplicateKey + comparator-mutation sensitivity) → `tests/domain/selection.test.mjs` (run via `npm run test:p1`).
+- R08 two-profile outbound equivalence + P4 suspension hold + offline reload → `tests/browser/mcp-browser-qa.mjs` (records `r08-privacy`, `p4-suspension`).
+- Crypto backup round-trip/atomicity → `tests/private/` + `tests/browser/practice-flow.mjs`.
+- Provenance completeness + hygiene negative controls (host-path, secret, email, test-hook scanners; Ed25519 positive/negative pair) → `tests/tools/` + `tools/verify-release-hygiene.mjs`.
+- Receipt staleness (runs bound to older commits must read `STALE`) → `tools/generate-receipt.mjs` + `tools/run-record.mjs` tests in `tests/tools/`.
+
+## 6. Recovery
+
+- **Source edit drift:** any `src/` change breaks `assets/PROVENANCE.csv` SHAs — rebuild (`npm run build:release`), regenerate provenance (`--update-provenance`), re-run hygiene. Never hand-edit CSV hashes.
+- **Stale evidence:** run records bind to (commit, dist digest). After any commit or dist change they read `STALE` by design; refresh by re-running the owning suite, then `npm run verify:receipt`. Never edit `tmp/runs/*.json` by hand.
+- **Bad build:** `dist/` is regenerable (`build:release`); two-build byte-identity is checked by `verify:reproducible`. Rollback = prior git commit + rebuild; `.live/` is disposable and gitignored.
+- **Handover archives:** `tools/verify-handover.py` verifies an external handover ZIP in memory (exact 10-payload inventory + SHA-256 manifest; paths are zip-internal, not repo files) and optionally extracts to an empty directory. Never commit such archives.
+- **Interrupted runs:** re-run the owning command; node/browser suites are idempotent. Unknown-effect rule applies to anything outward-facing — reconcile before retry (no outward effects exist in the default offline flow).
+
+## 7. Known gaps (as-built truth, mirrored in MPES §9/§11)
+
+- `PERSIST_PRIVATE=false`: private saving/export off pending real-device P5 audit; session-only semantics are intentional, not a bug.
+- Globe gzip 1,254,705 B exceeds the 900 KiB optimization-phase target; Lighthouse score 70 vs ≥90 target. Both reported, neither claimed as pass.
+- Receipt `HOLD` at adoption-time HEAD until browser/mutation/lighthouse records rebind (Task 5 of the adoption plan).
+- Physical-device, screen-reader, proxy-capture, and usefulness-trial evidence: `NOT_RUN`/`BLOCKED` (device checklist). Headless results never substitute.
