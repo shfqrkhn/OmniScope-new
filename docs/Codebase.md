@@ -86,6 +86,6 @@ Focused suites: `npm run test:p1` (selection), `test:p2` (schema3+client+publish
 ## 7. Known gaps (as-built truth, mirrored in MPES §9/§11)
 
 - `PERSIST_PRIVATE=false`: private saving/export off pending real-device P5 audit; session-only semantics are intentional, not a bug.
-- Globe gzip 1,254,705 B exceeds the 900 KiB optimization-phase target; Lighthouse Perf 68 at the `b8c28f3` binding run (45–69 same-day range; per-freeze values in receipt) vs ≥90 target. Both reported, neither claimed as pass.
+- Globe gzip 676,863 B (in target since the 110m/simplified rebuild); Lighthouse Perf 99/90 on diagnosis runs at this freeze vs ≥90 target. Binding values per freeze live in the receipt; perf gate status is the receipt's `publicReleaseStatus`, never prose.
 - Receipt at the adoption freeze: alpha `overallStatus: PASS` with `publicReleaseStatus: HOLD` (perf gate) — see `tmp/release-receipt-web.json` (gitignored) for the binding artifact.
 - Physical-device, screen-reader, proxy-capture, and usefulness-trial evidence: `NOT_RUN`/`BLOCKED` (device checklist). Headless results never substitute.

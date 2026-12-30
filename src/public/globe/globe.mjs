@@ -193,6 +193,14 @@ export function eventLayers(events, areaNames, shapes) {
 }
 
 export async function createGlobe(container, { onSelect }) {
+  // MapLibre CSS arrives with the globe (deferred start), never render-blocking.
+  if (!document.querySelector('link[data-maplibre-css]')) {
+    const link = document.createElement('link');
+    link.rel = 'stylesheet';
+    link.setAttribute('href', '/vendor/maplibre-gl.css');
+    link.dataset.maplibreCss = '';
+    document.head.append(link);
+  }
   const maplibre = await import('/vendor/maplibre-gl.mjs');
   maplibre.setWorkerUrl('/vendor/maplibre-gl-worker.mjs');
   const shapes = await (await fetch(asset('areas'), { credentials: 'omit', referrerPolicy: 'no-referrer' })).json();
@@ -235,8 +243,12 @@ export async function createGlobe(container, { onSelect }) {
           [...points.features, ...areas.features].map((f) => [f.properties.areaId, f.properties.ids.split(' ')]),
         ),
       );
-      /** @type {import('maplibre-gl').GeoJSONSource} */ (map.getSource('events')).setData(points);
-      /** @type {import('maplibre-gl').GeoJSONSource} */ (map.getSource('eventAreas')).setData(areas);
+      // After WebGL context loss MapLibre drops its sources; the list remains
+      // the complete view, so degrading silently is correct (no page error).
+      const eventsSource = map.getSource('events');
+      const areasSource = map.getSource('eventAreas');
+      if (eventsSource) eventsSource.setData(points);
+      if (areasSource) areasSource.setData(areas);
     },
     focusArea(areaId) {
       move(ANCHORS[areaId] ? { center: ANCHORS[areaId], zoom: AREA_ZOOM[areaId] ?? 4.4 } : homeView(container));

@@ -1,8 +1,9 @@
 /**
- * Writes src/public/globe/{countries,labels,provinces,cities,areas}.json from Natural Earth 1:50m
- * (public domain). Countries come from world-atlas; provinces and cities from the Natural Earth
- * v5.1.2 release, downloaded once into tmp/geo and checked against the digests below.
- * Deterministic.
+ * Writes src/public/globe/{countries,labels,provinces,cities,areas}.json from Natural Earth
+ * (public domain). Countries come from world-atlas 110m (globe-scale detail; keeps the
+ * shipped globe inside its 900 KiB gzip budget); provinces and cities from the Natural
+ * Earth v5.1.2 50m release, downloaded once into tmp/geo and checked against the digests
+ * below, with provinces Douglas-Peucker-simplified. Deterministic.
  */
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -74,12 +75,47 @@ function ringStats(ring) {
   return area === 0 ? null : { area: Math.abs(area / 2), at: [x / (3 * area), y / (3 * area)] };
 }
 
-const topology = JSON.parse(readFileSync(resolve(ROOT, 'node_modules/world-atlas/countries-50m.json'), 'utf8'));
+function simplifyRing(ring, epsilon) {
+  if (!ring || ring.length < 4 || epsilon <= 0) return ring;
+  const keep = new Uint8Array(ring.length);
+  keep[0] = 1;
+  keep[ring.length - 1] = 1;
+  const stack = [[0, ring.length - 1]];
+  while (stack.length) {
+    const [first, last] = stack.pop();
+    const [ax, ay] = ring[first];
+    const [bx, by] = ring[last];
+    const dx = bx - ax;
+    const dy = by - ay;
+    const len = Math.hypot(dx, dy);
+    let maxDist = 0;
+    let index = -1;
+    for (let i = first + 1; i < last; i++) {
+      const [px, py] = ring[i];
+      const dist = len === 0 ? Math.hypot(px - ax, py - ay) : Math.abs(dy * px - dx * py + bx * ay - by * ax) / len;
+      if (dist > maxDist) {
+        maxDist = dist;
+        index = i;
+      }
+    }
+    if (maxDist > epsilon && index > 0) {
+      keep[index] = 1;
+      stack.push([first, index], [index, last]);
+    }
+  }
+  const out = ring.filter((_, i) => keep[i]);
+  return out.length >= 4 ? out : ring;
+}
+
+const topology = JSON.parse(readFileSync(resolve(ROOT, 'node_modules/world-atlas/countries-110m.json'), 'utf8'));
 const countries = [];
 const labels = [];
-const multiPolygon = (geometry) => {
+const multiPolygon = (geometry, epsilon = 0) => {
   const source = geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates;
-  return { type: 'MultiPolygon', coordinates: round(source.map((rings) => rings.map(unwrap))) };
+  return {
+    type: 'MultiPolygon',
+    coordinates: round(source.map((rings) => rings.map((r) => simplifyRing(unwrap(r), epsilon)))),
+  };
 };
 const shape = (geometry, properties = {}) => ({ type: 'Feature', properties, geometry });
 const areas = [];
@@ -104,7 +140,7 @@ for (const f of feature(topology, topology.objects.countries).features) {
 
 const provinces = [];
 for (const f of await naturalEarth('ne_50m_admin_1_states_provinces')) {
-  const geometry = multiPolygon(f.geometry);
+  const geometry = multiPolygon(f.geometry, 0.04);
   provinces.push(shape(geometry));
   for (const [areaId, code] of Object.entries(PROVINCE_AREAS)) {
     if (f.properties.iso_3166_2 === code) areas.push(shape(geometry, { areaId }));

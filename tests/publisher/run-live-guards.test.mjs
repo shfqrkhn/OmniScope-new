@@ -23,6 +23,7 @@ import {
   releasePublisherLock,
   reviewDueFor,
   runLiveDryRun,
+  runPublisherPurge,
   tipAssessableAt,
   verifyPriorManifestOnDisk,
 } from '../../publisher/run-live.mjs';
@@ -699,4 +700,44 @@ test('P2-3: packer drops structurally invalid decisions with partial coverage, n
   );
   assert.equal(packed.droppedDecisionCount, 9);
   assert.equal(packed.manifest.coverage[0].completeness, 'partial');
+});
+
+test('Purge: owner-confirmed epoch reset publishes sanitized baseline; unconfirmed/wrong confirm refused', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'omniscope-purge-'));
+  const real = globalThis.fetch;
+  try {
+    globalThis.fetch = async () => new Response('', { status: 404 });
+    await runLiveDryRun({ liveDir: dir, env: ACK });
+    const state1 = JSON.parse(readFileSync(join(dir, 'publisher-state.json'), 'utf8'));
+    assert.equal(state1.epoch, 0);
+    await assert.rejects(runPublisherPurge({ liveDir: dir, env: ACK }), /purge-epoch-1/);
+    await assert.rejects(
+      runPublisherPurge({ liveDir: dir, env: { ...ACK, OMNISCOPE_PURGE_CONFIRM: 'purge-epoch-9' } }),
+      /purge-epoch-1/,
+    );
+    const summary = await runPublisherPurge({
+      liveDir: dir,
+      env: { ...ACK, OMNISCOPE_PURGE_CONFIRM: 'purge-epoch-1' },
+    });
+    assert.equal(summary.epoch, 1);
+    assert.equal(summary.mode, 'purge');
+    const authority = JSON.parse(readFileSync(join(dir, 'public', 'authority.json'), 'utf8'));
+    assert.equal(authority.epoch, 1);
+    assert.equal(authority.state, 'active');
+    assert.equal(authority.epochChain.length, 1);
+    const manifest = JSON.parse(readFileSync(join(dir, 'public', 'current.json'), 'utf8'));
+    assert.equal(manifest.mode, 'purge');
+    assert.equal(manifest.epoch, 1);
+    assert.equal(manifest.prior, undefined);
+    const bundle = JSON.parse(readFileSync(join(dir, 'public', 'bundles', `${manifest.generation}.json`), 'utf8'));
+    assert.deepEqual(bundle.reports, []);
+    assert.equal(bundle.lessons.length, 12);
+    const state2 = JSON.parse(readFileSync(join(dir, 'publisher-state.json'), 'utf8'));
+    assert.equal(state2.epoch, 1);
+    assert.deepEqual(state2.priorReports, []);
+    assert.equal(existsSync(join(dir, 'publisher.lock')), false);
+  } finally {
+    globalThis.fetch = real;
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

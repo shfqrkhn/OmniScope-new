@@ -30,6 +30,80 @@ The following Omnevum-adjacent patterns **stay out** unless a future owner-appro
 - **Craft:** premium observable quality — typography, motion (reduced-motion honoured), globe-class visuals where they serve the job, instant offline behaviour, visible state, undo/confirmation discipline (MPES §4). Quality is demonstrated by browser QA, visual-diff baselines, and device evidence, not adjectives.
 - **Budgets:** constitution rule 4 targets (bundle, Lighthouse, cache) are reported always and must be met — or owner-accepted changed — before any public release. New capabilities may not regress the public-release perf gate silently; the receipt's `publicReleaseStatus` stays the arbiter.
 
+## Phase 0 classification (2026-12-30, for owner approval)
+
+Dispositions: `absorb` = build inside OmniScope invariants via §12 packet gates (phase noted); `link-out` = capability stays external (manual citation-copy exit only, MPES §6); `reject` = incompatible by design. `absorbed` = already embodied in OmniScope today. Inventory source: rc5 handover MPES §5 register (public Omnevum metadata read 2026-12-30; re-verify at packet entry).
+
+| Capability | Job | Disposition | Reason |
+|---|---|---|---|
+| DrizzleDiva | Weather world/nearby journey | absorb (Phase 1, patterns) | ECCC lane exists; forecast/model-time depth extends spine |
+| PlanePeeper | Flight layers | reject | Live ADS-B-style sharing/feed incompatible with transport invariant |
+| MusingMug | Journal prompts | link-out | Personal diary data; own-app job |
+| FlexxFiles | Workout set logging | link-out | Personal fitness log; own-data domain |
+| TickleTodo | Tasks/focus | link-out | Personal task data; native tools exist |
+| RootRoutine | Gardening/frost calendar | link-out | Locality data service job; no spine fit |
+| AgendaAnchor | Meeting facilitation | link-out | Work agenda domain |
+| MullMatrix | Decision matrix/evidence | absorb (Phase 1) | Directly extends Decision records (MPES §6) |
+| TripTapir | Travel packing lists | link-out | Episodic personal lists |
+| NestNewt | Home maintenance | link-out | Household asset domain |
+| FolderFlamingo | Emergency-kit checklist | link-out | Static checklist; reference content only |
+| BreatheBear | Paced breathing practice | link-out | Wellness timer; native apps own it |
+| SquatSquirrel | Graded running plan | link-out | Fitness coaching domain |
+| MemoirMarmot | Story organization | link-out | Family-history personal data |
+| StashSensei | Local budgets/scenarios | link-out | Financial personal data; regulation-sensitive |
+| BudgetBuffalo | Shared-cost splitting | reject | Multi-party shared ledger needs accounts/sync |
+| RefundRhino | Unit-price comparisons | link-out | Shopping utility; no spine fit |
+| PantryPanda | Stock/use-by tracking | link-out | Household inventory domain |
+| SpoonSpool | Ingredient-driven recipes | link-out | Recipe content/rights external |
+| ProjectPopQuiz | Exam-objective quizzes | absorb (Phase 1, pattern) | Quiz mechanics reuse for French/practice checks |
+| RatioRodeo | Worked accounting steps | link-out | Curriculum content domain |
+| TrialTrek | Concepts + checks | absorb (Phase 1) | Learn-adjacent; checks pattern fits practice spine |
+| DebtDial | Valuation models | reject | Financial-model liability; professional tool |
+| OutlierOutpost | Statistics visualization | link-out | Education viz domain |
+| ScrupleScale | Ethics case framework | link-out | Curriculum content |
+| PacketPicnic | Systems course | link-out | Curriculum content |
+| BargainBout | Negotiation/BATNA aids | link-out | Work-coaching domain |
+| BatchBrigade | Operations course | link-out | Curriculum content |
+| InfluenceInn | Org-behaviour course | link-out | Curriculum content |
+| PivotPassport | Strategy/marketing course | link-out | Curriculum content |
+| SpecSpinner | Traceability/procurement | link-out | Professional workflow tool |
+| ChangeChisel | Baseline/change drills | link-out | Professional workflow tool |
+| AmpAuditor | Energy-audit measures | link-out | Professional calculator domain |
+| MendMentor | Trade-study drills | link-out | Professional workflow tool |
+| DiagramDuel | Systems labs | link-out | Curriculum labs |
+| PlaylistProf | Learning shelf/spaced review | absorb (Phase 1, pattern) | Review mechanics adjacent to practice scheduling |
+| DrillDingo | French recall practice | absorbed | Is OmniScope private practice (R06) |
+| PageParrot | Reading practice | absorb (Phase 1) | Private practice variant, no microphone (pilot rule) |
+| TrimTuck | Local text conversion | absorb (Phase 2) | Local-only transform fits Tools phase |
+| IntelInsight | Provenance inspection | absorb (Phase 1) | Source/citation inspector extends evidence spine |
+| ChartChomp | Readable charts (no uploads) | absorb (Phase 2) | Local-data charts fit invariants |
+| PromptPantry | Prompt templates | link-out | Text library; no spine fit |
+| SourceSifter | Discovery with disposition | absorb (process) | Publisher-side intake method, not a product surface |
+| GaugeGoblin | Unit conversion | absorb (Phase 2) | Trivial local computation |
+| ChatterChips | AAC board | reject | Platform accessibility surface, OS-owned |
+| GrumbleGoose | Complaint-roadmap help | link-out | Government process content |
+| FileFalcon | Local transformations | absorb (Phase 2) | Local-only transforms fit invariants |
+| GizmoGecko | Gamepad diagnostics | link-out | Device-diagnostics niche |
+| BallotBadger | Comparative balloting | link-out | Civic-tool domain |
+| DiceDigest | Board-game discovery | link-out | External catalogue content |
+| MellowMuffle | Radio stations | reject | Third-party live media streaming |
+| RiffReady | Music-practice navigation | link-out | Score content rights external |
+| CastCrumbs Atlas | Cast-relationship graphs | reject | External API keys + entertainment metadata |
+| TuneTurtle | Ear drills | absorb (Phase 3) | Local WebAudio drills, no external content |
+| BuzzerBeaver | Tournament brackets | absorb (Phase 3) | Local rule-based bracket logic |
+| PuzzlePlatypus | Offline puzzles | absorb (Phase 3) | Local rule-based puzzles, original rules only |
+| DoodleDandy | Drawing canvas | absorb (Phase 3) | Local canvas; accessibility review required |
+| ElementalEon | Rule-based puzzle variants | absorb (Phase 3) | Local rules, original implementations only |
+| ClueCaboodle | Story/campaign aids | link-out | Creative-writing content domain |
+| YarnYeti | Branching/pass-along stories | link-out | Social pass-along needs sharing channel |
+| RetroReindeer | Ambient sound controls | link-out | Live audio content external |
+| Moved apps (StepSleuth, WidgetWhisperer, BatteryBingo, TowerTinkerer, LevelLore, FixtureFortune, Anatomy Armadillo, MindMoose, GenreGenie, BonjourBureaucrat, FizzFerret, SlySolve, TranscriptTidy, DitherDodo) | Library-bound reference/quiz jobs | link-out (group) | Reference holdings stay on the shelf; TranscriptTidy text-tool pattern may be absorbed Phase 2 with TrimTuck; BonjourBureaucrat French-exam pattern informs practice only |
+| Library guides (13), device quizzes (9), tables (4), recipes (2), notes (2) | Reference shelf content | link-out (group) | Content holdings with own rights; quiz mechanics pattern absorbable Phase 1 (see ProjectPopQuiz) |
+| Library bookmarklets (5) + userscripts (2) | Injected page scripts | reject | Script injection into other origins violates private-mode rules |
+| Hub extras: Holiday Hopper / Alarm Albatross | Native calendar/alarm | link-out | OS-native handoffs outside the app |
+| Hub extras: Legible Llama / Wall Walrus | Device reader / native clock | reject | OS platform surfaces |
+| Hub extras: pinning, recents, Today, appearance | Hub bookmark navigation | absorbed (pattern) | Embodied as OmniScope tabs/direct jumps (MPES §4) |
+
 ## Status
 
-Direction recorded 2026-12-30. No parity packet is authorized yet. Next step when the owner calls it: Phase 0 inventory + classification table for approval. Existing-product jobs remain with their current owners until a packet explicitly absorbs one (MPES §5).
+Direction recorded 2026-12-30; Phase 0 classification recorded above (2026-12-30) for owner approval. No parity packet is authorized yet. Existing-product jobs remain with their current owners until a packet explicitly absorbs one (MPES §5). Next step when the owner calls it: approve Phase 0, then packetize Phase 1 absorb candidates through §12 gates.

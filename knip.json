@@ -5,8 +5,7 @@
     "src/public/sw.js",
     "src/private/app.mjs",
     "publisher/adapters/nws-reserve.mjs",
-    "tests/**/*.test.mjs",
-    "tests/browser/storage-budget.mjs"
+    "tests/**/*.test.mjs"
   ],
   "project": [
     "src/**/*.mjs",

@@ -19,14 +19,14 @@ src/private/lessons.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original
 src/private/practice.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,3692e477b80207554e422f8eab7ea06578dc0f07ac9e8e04f5169982b66b95da
 src/private/runtime-lockdown.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,0ea2769b17479f8cfc8ac1f9f868e5c72d89ecb3239e1577fa9f70d0569e685d
 src/private/styles.css,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,83fd645b3cebde874e0e30d7ec36ab556155406582a80723194eb48f17af6500
-src/public/app.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,c74ac5d09412767171c57c6bfa3883b7f587b653bd029a02eaf38298271011b5
-src/public/globe/areas.json,Natural Earth via world-atlas 2.0.2,https://github.com/topojson/world-atlas,ISC,true,Made with Natural Earth (public domain),false,93e474bcb28b1db6f3c61695f38dc44e7ccae7138301ed43a8d0505738540ffb
+src/public/app.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,7c8b1abfcaf3a6d89fbcd5e386fe960229a5ccd3b72bb4da4871d5e2ebc88e97
+src/public/globe/areas.json,Natural Earth via world-atlas 2.0.2,https://github.com/topojson/world-atlas,ISC,true,Made with Natural Earth (public domain),false,5efc2d64c9fc926f20369f5b5520afd93d5c6f7297ef614516ea45b33213bf6c
 src/public/globe/cities.json,Natural Earth via world-atlas 2.0.2,https://github.com/topojson/world-atlas,ISC,true,Made with Natural Earth (public domain),false,90f45bdcb71b38de93ed1db0c2b71339a9bf4d6a8c536664746506da7f7a734f
-src/public/globe/countries.json,Natural Earth via world-atlas 2.0.2,https://github.com/topojson/world-atlas,ISC,true,Made with Natural Earth (public domain),false,b8597b0d40c065e1bbc3940043255e7fb219cfc3d1b70c7757c91b44547ab8a3
-src/public/globe/globe.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,698447ee23270b5e61a19eecb1b0d161bbbb0693db27b0b2d3c119c2960a4d61
-src/public/globe/labels.json,Natural Earth via world-atlas 2.0.2,https://github.com/topojson/world-atlas,ISC,true,Made with Natural Earth (public domain),false,7c9964d7c89cf2776e7a8aaf6273bed07745fcc829f9580edd7fa50b04104352
-src/public/globe/provinces.json,Natural Earth via world-atlas 2.0.2,https://github.com/topojson/world-atlas,ISC,true,Made with Natural Earth (public domain),false,9ffdc59601eb835df8ea3930d1f71fff1b0ee7e0513d47b3d193a593f5cd7f77
-src/public/index.html,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,ea91e6995397496d657a0bdcb2b0503e16710ba56adbc587674fcdae8597b4ce
+src/public/globe/countries.json,Natural Earth via world-atlas 2.0.2,https://github.com/topojson/world-atlas,ISC,true,Made with Natural Earth (public domain),false,501d221b58579508a409c06c4e24daf809594c6483404cc4c862879cf30dc7ec
+src/public/globe/globe.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,137b8987eb132d0b83547d6fc4b6909967a7303367f488d1cf794383c12f8b4e
+src/public/globe/labels.json,Natural Earth via world-atlas 2.0.2,https://github.com/topojson/world-atlas,ISC,true,Made with Natural Earth (public domain),false,00d8adc7eec8ff47d7d138b34fafed366246d3316af8f36f4c1022d890f82671
+src/public/globe/provinces.json,Natural Earth via world-atlas 2.0.2,https://github.com/topojson/world-atlas,ISC,true,Made with Natural Earth (public domain),false,24f0b3ffa7340efeacca26ccf9a0c71a4024c1b7d6c46c6697d707f8f86e3493
+src/public/index.html,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,7dbffb6dee4457098b89ae1f30e622edeb9fb4e0e4f295182538030531ef30cb
 src/public/manifest.webmanifest,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,2036d6fe680f5041cfe25cdc5a86fe4c3a15c7bdcdc8621a279b5013c14ab9ad
 src/public/pinned-key.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,01c22f47692ac4e54e3e13ffffc7c1eba0a8b59057464183f4a2c1b613787b10
 src/public/public/authority.json,OmniScope cleanroom,internal,MIT,true,OmniScope synthetic fixture envelope (non-production),true,e4e85a10c42a679b1b4be68926c06b236a6f33b94f21327608b06b08ebd47d03

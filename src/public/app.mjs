@@ -95,6 +95,20 @@ function showCards(reportIds) {
 
 const GENERATION_RE = /^[0-9a-f]{32}$/;
 
+// The globe is decoration over the complete card list (ADR-003): start it
+// after window load settles so its parse cost never blocks first briefing.
+// Assets are uniform SW-precached shell files; fetching is unchanged.
+function scheduleGlobe() {
+  if (globeStarted) return;
+  const kick = () => {
+    globalThis.setTimeout(() => {
+      void startGlobe();
+    }, 4500);
+  };
+  if (document.readyState === 'complete') kick();
+  else globalThis.addEventListener('load', kick, { once: true });
+}
+
 async function startGlobe() {
   if (globeStarted) return;
   globeStarted = true;
@@ -365,7 +379,7 @@ function renderProjected(manifest, bundle, nowIso) {
     ],
     areaMap,
   );
-  startGlobe();
+  scheduleGlobe();
 
   els.areaSelect.replaceChildren(
     ...bundle.areas.map((a) => {

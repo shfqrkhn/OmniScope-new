@@ -496,6 +496,50 @@ function loadPublisherState(liveDir) {
   return JSON.parse(readFileSync(STATE_FILE, 'utf8'));
 }
 
+function buildDrillSources(issued) {
+  return [
+    {
+      id: 'src_eccc',
+      label: 'ECCC MSC CAP (local live dry-run)',
+      allowedHosts: ['dd.weather.gc.ca', 'eccc-msc.github.io'],
+      isPrimaryAuthority: true,
+      reportingGranularity: 'subdivision',
+      rightsURL: 'https://eccc-msc.github.io/open-data/licence/readme_en/',
+      credit:
+        'Environment and Climate Change Canada (End-use Licence — local dry-run only). Redistribution rights pending owner sign-off; drill expiry only.',
+      checked: issued,
+      reviewDue: reviewDueFor('src_eccc', issued),
+      maxAgeSec: 86400,
+    },
+    {
+      id: 'src_tsunami',
+      label: 'NOAA NWS Tsunami Centers (local live dry-run)',
+      allowedHosts: ['www.tsunami.gov', 'www.weather.gov'],
+      isPrimaryAuthority: true,
+      reportingGranularity: 'world',
+      rightsURL: 'https://www.weather.gov/disclaimer',
+      credit:
+        'NOAA / National Weather Service Tsunami Warning System (local dry-run only). Redistribution rights pending owner sign-off; drill expiry only.',
+      checked: issued,
+      reviewDue: reviewDueFor('src_tsunami', issued),
+      maxAgeSec: 86400,
+    },
+    {
+      id: 'src_govuk',
+      label: 'GOV.UK News & Communications (local live dry-run)',
+      allowedHosts: ['www.gov.uk', 'content-api.publishing.service.gov.uk', 'www.nationalarchives.gov.uk'],
+      isPrimaryAuthority: true,
+      reportingGranularity: 'country',
+      rightsURL: 'https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/',
+      credit:
+        'GOV.UK — Open Government Licence v3 (local dry-run only). Redistribution rights pending owner sign-off; drill expiry only.',
+      checked: issued,
+      reviewDue: reviewDueFor('src_govuk', issued),
+      maxAgeSec: 86400,
+    },
+  ];
+}
+
 async function runLiveDryRunLocked({ liveDir = LIVE_DIR, env = process.env } = {}) {
   assertLiveDrillAllowed(env);
   const PUB_DIR = resolve(liveDir, 'public');
@@ -540,47 +584,7 @@ async function runLiveDryRunLocked({ liveDir = LIVE_DIR, env = process.env } = {
     fetchEcccOffice('CWTO', 'CA_ON', issued, retrieved),
   ]);
 
-  const sources = [
-    {
-      id: 'src_eccc',
-      label: 'ECCC MSC CAP (local live dry-run)',
-      allowedHosts: ['dd.weather.gc.ca', 'eccc-msc.github.io'],
-      isPrimaryAuthority: true,
-      reportingGranularity: 'subdivision',
-      rightsURL: 'https://eccc-msc.github.io/open-data/licence/readme_en/',
-      credit:
-        'Environment and Climate Change Canada (End-use Licence — local dry-run only). Redistribution rights pending owner sign-off; drill expiry only.',
-      checked: issued,
-      reviewDue: reviewDueFor('src_eccc', issued),
-      maxAgeSec: 86400,
-    },
-    {
-      id: 'src_tsunami',
-      label: 'NOAA NWS Tsunami Centers (local live dry-run)',
-      allowedHosts: ['www.tsunami.gov', 'www.weather.gov'],
-      isPrimaryAuthority: true,
-      reportingGranularity: 'world',
-      rightsURL: 'https://www.weather.gov/disclaimer',
-      credit:
-        'NOAA / National Weather Service Tsunami Warning System (local dry-run only). Redistribution rights pending owner sign-off; drill expiry only.',
-      checked: issued,
-      reviewDue: reviewDueFor('src_tsunami', issued),
-      maxAgeSec: 86400,
-    },
-    {
-      id: 'src_govuk',
-      label: 'GOV.UK News & Communications (local live dry-run)',
-      allowedHosts: ['www.gov.uk', 'content-api.publishing.service.gov.uk', 'www.nationalarchives.gov.uk'],
-      isPrimaryAuthority: true,
-      reportingGranularity: 'country',
-      rightsURL: 'https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/',
-      credit:
-        'GOV.UK — Open Government Licence v3 (local dry-run only). Redistribution rights pending owner sign-off; drill expiry only.',
-      checked: issued,
-      reviewDue: reviewDueFor('src_govuk', issued),
-      maxAgeSec: 86400,
-    },
-  ];
+  const sources = buildDrillSources(issued);
 
   const coverage = [
     {
@@ -991,7 +995,143 @@ export async function runLiveDryRun(opts = {}) {
   }
 }
 
+function writeLivePinnedKey(liveDir, signingKey) {
+  writeFileSync(
+    resolve(liveDir, 'pinned-key.mjs'),
+    `// Local live dry-run verification key (gitignored, non-production)\nexport const CLOCK_MODE = 'system';\nexport const FIXTURE_CLOCK_ISO = null;\nexport const PINNED_KEYS = Object.freeze({\n  ${JSON.stringify(signingKey.keyId)}: ${JSON.stringify(signingKey.publicKeyRaw.toString('hex'))},\n});\n`,
+    'utf8',
+  );
+}
+
+async function runPublisherPurgeLocked({ liveDir = LIVE_DIR, env = process.env } = {}) {
+  assertLiveDrillAllowed(env);
+  const PUB_DIR = resolve(liveDir, 'public');
+  const STATE_FILE = resolve(liveDir, 'publisher-state.json');
+  const prevState = loadPublisherState(liveDir);
+  const targetEpoch = prevState.epoch + 1;
+  if (env.OMNISCOPE_PURGE_CONFIRM !== `purge-epoch-${targetEpoch}`) {
+    throw new Error(
+      `Purge refused: set OMNISCOPE_PURGE_CONFIRM=purge-epoch-${targetEpoch} to confirm the owner-reviewed epoch reset from epoch ${prevState.epoch}`,
+    );
+  }
+  if (
+    prevState.priorGeneration &&
+    !verifyPriorManifestOnDisk(liveDir, prevState.priorGeneration, prevState.priorManifestHash)
+  ) {
+    throw new Error('Prior manifest missing or hash mismatch on disk; refusing purge from corrupt publisher state');
+  }
+  if (!existsSync(resolve(liveDir, 'signing-key.json')) && prevState.priorGeneration) {
+    throw new Error(
+      'Signing key missing after published generations; refusing silent rotation under the same keyId (restore the key file or rotate via owner act)',
+    );
+  }
+  mkdirSync(resolve(PUB_DIR, 'manifests'), { recursive: true });
+  mkdirSync(resolve(PUB_DIR, 'bundles'), { recursive: true });
+  const signingKey = loadOrCreateSigningKey(liveDir);
+
+  let issued = nowUtcSec(0);
+  if (prevState.epochChain.length > 0) {
+    const lastIssuedMs = Date.parse(prevState.epochChain[prevState.epochChain.length - 1].issued);
+    if (Date.parse(issued) <= lastIssuedMs) {
+      issued = new Date(lastIssuedMs + 1000).toISOString().replace('.000Z', 'Z');
+    }
+  }
+  const validUntil = new Date(Date.parse(issued) + 48 * 3600 * 1000).toISOString().replace('.000Z', 'Z');
+  const generation = String(prevState.generationSeq + 1).padStart(32, '0');
+  // Reserve the sequence before publishing anything (same rule as dry runs).
+  writePublisherState(STATE_FILE, { ...prevState, generationSeq: prevState.generationSeq + 1 });
+
+  const coverage = [
+    {
+      sourceId: 'src_eccc',
+      areaId: 'CA_QC',
+      domain: 'hazards',
+      checked: issued,
+      state: 'missing',
+      completeness: 'unknown',
+    },
+    {
+      sourceId: 'src_eccc',
+      areaId: 'CA_ON',
+      domain: 'hazards',
+      checked: issued,
+      state: 'missing',
+      completeness: 'unknown',
+    },
+    {
+      sourceId: 'src_tsunami',
+      areaId: 'W',
+      domain: 'hazards',
+      checked: issued,
+      state: 'missing',
+      completeness: 'unknown',
+    },
+    {
+      sourceId: 'src_govuk',
+      areaId: 'GB',
+      domain: 'publicAffairs',
+      checked: issued,
+      state: 'missing',
+      completeness: 'unknown',
+    },
+  ];
+  const packed = packGeneration({
+    spec: 'OS-1.0-rc8',
+    epoch: targetEpoch,
+    mode: 'purge',
+    generation,
+    issued,
+    validUntil,
+    areas: AREAS,
+    sources: buildDrillSources(issued),
+    coverage,
+    mandatoryGroups: [],
+    optionalGroups: [],
+    links: [],
+    lessons: [...BUNDLED_LESSONS],
+    decisions: [],
+    epochChainPrev: [],
+    epochChainComplete: true,
+    signingKey,
+  });
+  if (!packed.ok || packed.suspended) {
+    throw new Error(`Purge pack failed: ${packed.error ?? packed.authority?.suspensionReason ?? 'suspended'}`);
+  }
+
+  writeFileSync(resolve(PUB_DIR, 'bundles', `${generation}.json`), packed.bundleRaw, 'utf8');
+  writeFileSync(resolve(PUB_DIR, 'manifests', `${generation}.json`), packed.manifestRaw, 'utf8');
+  writeFileSync(resolve(PUB_DIR, 'authority.json'), packed.authorityRaw, 'utf8');
+  writeFileSync(resolve(PUB_DIR, 'current.json'), packed.manifestRaw, 'utf8');
+  writeLivePinnedKey(liveDir, signingKey);
+
+  writePublisherState(STATE_FILE, {
+    epoch: targetEpoch,
+    generationSeq: prevState.generationSeq + 1,
+    epochChain: packed.authority.epochChain,
+    epochChainComplete: true,
+    priorGeneration: generation,
+    priorManifestHash: sha256Hex(packed.manifestRaw),
+    priorReports: [],
+    priorAssessments: [],
+    capKeys: {},
+    govukDocs: {},
+  });
+  return { ok: true, purged: true, mode: 'purge', epoch: targetEpoch, generation, issued, validUntil, reportCount: 0 };
+}
+
+export async function runPublisherPurge(opts = {}) {
+  const liveDir = opts.liveDir ?? LIVE_DIR;
+  mkdirSync(liveDir, { recursive: true });
+  const lockPath = resolve(liveDir, 'publisher.lock');
+  const token = acquirePublisherLock(lockPath);
+  try {
+    return await runPublisherPurgeLocked({ liveDir, env: opts.env ?? process.env });
+  } finally {
+    releasePublisherLock(lockPath, token);
+  }
+}
+
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const summary = await runLiveDryRun();
+  const summary = process.argv.includes('--purge') ? await runPublisherPurge() : await runLiveDryRun();
   console.log(JSON.stringify(summary, null, 2));
 }
