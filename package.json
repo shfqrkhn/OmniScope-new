@@ -28,7 +28,9 @@
     "test:p2": "node --test tests/schema3/*.test.mjs tests/client/*.test.mjs tests/publisher/*.test.mjs",
     "test:p5": "node --test tests/privacy/*.test.mjs",
     "test:p6": "node --test tests/private/*.test.mjs",
-    "test:e2e": "node --test tests/e2e/*.test.mjs"
+    "test:e2e": "node --test tests/e2e/*.test.mjs",
+    "verify:reproducible": "node tools/verify-reproducible.mjs",
+    "evidence": "node tools/build-evidence.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.11",
@@ -50,6 +52,7 @@
     "maplibre-gl": "6.22.0"
   },
   "overrides": {
-    "@maplibre/maplibre-gl-style-spec": "27.5.0"
+    "@maplibre/maplibre-gl-style-spec": "27.5.0",
+    "qs": "6.16.3"
   }
 }

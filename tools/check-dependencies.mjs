@@ -3,9 +3,9 @@
 const EXACT = /^\d+\.\d+\.\d+$/;
 const MIN_AGE_MS = 14 * 24 * 3600 * 1000;
 
-// Every direct dependency, plus everything installed for runtime.
+// Every direct dependency and override, plus everything installed for runtime.
 function requiredPackages(pkg, lock) {
-  const direct = { ...pkg.dependencies, ...pkg.devDependencies };
+  const direct = { ...pkg.dependencies, ...pkg.devDependencies, ...pkg.overrides };
   const found = [];
   for (const [path, entry] of Object.entries(lock.packages)) {
     if (!path) continue;
@@ -30,7 +30,7 @@ export function checkDependencies(pkg, lock, csv, today) {
         return [`${name}@${version}`, { licence, released }];
       }),
   );
-  const direct = { ...pkg.dependencies, ...pkg.devDependencies };
+  const direct = { ...pkg.dependencies, ...pkg.devDependencies, ...pkg.overrides };
   for (const [name, spec] of Object.entries(direct)) {
     if (!EXACT.test(spec)) errors.push(`${name}: ${spec} is not an exact version`);
   }

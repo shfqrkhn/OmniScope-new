@@ -24,6 +24,7 @@
     "/pinned-key.mjs": ["./src/public/pinned-key.mjs"],
     "/vendor/*": ["./node_modules/maplibre-gl/dist/*"]
   },
+  "ignoreBinaries": ["osv-scanner"],
   "ignoreDependencies": [
     "axe-core",
     "@stryker-mutator/core",

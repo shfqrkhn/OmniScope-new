@@ -38,13 +38,12 @@ function toVercelJson(headerObj) {
   )}\n`;
 }
 
-export function buildDualOriginRelease({ isLive = false } = {}) {
+export function buildDualOriginRelease({ isLive = false, distDir = resolve(ROOT, 'dist') } = {}) {
   const dataRoot = isLive ? resolve(ROOT, '.live') : resolve(ROOT, 'src/public');
   if (!existsSync(resolve(dataRoot, 'public/authority.json'))) {
     throw new Error(`Missing authority.json under ${dataRoot}/public/`);
   }
 
-  const distDir = resolve(ROOT, 'dist');
   const pubOut = resolve(distDir, 'public-site');
   const privOut = resolve(distDir, 'private-site');
   rmSync(pubOut, { recursive: true, force: true });

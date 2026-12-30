@@ -1,0 +1,10 @@
+# Accepted findings. Each needs a reason and a date to look again; a finding not listed fails `npm run evidence`.
+[[IgnoredVulns]]
+id = "GHSA-c859-jr93-m5j4"
+ignoreUntil = 2027-03-30
+reason = "minimatch is used only by the mutation tester on this repository's own file patterns; it is not shipped. Fixed only in a new major the tester does not declare."
+
+[[IgnoredVulns]]
+id = "GHSA-g3hv-75wg-m249"
+ignoreUntil = 2027-03-30
+reason = "Same package and use as above: the patterns are this repository's own."

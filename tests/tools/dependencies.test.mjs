@@ -25,6 +25,13 @@ test('an unrecorded package, a changed licence and a new release are rejected', 
   assert.match(errors(pkg, lock, csv.replace('2026-01-01', '2026-12-20')), /younger than 14 days/);
 });
 
+test('an overridden version must be recorded and old enough', () => {
+  const p = { ...pkg, overrides: { b: '2.0.0' } };
+  const l = { packages: { ...lock.packages, 'node_modules/b': { version: '2.0.0', license: 'MIT', dev: true } } };
+  assert.match(errors(p, l, csv), /b@2\.0\.0: installed version is not recorded/);
+  assert.match(errors(p, l, `${csv}b,2.0.0,MIT,2026-12-20,transitive\n`), /b@2\.0\.0: release is younger/);
+});
+
 test('the repository passes', () => {
   const found = checkDependencies(
     JSON.parse(read('package.json')),

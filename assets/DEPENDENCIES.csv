@@ -38,3 +38,4 @@ topojson-client,3.1.0,ISC,2019-11-06,dev
 typescript,7.0.2,Apache-2.0,2026-07-08,dev
 world-atlas,2.0.2,ISC,2019-09-05,dev
 zustand,5.1.1,MIT,2026-12-22,transitive
+qs,6.16.3,BSD-3-Clause,2026-12-10,transitive
