@@ -11,7 +11,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BUNDLED_LESSONS } from '../src/private/lessons.mjs';
-import { classifyEcccHourStatus, parseEcccCapXml } from './adapters/eccc-cap.mjs';
+import { classifyEcccHourStatus, linkCapEntries, parseEcccCapXml } from './adapters/eccc-cap.mjs';
 import { normalizeGovUkContent } from './adapters/govuk.mjs';
 import { parseTsunamiAtomXml } from './adapters/tsunami-atom.mjs';
 import { packGeneration } from './pack.mjs';
@@ -19,9 +19,6 @@ import { scoreGovUk, scoreTsunami } from './rubric.mjs';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const LIVE_DIR = resolve(ROOT, '.live');
-const PUB_DIR = resolve(LIVE_DIR, 'public');
-const KEY_FILE = resolve(LIVE_DIR, 'signing-key.json');
-const STATE_FILE = resolve(LIVE_DIR, 'publisher-state.json');
 
 const AREAS = [
   { id: 'W', label: 'World', level: 'world' },
@@ -44,8 +41,9 @@ function sha256Hex(str) {
   return crypto.createHash('sha256').update(str, 'utf8').digest('hex');
 }
 
-function loadOrCreateSigningKey() {
-  mkdirSync(LIVE_DIR, { recursive: true });
+function loadOrCreateSigningKey(liveDir) {
+  mkdirSync(liveDir, { recursive: true });
+  const KEY_FILE = resolve(liveDir, 'signing-key.json');
   if (existsSync(KEY_FILE)) {
     const saved = JSON.parse(readFileSync(KEY_FILE, 'utf8'));
     const privateKey = crypto.createPrivateKey(saved.privateKeyPem);
@@ -273,7 +271,7 @@ async function fetchEcccOffice(office, areaId, issued, retrieved) {
         }
         const r = parsed.report;
         if (Date.parse(r.published) <= Date.parse(retrieved) && Date.parse(r.expires) > Date.parse(issued)) {
-          reports.push({ report: r, officialOptions: parsed.officialOptions || [] });
+          reports.push({ ...parsed, officialOptions: parsed.officialOptions || [] });
         }
       } catch (err) {
         partial = true;
@@ -286,7 +284,8 @@ async function fetchEcccOffice(office, areaId, issued, retrieved) {
   }
 }
 
-function loadPublisherState() {
+function loadPublisherState(liveDir) {
+  const STATE_FILE = resolve(liveDir, 'publisher-state.json');
   if (!existsSync(STATE_FILE)) {
     return {
       epoch: 0,
@@ -302,12 +301,14 @@ function loadPublisherState() {
   return JSON.parse(readFileSync(STATE_FILE, 'utf8'));
 }
 
-export async function runLiveDryRun() {
+export async function runLiveDryRun({ liveDir = LIVE_DIR } = {}) {
+  const PUB_DIR = resolve(liveDir, 'public');
+  const STATE_FILE = resolve(liveDir, 'publisher-state.json');
   mkdirSync(resolve(PUB_DIR, 'manifests'), { recursive: true });
   mkdirSync(resolve(PUB_DIR, 'bundles'), { recursive: true });
 
-  const signingKey = loadOrCreateSigningKey();
-  const prevState = loadPublisherState();
+  const signingKey = loadOrCreateSigningKey(liveDir);
+  const prevState = loadPublisherState(liveDir);
 
   const retrieved = nowUtcSec(-2);
   let issued = nowUtcSec(0);
@@ -416,12 +417,37 @@ export async function runLiveDryRun() {
     return false;
   };
 
+  // ECCC updates and cancellations join the chain they reference, in this run or an earlier one.
+  const capKeys = prevState.capKeys ?? {};
+  const cap = linkCapEntries(
+    prevState.priorReports.filter((r) => capKeys[r.id]).map((r) => ({ report: r, referenceKey: capKeys[r.id] })),
+    [...ecccQc.reports, ...ecccOn.reports],
+  );
+  for (const entry of cap.held) {
+    for (const row of coverage) {
+      if (row.sourceId === entry.report.sourceId && row.state === 'ok') row.completeness = 'partial';
+    }
+  }
+
   // Carry forward still-in-time prior reports & assessments verbatim (anti-resurrection & immutability).
   const mandatoryReports = [];
   const mandatoryAssessments = [];
   const carriedChainKeys = new Set();
   const carriedReportIds = new Set();
   const priorAsmtByRep = new Map(prevState.priorAssessments.map((a) => [a.reportId, a]));
+
+  const chainKeyOf = (r) => `${r.eventId}\0${r.originId}`;
+  const allChained = [...prevState.priorReports, ...cap.linked.map((e) => e.report)];
+  const superseded = new Set(allChained.map((r) => r.supersedesId).filter(Boolean));
+  // A chain is retired only once every revision is out of time (MPES §6).
+  const liveEvents = new Set(
+    allChained
+      .filter((r) => {
+        const src = srcById.get(r.sourceId);
+        return src && issuedMs < Math.min(Date.parse(r.expires), Date.parse(r.retrieved) + src.maxAgeSec * 1000);
+      })
+      .map(chainKeyOf),
+  );
 
   for (const r of prevState.priorReports) {
     const src = srcById.get(r.sourceId);
@@ -431,11 +457,11 @@ export async function runLiveDryRun() {
       Date.parse(src.reviewDue),
       Date.parse(r.retrieved) + src.maxAgeSec * 1000,
     );
-    if (issuedMs < cutoff) {
+    if (issuedMs < cutoff || liveEvents.has(chainKeyOf(r))) {
       mandatoryReports.push(r);
       carriedChainKeys.add(`${r.eventId}\0${r.originId}`);
       carriedReportIds.add(r.id);
-      if (r.issuerState === 'active') {
+      if (r.issuerState === 'active' && !superseded.has(r.id)) {
         const oldAsmt = priorAsmtByRep.get(r.id);
         const isCovered = r.areaIds.every((aId) => isAreaCovered(r.sourceId, aId, r.domain));
         if (oldAsmt && Date.parse(oldAsmt.until) > issuedMs && (oldAsmt.basis !== 'authority' || isCovered)) {
@@ -460,8 +486,7 @@ export async function runLiveDryRun() {
 
   // Admit newly fetched reports as optional dependency groups, deduplicating against carried chains & IDs.
   const freshEntries = [
-    ...ecccQc.reports,
-    ...ecccOn.reports,
+    ...cap.linked,
     ...tsunami.reports.map((report) => ({ report, officialOptions: [] })),
     ...govuk.reports.map((report) => ({ report, officialOptions: [] })),
   ];
@@ -472,10 +497,11 @@ export async function runLiveDryRun() {
 
   for (const { report: r, officialOptions } of freshEntries) {
     const ck = `${r.eventId}\0${r.originId}`;
-    if (seenFreshChains.has(ck) || seenFreshIds.has(r.id)) continue;
+    const chained = r.revision > 1 || superseded.has(r.id);
+    if ((seenFreshChains.has(ck) && !chained) || seenFreshIds.has(r.id)) continue;
     const isCovered = r.areaIds.every((aId) => isAreaCovered(r.sourceId, aId, r.domain));
     const asmt =
-      r.issuerState === 'active'
+      r.issuerState === 'active' && !superseded.has(r.id)
         ? [
             {
               id: `asmt_${sha256Hex(`${r.id}|${issued}`).slice(0, 16)}`,
@@ -491,12 +517,19 @@ export async function runLiveDryRun() {
             },
           ]
         : [];
-    optionalGroups.push({ reports: [r], assessments: asmt });
+    if (chained) {
+      // A dropped revision would break its chain, so these are not optional.
+      mandatoryReports.push(r);
+      mandatoryAssessments.push(...asmt);
+    } else {
+      optionalGroups.push({ reports: [r], assessments: asmt });
+    }
     seenFreshChains.add(ck);
     seenFreshIds.add(r.id);
 
     if (
       r.issuerState === 'active' &&
+      !superseded.has(r.id) &&
       isCovered &&
       r.impact >= 2 &&
       officialOptions.length > 0 &&
@@ -549,7 +582,7 @@ export async function runLiveDryRun() {
 
   writeFileSync(resolve(PUB_DIR, 'authority.json'), packed.authorityRaw, 'utf8');
   writeFileSync(
-    resolve(LIVE_DIR, 'pinned-key.mjs'),
+    resolve(liveDir, 'pinned-key.mjs'),
     `// Local live dry-run verification key (gitignored, non-production)\nexport const CLOCK_MODE = 'system';\nexport const FIXTURE_CLOCK_ISO = null;\nexport const PINNED_KEYS = Object.freeze({\n  ${JSON.stringify(signingKey.keyId)}: ${JSON.stringify(signingKey.publicKeyRaw.toString('hex'))},\n});\n`,
     'utf8',
   );
@@ -569,6 +602,11 @@ export async function runLiveDryRun() {
       priorManifestHash: manifestHash,
       priorReports: packed.bundle.reports,
       priorAssessments: packed.bundle.assessments,
+      capKeys: Object.fromEntries(
+        [...Object.entries(capKeys), ...cap.linked.map((e) => [e.report.id, e.referenceKey])].filter(([id]) =>
+          packed.bundle.reports.some((r) => r.id === id),
+        ),
+      ),
     };
     writeFileSync(STATE_FILE, JSON.stringify(nextState, null, 2), 'utf8');
   }
@@ -584,9 +622,10 @@ export async function runLiveDryRun() {
     bundleBytes: packed.suspended ? 0 : packed.manifest.bundleBytes,
     reportCount: packed.suspended ? 0 : packed.bundle.reports.length,
     coverage,
+    held: cap.held.map((e) => e.report.url),
     diagnostics: [...govuk.diagnostics, ...tsunami.diagnostics, ...ecccQc.diagnostics, ...ecccOn.diagnostics],
   };
-  writeFileSync(resolve(LIVE_DIR, 'last-run-summary.json'), JSON.stringify(summary, null, 2), 'utf8');
+  writeFileSync(resolve(liveDir, 'last-run-summary.json'), JSON.stringify(summary, null, 2), 'utf8');
   return summary;
 }
 

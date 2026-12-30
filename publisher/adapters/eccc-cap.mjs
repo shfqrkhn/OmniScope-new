@@ -261,3 +261,35 @@ export function resolveCapChain(entries) {
   const tip = reports.at(-1);
   return { ok: true, reports, active: tip.issuerState === 'active' ? tip : undefined };
 }
+
+// Join fresh CAP messages to the alerts they name, across runs (`known`) and within one. An Update
+// or Cancel becomes the next revision of the tip it references. A message naming only superseded or
+// cancelled revisions is held, so no run publishes a fork. One naming nothing known stands alone.
+export function linkCapEntries(known, entries) {
+  const byKey = new Map(known.map((k) => [k.referenceKey, k.report]));
+  const tips = new Map();
+  for (const { report } of known) {
+    if (!(tips.get(report.eventId)?.revision > report.revision)) tips.set(report.eventId, report);
+  }
+  const ids = new Set(known.map((k) => k.report.id));
+  const linked = [];
+  const held = [];
+  const ordered = [...entries].sort((a, b) => Date.parse(a.report.published) - Date.parse(b.report.published));
+  for (const entry of ordered) {
+    if (ids.has(entry.report.id)) continue;
+    const named = entry.msgType === 'Alert' ? [] : entry.references.map((ref) => byKey.get(ref)).filter(Boolean);
+    const previous = named.find((r) => tips.get(r.eventId) === r && r.issuerState !== 'withdrawn');
+    if (named.length > 0 && (!previous || entry.report.published <= previous.published)) {
+      held.push(entry);
+      continue;
+    }
+    const report = previous
+      ? { ...entry.report, eventId: previous.eventId, revision: previous.revision + 1, supersedesId: previous.id }
+      : entry.report;
+    ids.add(report.id);
+    byKey.set(entry.referenceKey, report);
+    tips.set(report.eventId, report);
+    linked.push({ ...entry, report });
+  }
+  return { linked, held };
+}
