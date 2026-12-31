@@ -80,6 +80,24 @@
           <button id="btn-erase" type="button">Erase all private data</button>
         </div>
       </div>
+
+      <div class="card">
+        <h3>Decision ranking (session only)</h3>
+        <p class="meta">Enter up to 12 options, one per line, then choose the better option in each pair. Nothing is saved or sent anywhere.</p>
+        <label for="rank-options">Options (one per line)</label>
+        <textarea id="rank-options" rows="4" autocomplete="off" spellcheck="false"></textarea>
+        <div class="btn-row">
+          <button id="btn-rank-start" type="button">Start ranking</button>
+        </div>
+        <p id="rank-progress" class="meta"></p>
+        <p id="rank-pair" class="prompt-text"></p>
+        <div class="btn-row">
+          <button id="btn-rank-a" type="button">Choose first</button>
+          <button id="btn-rank-b" type="button">Choose second</button>
+        </div>
+        <p id="rank-summary" class="meta" role="status" aria-live="polite"></p>
+        <ol id="rank-results"></ol>
+      </div>
     </section>
 
     <section id="view-place" aria-labelledby="h-place" hidden>

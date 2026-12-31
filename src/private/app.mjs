@@ -7,6 +7,7 @@ import { lockDownPrivateNetwork } from './runtime-lockdown.mjs';
 
 lockDownPrivateNetwork(globalThis);
 
+import { pairwiseSchedule, rankOptions } from '/domain/decision-rank.mjs';
 import { commitStagedRestore, encryptPrivateExport, stageEncryptedRestore } from '/lib/crypto-backup.mjs';
 import { BUNDLED_LESSONS } from '/lib/lessons.mjs';
 import {
@@ -43,6 +44,10 @@ let importedManifest = null;
 let importedBundle = null;
 let importedClockIso = null;
 let provenanceToken = 0;
+let rankPairs = [];
+let rankComparisons = [];
+let rankOptionsList = [];
+let rankIndex = 0;
 let importedAuthorityRaw = null;
 let importedManifestRaw = null;
 let importedBundleRaw = null;
@@ -203,6 +208,14 @@ const els = {
   btnInspectProvenance: /** @type {HTMLButtonElement} */ (document.getElementById('btn-inspect-provenance')),
   provenanceSummary: document.getElementById('provenance-summary'),
   provenanceResults: document.getElementById('provenance-results'),
+  rankOptions: /** @type {HTMLTextAreaElement} */ (document.getElementById('rank-options')),
+  btnRankStart: /** @type {HTMLButtonElement} */ (document.getElementById('btn-rank-start')),
+  btnRankA: /** @type {HTMLButtonElement} */ (document.getElementById('btn-rank-a')),
+  btnRankB: /** @type {HTMLButtonElement} */ (document.getElementById('btn-rank-b')),
+  rankPair: document.getElementById('rank-pair'),
+  rankProgress: document.getElementById('rank-progress'),
+  rankSummary: document.getElementById('rank-summary'),
+  rankResults: document.getElementById('rank-results'),
   privatePlaceList: document.getElementById('private-place-list'),
   privatePlaceContext: document.getElementById('private-place-context'),
   passphrase: /** @type {HTMLInputElement} */ (document.getElementById('backup-passphrase')),
@@ -456,6 +469,17 @@ function clearTransientInputs() {
   els.draftInput.value = '';
   els.passphrase.value = '';
   els.restoreFile.value = '';
+  els.rankOptions.value = '';
+  rankPairs = [];
+  rankComparisons = [];
+  rankOptionsList = [];
+  rankIndex = 0;
+  els.rankPair.textContent = '';
+  els.rankProgress.textContent = '';
+  els.rankSummary.textContent = '';
+  els.rankResults.replaceChildren();
+  els.btnRankA.textContent = 'Choose first';
+  els.btnRankB.textContent = 'Choose second';
   importedAuthorityRaw = null;
   importedManifestRaw = null;
   importedBundleRaw = null;
@@ -536,6 +560,67 @@ globalThis.addEventListener?.('storage', (ev) => {
   atomicStore.replaceAtomic({ preferences: state.preferences, practice: state.practice });
   renderAll();
 });
+
+function renderRankStep() {
+  if (rankIndex >= rankPairs.length) {
+    els.rankPair.textContent = '';
+    els.rankProgress.textContent = '';
+    const result = rankOptions(rankOptionsList, rankComparisons);
+    if ('error' in result) {
+      els.rankSummary.textContent = 'Ranking unavailable: check the option list (1-12 distinct options).';
+      return;
+    }
+    els.rankSummary.textContent = 'Ranking complete.';
+    els.rankResults.replaceChildren(
+      ...result.ranked.map((r, i) => {
+        const li = document.createElement('li');
+        li.textContent = `${i + 1}. ${r.option} (${r.wins} win${r.wins === 1 ? '' : 's'})`;
+        return li;
+      }),
+    );
+    return;
+  }
+  const pair = rankPairs[rankIndex];
+  els.rankPair.textContent = `${pair.a} vs ${pair.b}`;
+  els.rankProgress.textContent = `Pair ${rankIndex + 1} of ${rankPairs.length}`;
+  els.btnRankA.textContent = pair.a;
+  els.btnRankB.textContent = pair.b;
+}
+
+els.btnRankStart.addEventListener('click', () => {
+  const options = els.rankOptions.value
+    .split('\n')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const schedule = pairwiseSchedule(options);
+  rankPairs = [];
+  rankComparisons = [];
+  rankOptionsList = [];
+  rankIndex = 0;
+  els.rankResults.replaceChildren();
+  if ('error' in schedule) {
+    els.rankPair.textContent = '';
+    els.rankProgress.textContent = '';
+    els.btnRankA.textContent = 'Choose first';
+    els.btnRankB.textContent = 'Choose second';
+    els.rankSummary.textContent = 'Ranking unavailable: check the option list (1-12 distinct options).';
+    return;
+  }
+  rankOptionsList = options;
+  rankPairs = schedule.pairs;
+  els.rankSummary.textContent = 'Ranking in progress: choose the better option for each pair.';
+  renderRankStep();
+});
+
+const chooseRankWinner = (/** @type {boolean} */ pickFirst) => () => {
+  if (rankIndex >= rankPairs.length) return;
+  const pair = rankPairs[rankIndex];
+  rankComparisons.push({ a: pair.a, b: pair.b, winner: pickFirst ? pair.a : pair.b });
+  rankIndex++;
+  renderRankStep();
+};
+els.btnRankA.addEventListener('click', chooseRankWinner(true));
+els.btnRankB.addEventListener('click', chooseRankWinner(false));
 
 els.btnInspectProvenance.addEventListener('click', async () => {
   els.provenanceSummary.textContent = '';
