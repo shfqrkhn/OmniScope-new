@@ -82,13 +82,17 @@ function base64UrlToBytes(str) {
   return out;
 }
 
+const WEBCRYPTO_UNAVAILABLE = 'WebCrypto unavailable (Ed25519 verification unsupported in this browser)';
+
 export async function sha256HexWeb(textOrBytes) {
+  if (!globalThis.crypto?.subtle) throw new Error(WEBCRYPTO_UNAVAILABLE);
   const data = typeof textOrBytes === 'string' ? textEncoder.encode(textOrBytes) : textOrBytes;
   const digest = await globalThis.crypto.subtle.digest('SHA-256', data);
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
 export async function verifyAuthorityWebCrypto(rawJson, pinnedRawHexKeys, nowIso, opts = {}) {
+  if (!globalThis.crypto?.subtle) return { ok: false, error: WEBCRYPTO_UNAVAILABLE };
   const parsed = parseStrictJson(rawJson, MAX_AUTHORITY_BYTES);
   if (!parsed.ok) return { ok: false, error: `AuthorityStatement parse failed: ${parsed.error}` };
   const stmt = parsed.value;
@@ -193,7 +197,7 @@ export async function verifyAuthorityWebCrypto(rawJson, pinnedRawHexKeys, nowIso
   const pubBytes = new Uint8Array(32);
   for (let i = 0; i < 32; i++) pubBytes[i] = parseInt(pubHex.slice(i * 2, i * 2 + 2), 16);
 
-  const key = await globalThis.crypto.subtle.importKey('raw', pubBytes, { name: 'Ed25519' }, false, ['verify']);
+  let key;
   const copy = { ...stmt };
   delete copy.signature;
   const preimage = textEncoder.encode(AUTHORITY_PREFIX + canonicalizeJcs(copy));
@@ -201,7 +205,13 @@ export async function verifyAuthorityWebCrypto(rawJson, pinnedRawHexKeys, nowIso
   if (sigBytes.byteLength !== 64) {
     return { ok: false, error: 'Decoded Ed25519 signature must be 64 bytes' };
   }
-  const valid = await globalThis.crypto.subtle.verify({ name: 'Ed25519' }, key, sigBytes, preimage);
+  let valid;
+  try {
+    key = await globalThis.crypto.subtle.importKey('raw', pubBytes, { name: 'Ed25519' }, false, ['verify']);
+    valid = await globalThis.crypto.subtle.verify({ name: 'Ed25519' }, key, sigBytes, preimage);
+  } catch {
+    return { ok: false, error: WEBCRYPTO_UNAVAILABLE };
+  }
   if (!valid) return { ok: false, error: 'Web Crypto Ed25519 signature verification failed' };
 
   // Clock skew & freshness strictly AFTER Ed25519 signature is verified.

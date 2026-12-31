@@ -46,10 +46,17 @@ function isPlausibleSchema3Cache(c) {
       return false;
     if (typeof c.currentBundle !== 'object' || Array.isArray(c.currentBundle)) return false;
     if (!Array.isArray(c.currentBundle.reports) || !Array.isArray(c.currentBundle.assessments)) return false;
-    // Cross-field identity: scalars must describe the cached manifest (P2-6).
+    // Cross-field identity: scalars must describe the cached manifest (P2-6),
+    // and every cached manifest must carry the fields projection dereferences
+    // (qqz V1: a manifest without issued/sources or a bundle without areas
+    // previously passed plausibility and crashed cold offline rendering).
+    if (typeof c.currentManifest.issued !== 'string' || !Number.isFinite(parseUtcSec(c.currentManifest.issued)))
+      return false;
+    if (!Array.isArray(c.currentManifest.sources) || !Array.isArray(c.currentBundle.areas)) return false;
     if (c.currentBundle.generation !== c.currentManifest.generation) return false;
-    if (c.currentGeneration !== null && c.currentGeneration !== c.currentManifest.generation) return false;
-    if (c.currentIssued !== null && c.currentIssued !== c.currentManifest.issued) return false;
+    if (c.currentGeneration !== c.currentManifest.generation) return false;
+    if (c.currentIssued !== c.currentManifest.issued) return false;
+    if (typeof c.currentManifestSha256 !== 'string' || !/^[0-9a-f]{64}$/.test(c.currentManifestSha256)) return false;
   }
   return true;
 }
@@ -61,20 +68,24 @@ export function migrateLegacyCache(legacyCache) {
   if (!legacyCache || typeof legacyCache !== 'object') {
     return { quarantined: false, state: createClientState() };
   }
+  // Quarantined state carries pending=true (qqz V2): the fresh state's
+  // zeroed anti-rollback floor must not be silently trusted — offline stays
+  // blocked ('Pending trusted recovery') until a verified refresh commits.
+  const quarantinedState = () => ({ ...createClientState(), pending: true });
   if (legacyCache.schema === 1 || legacyCache.schema === 2) {
     return {
       quarantined: true,
       requiresTrustedBaseline: true,
-      state: createClientState(),
+      state: quarantinedState(),
     };
   }
   if (legacyCache.schema === 3) {
     if (!isPlausibleSchema3Cache(legacyCache)) {
-      return { quarantined: true, requiresTrustedBaseline: true, state: createClientState() };
+      return { quarantined: true, requiresTrustedBaseline: true, state: quarantinedState() };
     }
     return { quarantined: false, state: { ...legacyCache } };
   }
-  return { quarantined: true, requiresTrustedBaseline: true, state: createClientState() };
+  return { quarantined: true, requiresTrustedBaseline: true, state: quarantinedState() };
 }
 
 export function createClientState() {

@@ -253,34 +253,20 @@ export function expectedProvenanceMeta(rel) {
  * Shipped asset provenance ledger covering 100% of files shipped into dist/public-site
  * and dist/private-site (mapped back to their canonical source files + dist output).
  */
-export function verifyProvenanceLedger({ write = false, rootDir = ROOT } = {}) {
-  const header =
-    'assetPath,creatorOrTool,sourceUrl,licenceSpdx,commercialRightsVerified,attributionText,aiAssistedFlag,sha256';
-  const provPath = resolve(rootDir, 'assets/PROVENANCE.csv');
-  const entries = expectedLedgerEntries(rootDir);
-  const uniquePaths = [...entries.keys()].sort();
+const PROVENANCE_HEADER =
+  'assetPath,creatorOrTool,sourceUrl,licenceSpdx,commercialRightsVerified,attributionText,aiAssistedFlag,sha256';
 
-  if (write) {
-    const rows = [header];
-    for (const rel of uniquePaths) {
-      const sha = entries.get(rel);
-      const m = expectedProvenanceMeta(rel);
-      rows.push(
-        `${rel},${m.creatorOrTool},${m.sourceUrl},${m.licenceSpdx},${m.commercialRightsVerified},${m.attributionText},${m.aiAssistedFlag},${sha}`,
-      );
-    }
-    mkdirSync(resolve(rootDir, 'assets'), { recursive: true });
-    writeFileSync(provPath, `${rows.join('\n')}\n`, 'utf8');
-  }
-
-  if (!existsSync(provPath)) {
-    return { ok: false, error: 'Missing assets/PROVENANCE.csv' };
-  }
-  const lines = readFileSync(provPath, 'utf8').replace(/\r\n/g, '\n').trim().split('\n');
-  if (lines[0] !== header) {
+/**
+ * Parse + validate ledger CSV text (qqz P1-5b): every row's metadata must
+ * match the pinned expectation and each assetPath may appear exactly once —
+ * a duplicated row must not shadow an earlier bad SHA.
+ */
+export function parseProvenanceCsv(text) {
+  const lines = text.replace(/\r\n/g, '\n').trim().split('\n');
+  if (lines[0] !== PROVENANCE_HEADER) {
     return { ok: false, error: 'assets/PROVENANCE.csv header mismatch' };
   }
-  const recorded = new Map();
+  const rows = new Map();
   for (let i = 1; i < lines.length; i++) {
     const cols = lines[i].split(',');
     if (cols.length !== 8) return { ok: false, error: `Malformed provenance row ${i + 1}` };
@@ -299,8 +285,44 @@ export function verifyProvenanceLedger({ write = false, rootDir = ROOT } = {}) {
     ) {
       return { ok: false, error: `Provenance metadata drift on ${assetPath}` };
     }
-    recorded.set(assetPath, sha256);
+    if (rows.has(assetPath)) {
+      return { ok: false, error: `Duplicate provenance row for ${assetPath}` };
+    }
+    rows.set(assetPath, sha256);
   }
+  return { ok: true, rows };
+}
+
+export function verifyProvenanceLedger({ write = false, rootDir = ROOT } = {}) {
+  const header = PROVENANCE_HEADER;
+  const provPath = resolve(rootDir, 'assets/PROVENANCE.csv');
+  let entries;
+  try {
+    entries = expectedLedgerEntries(rootDir);
+  } catch (err) {
+    return { ok: false, error: `Provenance ledger unavailable: ${err.message}` };
+  }
+  const uniquePaths = [...entries.keys()].sort();
+
+  if (write) {
+    const rows = [header];
+    for (const rel of uniquePaths) {
+      const sha = entries.get(rel);
+      const m = expectedProvenanceMeta(rel);
+      rows.push(
+        `${rel},${m.creatorOrTool},${m.sourceUrl},${m.licenceSpdx},${m.commercialRightsVerified},${m.attributionText},${m.aiAssistedFlag},${sha}`,
+      );
+    }
+    mkdirSync(resolve(rootDir, 'assets'), { recursive: true });
+    writeFileSync(provPath, `${rows.join('\n')}\n`, 'utf8');
+  }
+
+  if (!existsSync(provPath)) {
+    return { ok: false, error: 'Missing assets/PROVENANCE.csv' };
+  }
+  const parsed = parseProvenanceCsv(readFileSync(provPath, 'utf8'));
+  if (!parsed.ok) return parsed;
+  const recorded = parsed.rows;
   for (const rel of uniquePaths) {
     const expectedSha = recorded.get(rel);
     if (!expectedSha) return { ok: false, error: `Shipped file missing from assets/PROVENANCE.csv: ${rel}` };

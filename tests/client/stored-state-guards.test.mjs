@@ -12,8 +12,8 @@ const validCache = () => ({
   currentGeneration: '00000000000000000000000000000001',
   currentManifestSha256: 'a'.repeat(64),
   currentIssued: '2030-01-01T10:00:00Z',
-  currentManifest: { generation: '00000000000000000000000000000001', issued: '2030-01-01T10:00:00Z' },
-  currentBundle: { generation: '00000000000000000000000000000001', reports: [], assessments: [] },
+  currentManifest: { generation: '00000000000000000000000000000001', issued: '2030-01-01T10:00:00Z', sources: [] },
+  currentBundle: { generation: '00000000000000000000000000000001', reports: [], assessments: [], areas: [] },
 });
 
 test('A4: plausible schema-3 cache passes through migration', () => {
@@ -43,7 +43,29 @@ test('A4: malformed scalar fields quarantine', () => {
     const res = migrateLegacyCache({ ...validCache(), ...patch });
     assert.equal(res.quarantined, true, JSON.stringify(patch));
     assert.equal(res.requiresTrustedBaseline, true);
-    assert.deepEqual(res.state, createClientState());
+    // qqz V2: quarantined state must hold pending=true so offline display
+    // stays blocked ('Pending trusted recovery') until a verified refresh,
+    // instead of silently trusting a floor-reset fresh state.
+    assert.deepEqual(res.state, { ...createClientState(), pending: true });
+  }
+});
+
+test('qqz V1: cached manifest with null/mismatched scalar identity quarantines', () => {
+  for (const patch of [
+    { currentIssued: null },
+    { currentGeneration: null },
+    { currentManifestSha256: null },
+    { currentManifest: { generation: '00000000000000000000000000000001', issued: '2030-01-01T10:00:00Z' } },
+    { currentManifest: { generation: '00000000000000000000000000000001', sources: [] } },
+    {
+      currentManifest: { generation: '00000000000000000000000000000001', issued: 'not-a-date', sources: [] },
+      currentIssued: 'not-a-date',
+    },
+    { currentBundle: { generation: '00000000000000000000000000000001', reports: [], assessments: [] } },
+  ]) {
+    const res = migrateLegacyCache({ ...validCache(), ...patch });
+    assert.equal(res.quarantined, true, JSON.stringify(patch));
+    assert.equal(res.state.pending, true, JSON.stringify(patch));
   }
 });
 

@@ -765,6 +765,21 @@ export function validateSnapshotCore(manifestRaw, bundleRaw, actualBundleHash) {
 }
 
 /**
+ * Whether cross-generation continuity must be enforced for this import
+ * (convergence P1-1): only regular-mode generations continuing the same
+ * epoch as the persisted checkpoint. Epoch advances and initial/purge
+ * resets legitimately start a fresh chain set (mirrors sync-core, where
+ * verifyCrossGenChains runs only on the regular path and epoch advance
+ * clears the cached baseline). A legacy checkpoint without an epoch stamp
+ * counts as same-epoch, matching checkSnapshotChain's convention.
+ */
+export function crossGenApplies({ checkpoint, authorityEpoch, manifestMode }) {
+  if (!checkpoint || manifestMode !== 'regular') return false;
+  if (Number.isInteger(checkpoint.epoch) && checkpoint.epoch < authorityEpoch) return false;
+  return true;
+}
+
+/**
  * Cross-generation continuity between two validated snapshots (qqz A-L1):
  * reused Report/Assessment ids must carry identical bytes, every prior
  * revision must survive under the same id, revisions must not regress, and a
@@ -1054,8 +1069,10 @@ export function projectSnapshot(manifest, bundle, nowIso, selectedAreaId) {
     }
   }
 
-  // Build P1 normalized projection input
-  const areasTree = {};
+  // Build P1 normalized projection input. Null-prototype map (qqz P2-4):
+  // area ids are schema-validated strings, and "__proto__" is a legal id —
+  // a plain {} would invoke the setter and silently drop that subtree.
+  const areasTree = Object.create(null);
   for (const a of bundle.areas) areasTree[a.id] = [];
   for (const a of bundle.areas) {
     if (a.parentId) areasTree[a.parentId].push(a.id);

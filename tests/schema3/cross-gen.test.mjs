@@ -5,7 +5,7 @@
 // reuses an id with mutated bytes must be rejected.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { verifyCrossGenChains } from '../../src/schema3/validate-core.mjs';
+import { crossGenApplies, verifyCrossGenChains } from '../../src/schema3/validate-core.mjs';
 import { verifyCrossGenChains as verifyCrossGenChainsWeb } from '../../src/schema3/web-verify.mjs';
 
 const SOURCE = { id: 's1', reviewDue: '2030-06-01T00:00:00Z', maxAgeSec: 2_592_000 };
@@ -21,6 +21,17 @@ const report = (overrides = {}) => ({
   ...overrides,
 });
 const bundle = (reports, assessments = []) => ({ reports, assessments });
+
+test('qqz P1-1: crossGenApplies only for regular mode without an epoch advance over the checkpoint', () => {
+  const cp = { generation: 'g1', epoch: 1 };
+  assert.equal(crossGenApplies({ checkpoint: cp, authorityEpoch: 1, manifestMode: 'regular' }), true);
+  assert.equal(crossGenApplies({ checkpoint: cp, authorityEpoch: 2, manifestMode: 'regular' }), false);
+  assert.equal(crossGenApplies({ checkpoint: cp, authorityEpoch: 1, manifestMode: 'purge' }), false);
+  assert.equal(crossGenApplies({ checkpoint: cp, authorityEpoch: 1, manifestMode: 'initial' }), false);
+  assert.equal(crossGenApplies({ checkpoint: null, authorityEpoch: 1, manifestMode: 'regular' }), false);
+  // Legacy checkpoint without epoch is same-epoch (chain-checker convention).
+  assert.equal(crossGenApplies({ checkpoint: { generation: 'g1' }, authorityEpoch: 9, manifestMode: 'regular' }), true);
+});
 
 test('qqz A-L1: clean advance with an added revision verifies (and web-verify re-exports the same fn)', () => {
   assert.equal(verifyCrossGenChainsWeb, verifyCrossGenChains);

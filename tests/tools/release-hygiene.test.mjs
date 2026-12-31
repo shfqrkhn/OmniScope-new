@@ -8,9 +8,11 @@ import {
   budgetWarnings,
   expectedLedgerEntries,
   expectedProvenanceMeta,
+  parseProvenanceCsv,
   scanRepoFiles,
   scanTextForViolations,
   TYPECHECK_SHIM_PATHS,
+  verifyProvenanceLedger,
 } from '../../tools/verify-release-hygiene.mjs';
 
 test('hygiene scans untracked files, not only tracked ones', () => {
@@ -79,6 +81,29 @@ test('qqz C5: typecheck-only shims are excluded from the shipped provenance ledg
   assert.ok(keys.includes('src/client/web-sync.mjs'));
   assert.ok(keys.includes('src/schema3/web-verify.mjs'));
   assert.ok(keys.includes('src/schema3/jcs.mjs'));
+});
+
+test('qqz P1-5b: duplicate provenance rows are rejected even when a later row carries the right SHA', () => {
+  const header =
+    'assetPath,creatorOrTool,sourceUrl,licenceSpdx,commercialRightsVerified,attributionText,aiAssistedFlag,sha256';
+  const row = (sha) =>
+    `src/client/sync-core.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,${sha}`;
+  const dup = parseProvenanceCsv([header, row('0'.repeat(64)), row('a'.repeat(64))].join('\n'));
+  assert.equal(dup.ok, false);
+  assert.match(dup.error, /Duplicate/);
+  const single = parseProvenanceCsv([header, row('a'.repeat(64))].join('\n'));
+  assert.equal(single.ok, true);
+});
+
+test('qqz susp-B: provenance verification on a bare root fails with a named error, never ENOENT-throws', () => {
+  const root = mkdtempSync(join(tmpdir(), 'hygiene-bare-'));
+  try {
+    const res = verifyProvenanceLedger({ rootDir: root });
+    assert.equal(res.ok, false);
+    assert.match(res.error, /Missing assets\/PROVENANCE\.csv|provenance/i);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test('over-budget sizes are reported as warnings until the optimization phase', () => {

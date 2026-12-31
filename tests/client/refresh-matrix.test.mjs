@@ -50,6 +50,7 @@ function snapshot(n) {
         { id: 'r', sourceId: 's', eventId: 'ev', originId: 'o', revision: 1, retrieved: time(0), expires: time(40) },
       ],
       assessments: [{ id: 'a', reportId: 'r' }],
+      areas: [],
     },
   };
 }
@@ -94,7 +95,8 @@ test('P2-52/53: offline visibility requires a complete baseline and no recovery 
     assert.deepEqual(migrateLegacyCache({ schema }), {
       quarantined: true,
       requiresTrustedBaseline: true,
-      state: empty,
+      // qqz V2: quarantined state holds pending=true (trusted recovery hold).
+      state: { ...empty, pending: true },
     });
   const s = baseline();
   assert.deepEqual(migrateLegacyCache(s), { quarantined: false, state: s });
