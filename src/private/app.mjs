@@ -1308,6 +1308,7 @@ function renderLights() {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.dataset.cell = String(index);
+      btn.setAttribute('aria-label', `Row ${row + 1}, column ${col + 1}`);
       btn.setAttribute('aria-pressed', String(lightsBoard[index]));
       btn.textContent = lightsBoard[index] ? 'On' : 'Off';
       btn.addEventListener('click', () => {
@@ -1327,6 +1328,10 @@ function renderLights() {
               ? `Solved in ${lightsMoves} presses.`
               : `Moves: ${lightsMoves}.`;
         renderLights();
+        const nextBtn = /** @type {HTMLButtonElement | null} */ (
+          els.lightsBoard.querySelector(`button[data-cell="${index}"]`)
+        );
+        nextBtn?.focus();
       });
       rowEl.appendChild(btn);
     }

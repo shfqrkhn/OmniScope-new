@@ -56,6 +56,15 @@ test('P14 presses are pure', () => {
   assert.deepEqual(board, OFF3);
 });
 
+test('P14 sparse arrays never pass board or press validation (hostile-pass regression)', () => {
+  assert.deepEqual(isSolved(new Array(9), 3), INVALID);
+  assert.deepEqual(pressLight(new Array(9), 3, 0), INVALID);
+  assert.deepEqual(applyPresses(OFF3, 3, new Array(1)), INVALID);
+  const holed = [false, false, false, false, true, false, false, false];
+  holed.length = 9;
+  assert.deepEqual(isSolved(holed, 3), INVALID);
+});
+
 test('P14 invalid seeds, sizes, boards, and presses are rejected', () => {
   assert.deepEqual(createLightsOut(-1), INVALID);
   assert.deepEqual(createLightsOut(4294967296), INVALID);

@@ -41,8 +41,23 @@ try {
         5,
       );
 
-      // The generating presses solve the board.
-      for (const cell of [0, 1, 6, 8]) {
+      // Cells are labelled by row/column for assistive technology.
+      assert.equal(await page.locator('#lights-board button').first().getAttribute('aria-label'), 'Row 1, column 1');
+      assert.equal(await page.locator('#lights-board button').nth(4).getAttribute('aria-label'), 'Row 2, column 2');
+      assert.equal(await page.getAttribute('#lights-board', 'aria-label'), 'Lights Out board');
+
+      // Keyboard press on a cell keeps focus on that cell after re-render.
+      await page.locator('#lights-board button').first().focus();
+      await page.keyboard.press('Enter');
+      await page.waitForFunction(
+        () => document.querySelector('#lights-summary')?.textContent.includes('Moves: 1.'),
+        null,
+        { timeout: 5000 },
+      );
+      assert.equal(await page.evaluate(() => document.activeElement?.dataset.cell), '0');
+
+      // The remaining generating presses solve the board.
+      for (const cell of [1, 6, 8]) {
         await page.locator('#lights-board button').nth(cell).click();
       }
       await page.waitForFunction(

@@ -35,7 +35,11 @@ function isValidSize(size) {
  * @returns {boolean} true when a boolean array of size*size cells
  */
 function isValidBoard(board, size) {
-  return Array.isArray(board) && board.length === size * size && board.every((cell) => typeof cell === 'boolean');
+  if (!Array.isArray(board) || board.length !== size * size) return false;
+  for (let i = 0; i < board.length; i++) {
+    if (!Object.hasOwn(board, i) || typeof board[i] !== 'boolean') return false;
+  }
+  return true;
 }
 
 /**
@@ -113,8 +117,11 @@ export function pressLight(board, size, index) {
  */
 export function applyPresses(board, size, presses) {
   if (!isValidSize(size) || !isValidBoard(board, size)) return INVALID;
-  if (!Array.isArray(presses) || !presses.every((p) => Number.isInteger(p) && p >= 0 && p < size * size)) {
-    return INVALID;
+  if (!Array.isArray(presses)) return INVALID;
+  for (let i = 0; i < presses.length; i++) {
+    if (!Object.hasOwn(presses, i) || !Number.isInteger(presses[i]) || presses[i] < 0 || presses[i] >= size * size) {
+      return INVALID;
+    }
   }
   let current = [...board];
   for (const index of presses) current = pressInternal(current, size, index);
