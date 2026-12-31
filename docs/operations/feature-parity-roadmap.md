@@ -73,7 +73,7 @@ Dispositions: `absorb` = build inside OmniScope invariants via §12 packet gates
 | DiagramDuel | Systems labs | link-out | Curriculum labs |
 | PlaylistProf | Learning shelf/spaced review | absorbed (Phase 1, pattern; packet P6 closed 2026-12-31) | Review mechanics adjacent to practice scheduling |
 | DrillDingo | French recall practice | absorbed | Is OmniScope private practice (R06) |
-| PageParrot | Reading practice | absorb (Phase 1) | Private practice variant, no microphone (pilot rule) |
+| PageParrot | Reading practice | absorbed (Phase 1, packet P7 closed 2026-12-31) | Private practice variant, no microphone (pilot rule) |
 | TrimTuck | Local text conversion | absorb (Phase 2) | Local-only transform fits Tools phase |
 | IntelInsight | Provenance inspection | absorbed (Phase 1, packet P1 closed 2026-12-31) | Source/citation inspector extends evidence spine |
 | ChartChomp | Readable charts (no uploads) | absorb (Phase 2) | Local-data charts fit invariants |
@@ -198,4 +198,4 @@ Direction recorded 2026-12-30; Phase 0 classification recorded above (2026-12-30
 - **Maintenance owner:** repository owner.
 - **Acceptance tests (RED-first in implementation):** tokenize returns letter-sequence words with exact start/end offsets into the original text (accents and internal apostrophes preserved, punctuation/whitespace excluded); blank/wordless text is INVALID; sentence chunks split after terminal punctuation with trimmed chunk text and original offsets; word game target must occur in the passage, distractors are distinct passage words, options are a seeded permutation valid under P4 bank rules, inputs unmutated.
 - **Reversible removal:** delete the read-aloud module, its private panel/import wiring (including the `.read-large` stylesheet rule), shipped-list entries (build/hygiene/serve/e2e), both test suites and their wiring, and the Codebase mentions (plus `PROVENANCE.csv` regeneration if shipped hashes then drift); no schema/wire change (caller-supplied text only, practice/quiz/study untouched in this packet).
-- **Gate verdict:** Core slice and private-workspace read-aloud panel implemented RED-first under MPES §8 packet discipline (platform speech output-only, large-text display, shipped private-only); the packet is not complete until its final convergence trio returns zero-change.
+- **Gate verdict:** COMPLETE (closed 2026-12-31). Core slice and private-workspace read-aloud panel implemented RED-first under MPES §8 packet discipline (platform speech output-only, large-text display, shipped private-only); convergence trios returned zero-change on the final freeze after dispositioned fix cycles (inline-style CSP cure, panel prototype-read, fallback-id collision, click-time stamps, docs coherence). Behavioral parity for the wider PageParrot product remains NOT_RUN — this packet absorbs only the reading-practice job above.
