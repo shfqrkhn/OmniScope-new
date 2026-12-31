@@ -43,11 +43,11 @@ Focused suites: `npm run test:p1` (selection), `test:p2` (schema3+client+publish
 
 | Path | Responsibility | Key tests |
 |---|---|---|
-| `src/domain/selection.mjs` | Pure deterministic World/Place/Disputed selector (P1 oracle); revision resolution before filters; no I/O, time, storage, or randomness | `tests/domain/selection.test.mjs` |
+| `src/domain/selection.mjs` | Pure deterministic World/Place/Disputed selector (P1 oracle) plus additive P2 `selectForecasts` lane (current-window confirmed forecasts returning representative report ids) over the shared `prepareSelection` core; revision resolution before filters; no I/O, time, storage, or randomness | `tests/domain/selection.test.mjs` |
 | `src/schema3/jcs.mjs` | RFC 8785 JCS canonicalization + strict JSON parse (dup-key/control rejection, caps) | `tests/schema3/` |
 | `src/schema3/authority.mjs` | Ed25519 keygen/sign/verify for `AuthorityStatement`; freshness + skew guard post-signature | `tests/schema3/` |
 | `src/schema3/web-verify.mjs` | Browser Web Crypto verifier (must match Node signer byte-for-byte) | `tests/schema3/` + hygiene crypto control |
-| `src/schema3/validate.mjs`, `validate-core.mjs` | Closed schema-3 validation (`MAX_MANIFEST_BYTES` 64000, `MAX_BUNDLE_BYTES` 512000), coverage/time/revision/decision invariants, `projectSnapshot` projection | `tests/schema3/schema3.test.mjs`, `schema3-boundaries.test.mjs` |
+| `src/schema3/validate.mjs`, `validate-core.mjs` | Closed schema-3 validation (`MAX_MANIFEST_BYTES` 64000, `MAX_BUNDLE_BYTES` 512000), coverage/time/revision/decision invariants, `projectSnapshot` projection (incl. P2 forecast rep-id threading) | `tests/schema3/schema3.test.mjs`, `schema3-boundaries.test.mjs` |
 | `src/schema3/provenance.mjs`, `provenance-web.mjs` | Read-only provenance inspector (P1): Node core + async WebCrypto twin compose authority verification, manifest closed-keys/digest, authority↔manifest cross-field, snapshot-chain (incl. checkpoint continuity/equivocation) and bundle validation into per-stage verdicts; no I/O, no mutation; twin ships to the private site only and backs its provenance panel | `tests/schema3/provenance-inspector.test.mjs`, `tests/browser/provenance-panel.mjs` |
 | `src/client/sync-core.mjs`, `sync-state.mjs`, `web-sync.mjs`, `storage.mjs` | Sync/revocation state machine: epoch floors, `suspendedAtEpochBoundary`, prior-chain checks, atomic store replacement | `tests/client/` (refresh-matrix, sync-core-boundaries, c6-resilience-drills) |
 | `src/public/` (`app.mjs`, `sw.js`, `index.html`, `styles.css`, `pinned-key.mjs`) | Stateless public PWA shell: verified snapshot display, SW offline cache, `no-store` mutable pointers, card list + optional globe | `tests/public/`, `tests/browser/mcp-browser-qa.mjs`, `globe-view.mjs` |
@@ -76,6 +76,7 @@ Focused suites: `npm run test:p1` (selection), `test:p2` (schema3+client+publish
 - R08 two-profile outbound equivalence + P4 suspension hold + offline reload → `tests/browser/mcp-browser-qa.mjs` (records `r08-privacy`, `p4-suspension`).
 - Crypto backup round-trip/atomicity → `tests/private/` + `tests/browser/practice-flow.mjs`.
 - Provenance inspection verdicts (digest/cross-field/chain/checkpoint equivocation, suspended surfacing, read-only) → `tests/schema3/provenance-inspector.test.mjs`.
+- P2 forecast lane (current-window/dispute/scope/ranking, representative-id threading selection → `projectSnapshot` → public display) → `tests/domain/selection.test.mjs`, `tests/schema3/schema3.test.mjs` (P2 projection), `tests/browser/mcp-browser-qa.mjs` (forecast empty states).
 - Provenance completeness + hygiene negative controls (host-path, secret, email, test-hook scanners; Ed25519 positive/negative pair) → `tests/tools/` + `tools/verify-release-hygiene.mjs`.
 - Receipt staleness (runs bound to older commits must read `STALE`) → `tools/generate-receipt.mjs` + `tools/run-record.mjs` tests in `tests/tools/`.
 
