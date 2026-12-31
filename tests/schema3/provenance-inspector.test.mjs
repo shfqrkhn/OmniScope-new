@@ -1,0 +1,285 @@
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import test from 'node:test';
+import { generateAuthorityKeyPair, signAuthorityStatement } from '../../src/schema3/authority.mjs';
+import { inspectProvenance } from '../../src/schema3/provenance.mjs';
+
+function sha256Hex(str) {
+  return crypto.createHash('sha256').update(str, 'utf8').digest('hex');
+}
+
+function genId(n) {
+  return n.toString(16).padStart(32, '0');
+}
+
+function makeBaseBundle(generation, overrides = {}) {
+  return {
+    schema: 3,
+    generation,
+    areas: [
+      { id: 'W', label: 'World', level: 'world' },
+      { id: 'CA', label: 'Canada', level: 'country', parentId: 'W' },
+      { id: 'CA_QC', label: 'Quebec', level: 'subdivision', parentId: 'CA' },
+      { id: 'CA_QC_MTL', label: 'Montreal', level: 'municipality', parentId: 'CA_QC' },
+      { id: 'GB', label: 'United Kingdom', level: 'country', parentId: 'W' },
+    ],
+    reports: [
+      {
+        id: 'rep_wx1',
+        eventId: 'evt_wx1',
+        revision: 1,
+        originId: 'eccc_msc',
+        sourceId: 'src_eccc',
+        domain: 'hazards',
+        areaIds: ['CA_QC_MTL'],
+        title: 'Freezing rain warning for Montreal',
+        summary: 'Freezing rain warning | ECCC CWUL | Montreal | 2030-01-01T10:00:00Z to 2030-01-01T18:00:00Z',
+        verbatimAlert: 'Freezing rain expected.\nSurfaces will become icy and slippery.',
+        reason: 'Official primary weather warning affecting municipal transport.',
+        url: 'https://dd.weather.gc.ca/today/alerts/cap/20300101/CWUL/10/test.cap',
+        timeBasis: 'declared',
+        occurred: '2030-01-01T10:00:00Z',
+        published: '2030-01-01T10:00:00Z',
+        retrieved: '2030-01-01T10:05:00Z',
+        expires: '2030-01-01T18:00:00Z',
+        kind: 'observation',
+        issuerState: 'active',
+        impact: 3,
+        reach: 1,
+      },
+    ],
+    assessments: [
+      {
+        id: 'asmt_wx1',
+        reportId: 'rep_wx1',
+        basis: 'authority',
+        independentOriginsVerified: false,
+        evidenceIds: ['rep_wx1'],
+        checked: '2030-01-01T10:10:00Z',
+        until: '2030-01-01T18:00:00Z',
+        rationale: 'Verified primary CAP authority ECCC MSC.',
+      },
+    ],
+    links: [],
+    lessons: [
+      {
+        id: 'fr_01',
+        prompt: 'Bonjour, comment allez-vous?',
+        model: 'Hello, how are you?',
+        level: 'beginner',
+        credit: 'OmniScope bundled starter lesson',
+      },
+    ],
+    decisions: [
+      {
+        id: 'dec_wx1',
+        eventId: 'evt_wx1',
+        evidenceIds: ['rep_wx1'],
+        options: ['Check road conditions before travel'],
+        nextCheck: '2030-01-01T14:00:00Z',
+        expires: '2030-01-01T18:00:00Z',
+      },
+    ],
+    ...overrides,
+  };
+}
+
+function makeBaseManifest(generation, bundleJson, overrides = {}) {
+  const bundleBytes = Buffer.byteLength(bundleJson, 'utf8');
+  return {
+    schema: 3,
+    epoch: 0,
+    spec: 'OS-1.0-rc8',
+    mode: 'initial',
+    generation,
+    issued: '2030-01-01T11:00:00Z',
+    bundleBytes,
+    sha256: sha256Hex(bundleJson),
+    sources: [
+      {
+        id: 'src_eccc',
+        label: 'ECCC MSC CAP',
+        allowedHosts: ['dd.weather.gc.ca', 'eccc-msc.github.io'],
+        isPrimaryAuthority: true,
+        reportingGranularity: 'subdivision',
+        rightsURL: 'https://eccc-msc.github.io/open-data/licence/readme_en/',
+        credit: 'Environment and Climate Change Canada',
+        checked: '2030-01-01T10:05:00Z',
+        reviewDue: '2030-06-01T00:00:00Z',
+        maxAgeSec: 86400,
+      },
+    ],
+    coverage: [
+      {
+        sourceId: 'src_eccc',
+        areaId: 'CA_QC',
+        domain: 'hazards',
+        checked: '2030-01-01T10:05:00Z',
+        state: 'ok',
+        completeness: 'complete',
+      },
+    ],
+    ...overrides,
+  };
+}
+
+function makeChain() {
+  const kp = generateAuthorityKeyPair('prov_k1');
+  const g1 = genId(1);
+  const bundleRaw = JSON.stringify(makeBaseBundle(g1));
+  const manifestRaw = JSON.stringify(makeBaseManifest(g1, bundleRaw));
+  const manifestSha256 = sha256Hex(manifestRaw);
+  const stmt = signAuthorityStatement(
+    {
+      schema: 3,
+      spec: 'OS-1.0-rc8',
+      keyId: kp.keyId,
+      epoch: 0,
+      state: 'active',
+      issued: '2030-01-01T11:00:00Z',
+      validUntil: '2030-01-02T11:00:00Z',
+      currentGeneration: g1,
+      currentManifestSha256: manifestSha256,
+      epochChainComplete: true,
+      epochChain: [{ generation: g1, manifestSha256, issued: '2030-01-01T11:00:00Z' }],
+    },
+    kp.privateKey,
+  );
+  return {
+    kp,
+    keys: { [kp.keyId]: kp.publicKeyRaw },
+    nowIso: '2030-01-01T12:00:00Z',
+    authorityRaw: JSON.stringify(stmt),
+    manifestRaw,
+    bundleRaw,
+    stmt,
+  };
+}
+
+const check = (result, name) => result.checks.find((c) => c.name === name);
+
+test('provenance inspector accepts a valid authority+manifest+bundle chain', () => {
+  const f = makeChain();
+  const r = inspectProvenance(
+    { authorityRaw: f.authorityRaw, manifestRaw: f.manifestRaw, bundleRaw: f.bundleRaw },
+    f.keys,
+    f.nowIso,
+  );
+  assert.equal(r.verdict, 'valid');
+  assert.deepEqual(
+    r.checks.map((c) => c.name),
+    ['authority', 'manifest-digest', 'chain', 'bundle'],
+  );
+  assert.equal(check(r, 'authority').ok, true);
+  assert.equal(check(r, 'authority').state, 'active');
+  assert.equal(check(r, 'manifest-digest').ok, true);
+  assert.equal(check(r, 'chain').ok, true);
+  assert.equal(check(r, 'bundle').ok, true);
+});
+
+test('provenance inspector rejects expired and tampered authority statements', () => {
+  const f = makeChain();
+  const expired = inspectProvenance(
+    { authorityRaw: f.authorityRaw, manifestRaw: f.manifestRaw, bundleRaw: f.bundleRaw },
+    f.keys,
+    '2030-01-03T12:00:00Z',
+  );
+  assert.equal(expired.verdict, 'invalid');
+  assert.equal(check(expired, 'authority').ok, false);
+  assert.match(check(expired, 'authority').error, /expired/);
+
+  const tampered = JSON.stringify({ ...f.stmt, epoch: 1 });
+  const bad = inspectProvenance({ authorityRaw: tampered }, f.keys, f.nowIso);
+  assert.equal(bad.verdict, 'invalid');
+  assert.equal(check(bad, 'authority').ok, false);
+});
+
+test('provenance inspector flags manifest digest mismatch and chain breaks independently', () => {
+  const f = makeChain();
+  const g2 = genId(2);
+  const otherManifestRaw = JSON.stringify(makeBaseManifest(g2, f.bundleRaw));
+  const mismatch = inspectProvenance({ authorityRaw: f.authorityRaw, manifestRaw: otherManifestRaw }, f.keys, f.nowIso);
+  assert.equal(check(mismatch, 'authority').ok, true);
+  assert.equal(check(mismatch, 'manifest-digest').ok, false);
+  assert.equal(mismatch.verdict, 'invalid');
+
+  const chainStmt = signAuthorityStatement(
+    {
+      ...f.stmt,
+      epochChain: [
+        {
+          generation: f.stmt.currentGeneration,
+          manifestSha256: f.stmt.currentManifestSha256,
+          issued: '2030-01-01T10:00:00Z',
+        },
+      ],
+    },
+    f.kp.privateKey,
+  );
+  const chainBreak = inspectProvenance(
+    { authorityRaw: JSON.stringify(chainStmt), manifestRaw: f.manifestRaw },
+    f.keys,
+    f.nowIso,
+  );
+  assert.equal(check(chainBreak, 'manifest-digest').ok, true);
+  assert.equal(check(chainBreak, 'chain').ok, false);
+  assert.equal(chainBreak.verdict, 'invalid');
+});
+
+test('provenance inspector surfaces suspended state and missing/unknown authority', () => {
+  const f = makeChain();
+  const susp = signAuthorityStatement(
+    {
+      schema: 3,
+      spec: 'OS-1.0-rc8',
+      keyId: f.kp.keyId,
+      epoch: 1,
+      state: 'suspended',
+      issued: '2030-01-01T11:00:00Z',
+      validUntil: '2030-01-03T11:00:00Z',
+      epochChainComplete: true,
+      epochChain: [],
+      suspensionReason: 'Epoch 1 boundary suspension',
+    },
+    f.kp.privateKey,
+  );
+  const r = inspectProvenance({ authorityRaw: JSON.stringify(susp) }, f.keys, '2030-01-01T12:00:00Z');
+  assert.equal(check(r, 'authority').ok, true);
+  assert.equal(check(r, 'authority').state, 'suspended');
+  assert.equal(r.verdict, 'valid');
+
+  const missing = inspectProvenance({}, f.keys, f.nowIso);
+  assert.equal(missing.verdict, 'invalid');
+  assert.equal(check(missing, 'authority').ok, false);
+  assert.equal(check(missing, 'authority').error, 'Missing AuthorityStatement');
+
+  const unknown = inspectProvenance({ authorityRaw: f.authorityRaw }, {}, f.nowIso);
+  assert.equal(unknown.verdict, 'invalid');
+  assert.equal(check(unknown, 'authority').ok, false);
+});
+
+test('provenance inspector flags tampered bundle and is read-only', () => {
+  const f = makeChain();
+  const tamperedBundle = f.bundleRaw.replace('Montreal', 'M0ntreal');
+  const r = inspectProvenance(
+    { authorityRaw: f.authorityRaw, manifestRaw: f.manifestRaw, bundleRaw: tamperedBundle },
+    f.keys,
+    f.nowIso,
+  );
+  assert.equal(check(r, 'bundle').ok, false);
+  assert.equal(r.verdict, 'invalid');
+
+  const frozenKeys = Object.freeze({ ...f.keys });
+  const before = JSON.stringify(frozenKeys);
+  const input = Object.freeze({
+    authorityRaw: f.authorityRaw,
+    manifestRaw: f.manifestRaw,
+    bundleRaw: f.bundleRaw,
+  });
+  const ok = inspectProvenance(input, frozenKeys, f.nowIso, Object.freeze({}));
+  assert.equal(ok.verdict, 'valid');
+  assert.equal(JSON.stringify(frozenKeys), before);
+  assert.equal(input.authorityRaw, f.authorityRaw);
+  assert.equal(input.manifestRaw, f.manifestRaw);
+  assert.equal(input.bundleRaw, f.bundleRaw);
+});
