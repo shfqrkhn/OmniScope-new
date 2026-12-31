@@ -781,3 +781,61 @@ test('C4 uncovered known area stays unverified and explicit dispute survives exp
   assert.deepEqual(at15.decisions, []);
   assert.equal(JSON.stringify(data.bundle), bytes);
 });
+
+test('P2 projection threads current-window forecasts and excludes future windows', () => {
+  const g1 = genId(1);
+  const forecastReport = (validFrom, validTo, expires) => ({
+    id: 'rep_fc1',
+    eventId: 'evt_fc1',
+    revision: 1,
+    originId: 'eccc_msc',
+    sourceId: 'src_eccc',
+    domain: 'hazards',
+    areaIds: ['CA_QC_MTL'],
+    title: 'Outlook: freezing rain risk developing overnight in Montreal',
+    summary: 'Forecast outlook for potential freezing rain overnight; kept separate from observed headlines.',
+    reason: 'Forecast weather outlook requiring separate non-headline display.',
+    url: 'https://dd.weather.gc.ca/today/alerts/cap/20300101/CWUL/10/outlook.cap',
+    timeBasis: 'declared',
+    published: '2030-01-01T10:30:00Z',
+    retrieved: '2030-01-01T11:00:00Z',
+    expires,
+    validFrom,
+    validTo,
+    kind: 'forecast',
+    issuerState: 'active',
+    impact: 2,
+    reach: 1,
+  });
+  const forecastAssessment = {
+    id: 'asmt_fc1',
+    reportId: 'rep_fc1',
+    basis: 'authority',
+    independentOriginsVerified: false,
+    evidenceIds: ['rep_fc1'],
+    checked: '2030-01-01T10:30:00Z',
+    until: '2030-01-01T18:00:00Z',
+    rationale: 'Primary ECCC weather outlook.',
+  };
+
+  const currentBundle = makeBaseBundle(g1);
+  currentBundle.reports.push(forecastReport('2030-01-01T11:00:00Z', '2030-01-01T14:00:00Z', '2030-01-01T13:30:00Z'));
+  currentBundle.assessments.push(forecastAssessment);
+  const currentJson = JSON.stringify(currentBundle);
+  const current = validateSnapshot(JSON.stringify(makeBaseManifest(g1, currentJson)), currentJson);
+  assert.equal(current.ok, true, current.error);
+  const proj = projectSnapshot(current.manifest, current.bundle, '2030-01-01T12:00:00Z', 'CA_QC_MTL');
+  assert.equal(proj.ok, true, proj.error);
+  assert.deepEqual(proj.world, ['evt_wx1', 'evt_uk1']);
+  assert.deepEqual(proj.forecast, ['evt_fc1']);
+
+  const futureBundle = makeBaseBundle(g1);
+  futureBundle.reports.push(forecastReport('2030-01-01T13:00:00Z', '2030-01-01T16:00:00Z', '2030-01-01T15:00:00Z'));
+  futureBundle.assessments.push(forecastAssessment);
+  const futureJson = JSON.stringify(futureBundle);
+  const future = validateSnapshot(JSON.stringify(makeBaseManifest(g1, futureJson)), futureJson);
+  assert.equal(future.ok, true, future.error);
+  const futureProj = projectSnapshot(future.manifest, future.bundle, '2030-01-01T12:00:00Z', 'CA_QC_MTL');
+  assert.equal(futureProj.ok, true, futureProj.error);
+  assert.deepEqual(futureProj.forecast, []);
+});

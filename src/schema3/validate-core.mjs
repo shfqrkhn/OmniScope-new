@@ -1,4 +1,4 @@
-import { selectBriefing } from '../domain/selection.mjs';
+import { selectBriefing, selectForecasts } from '../domain/selection.mjs';
 import { parseStrictJson } from './jcs.mjs';
 
 const utf8Encoder = new TextEncoder();
@@ -852,7 +852,16 @@ export function projectSnapshot(manifest, bundle, nowIso, selectedAreaId) {
 
   // Clock skew > 5 min behind issued -> Unknown time & fail closed (P2-58).
   if (nowMs < issuedMs - 5 * 60 * 1000) {
-    return { ok: true, unknownTime: true, world: [], place: [], context: [], disputed: [], decisions: [] };
+    return {
+      ok: true,
+      unknownTime: true,
+      world: [],
+      place: [],
+      forecast: [],
+      context: [],
+      disputed: [],
+      decisions: [],
+    };
   }
 
   const areaById = new Map(bundle.areas.map((a) => [a.id, a]));
@@ -1007,6 +1016,14 @@ export function projectSnapshot(manifest, bundle, nowIso, selectedAreaId) {
     records: p1Records,
   });
   if ('error' in p1) return { ok: false, error: 'P1 projection rejected bundle' };
+  const fc = selectForecasts({
+    now: nowIso,
+    issued: manifest.issued,
+    areas: areasTree,
+    selectedArea: selectedAreaId,
+    records: p1Records,
+  });
+  if ('error' in fc) return { ok: false, error: 'P1 projection rejected bundle' };
 
   // Wider-area context: confirmed observations filed for an ancestor of the selected area (never the
   // world root). The caller labels them apart; they are not local results (MPES §6).
@@ -1049,6 +1066,7 @@ export function projectSnapshot(manifest, bundle, nowIso, selectedAreaId) {
     unknownTime: false,
     world: p1.world,
     place: p1.place,
+    forecast: fc.forecast,
     context,
     disputed: p1.disputed,
     decisions: activeDecisions,

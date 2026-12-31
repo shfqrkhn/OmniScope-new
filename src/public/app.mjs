@@ -8,17 +8,15 @@
  */
 
 import { applyRefreshWeb, migrateLegacyCache, openOffline } from './client/web-sync.mjs';
+import { CLOCK_MODE, FIXTURE_CLOCK_ISO, PINNED_KEYS } from './pinned-key.mjs';
 import { parseStrictJson } from './schema3/jcs.mjs';
 import { projectSnapshot, verifyAuthorityWebCrypto } from './schema3/web-verify.mjs';
-import { CLOCK_MODE, FIXTURE_CLOCK_ISO, PINNED_KEYS } from './pinned-key.mjs';
 
 const SYNC_STORAGE_KEY = 'omniscope_public_sync_v3';
 
 // Trusted Types: the CSP rejects strings at script sinks. This policy admits only the service
 // worker and the globe's worker; there is no HTML or script policy, so those sinks throw.
-const SCRIPT_URLS = new Set(
-  ['sw.js', 'vendor/maplibre-gl-worker.mjs'].map((p) => new URL(p, document.baseURI).href),
-);
+const SCRIPT_URLS = new Set(['sw.js', 'vendor/maplibre-gl-worker.mjs'].map((p) => new URL(p, document.baseURI).href));
 /** @type {any} */ (globalThis).trustedTypes?.createPolicy('default', {
   createScriptURL: (/** @type {string} */ value) =>
     SCRIPT_URLS.has(new URL(value, globalThis.location.origin).href) ? value : null,
@@ -31,6 +29,7 @@ const els = {
   forecastList: document.getElementById('forecast-list'),
   placeList: document.getElementById('place-list'),
   placeContext: document.getElementById('place-context'),
+  placeForecastList: document.getElementById('place-forecast-list'),
   areaSelect: /** @type {HTMLSelectElement} */ (document.getElementById('area-select')),
   coverageList: document.getElementById('coverage-list'),
   sourcesList: document.getElementById('sources-list'),
@@ -315,6 +314,7 @@ function clearViews() {
   els.forecastList.replaceChildren();
   els.placeList.replaceChildren();
   els.placeContext.replaceChildren();
+  els.placeForecastList.replaceChildren();
   els.coverageList.replaceChildren();
   els.sourcesList.replaceChildren();
   globePlaceEvents = [];
@@ -352,25 +352,7 @@ function renderProjected(manifest, bundle, nowIso) {
 
   const worldReports = worldProj.world.map((evId) => bestReportByEvent.get(evId)).filter(Boolean);
   const disputedReports = worldProj.disputed.map((evId) => bestReportByEvent.get(evId)).filter(Boolean);
-  const nowMs = Date.parse(nowIso);
-  const latestByChain = new Map();
-  for (const r of bundle.reports) {
-    const chainKey = `${r.eventId}\0${r.originId}`;
-    const prev = latestByChain.get(chainKey);
-    if (!prev || r.revision > prev.revision) latestByChain.set(chainKey, r);
-  }
-  const sourceById = new Map(manifest.sources.map((s) => [s.id, s]));
-  const forecastReports = [...latestByChain.values()].filter((r) => {
-    if (r.kind !== 'forecast' || r.issuerState !== 'active') return false;
-    const src = sourceById.get(r.sourceId);
-    if (!src) return false;
-    const cutoff = Math.min(
-      Date.parse(r.expires),
-      Date.parse(src.reviewDue),
-      Date.parse(r.retrieved) + src.maxAgeSec * 1000,
-    );
-    return nowMs < cutoff;
-  });
+  const forecastReports = worldProj.forecast.map((evId) => bestReportByEvent.get(evId)).filter(Boolean);
 
   els.worldList.replaceChildren(
     ...(worldReports.length
@@ -418,6 +400,7 @@ function renderProjected(manifest, bundle, nowIso) {
     if (!placeProj.ok || placeProj.unknownTime) {
       els.placeList.replaceChildren(textEl('p', 'Place view unavailable.'));
       els.placeContext.replaceChildren();
+      els.placeForecastList.replaceChildren();
       globePlaceEvents = [];
       drawGlobe();
       return;
@@ -437,6 +420,12 @@ function renderProjected(manifest, bundle, nowIso) {
             ...wider.map((r) => renderReportCard(r, areaMap, placeProj.decisions, asmtByReportId)),
           ]
         : []),
+    );
+    const placeForecasts = placeProj.forecast.map((evId) => bestReportByEvent.get(evId)).filter(Boolean);
+    els.placeForecastList.replaceChildren(
+      ...(placeForecasts.length
+        ? placeForecasts.map((r) => renderReportCard(r, areaMap, [], asmtByReportId))
+        : [textEl('p', 'No current forecasts for this place.')]),
     );
     globePlaceEvents = [...matched, ...wider].map((r) => ({
       id: r.id,

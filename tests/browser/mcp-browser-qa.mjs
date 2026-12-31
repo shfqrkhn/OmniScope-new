@@ -70,9 +70,12 @@ async function runEngineSuite(engineName, browserType, viewport, { publicOrigin,
       (document.getElementById('status-live')?.textContent || '').includes('Signature verified'),
     );
     await pubAxePage.locator('#world-list details summary').first().click();
+    // P2: fixture forecast window (20:00-08:00) has not started at the 12:00 fixture clock.
+    assert.match(await pubAxePage.locator('#forecast-list').innerText(), /No current forecasts\./);
     report.checks.push(await runAxeAudit(pubAxePage, `${engineName}-public-world`));
     await pubAxePage.click('[data-tab="place"]');
     await pubAxePage.locator('#view-place').waitFor({ state: 'visible' });
+    assert.match(await pubAxePage.locator('#place-forecast-list').innerText(), /No current forecasts for this place\./);
     report.checks.push(await runAxeAudit(pubAxePage, `${engineName}-public-place`));
     await pubAxePage.click('[data-tab="sources"]');
     await pubAxePage.locator('#view-sources').waitFor({ state: 'visible' });
