@@ -68,6 +68,36 @@
         <div id="model-box" class="verbatim" hidden></div>
       </div>
 
+      <div class="card" id="sle-track-panel">
+        <h3>French — SLE practice track (toward C/C/C)</h3>
+        <p class="meta" id="sle-track-notice">Original SLE-oriented practice items for reading, writing and oral expression skills. No PSC exam questions or audio are copied. Practice levels A/B/C are internal labels only: no official SLE rating or exemption is awarded. Oral prompts are spoken aloud in private without a microphone.</p>
+        <div class="btn-row" id="sle-track-strands" role="group" aria-label="SLE skill area"></div>
+        <div class="btn-row" id="sle-track-levels" role="group" aria-label="Practice level filter"></div>
+        <p class="meta" id="sle-track-meta"></p>
+        <p class="meta" id="sle-track-instruction"></p>
+        <p class="prompt-text" id="sle-track-context" lang="fr" hidden></p>
+        <p class="prompt-text" id="sle-track-prompt" lang="fr"></p>
+        <div id="sle-track-options"></div>
+        <div id="sle-track-draft-wrap">
+          <label for="sle-track-draft">Recall draft (never saved or exported)</label>
+          <textarea id="sle-track-draft" rows="2" lang="fr" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off"></textarea>
+        </div>
+        <div class="btn-row">
+          <button id="btn-sle-track-reveal" type="button">Reveal model answer</button>
+          <button id="btn-sle-track-skip" type="button">Skip</button>
+          <button id="btn-sle-track-done" type="button">Done (stop session)</button>
+          <button id="btn-sle-track-resume" type="button" hidden>Resume</button>
+        </div>
+        <p id="sle-track-verdict" class="meta"></p>
+        <div id="sle-track-answer" class="verbatim" lang="fr" hidden></div>
+        <p id="sle-track-explain" class="meta" hidden></p>
+        <div class="btn-row" id="sle-track-rate">
+          <button id="btn-sle-track-repeat" type="button">Needs practice</button>
+          <button id="btn-sle-track-ready" type="button" class="btn-primary">Got it</button>
+        </div>
+        <p id="sle-track-status" class="meta" role="status" aria-live="polite"></p>
+      </div>
+
       <div class="card" id="french-ref-citations">
         <h3>External French assessment references</h3>
         <p class="meta">This private workspace is network-isolated and contains no outbound links. To practise with official or external material, open these references separately in your browser (each site applies its own privacy policy and terms): Public Service Commission — second language self-assessment (canada.ca); TV5MONDE — Apprendre le français (apprendre.tv5monde.com); Mauril (mauril.ca). RFI is not listed because direct access is unverified. BonjourBureaucrat (legacy library reference shelf for PSC/TV5MONDE) is not migrated here; legacy behavioural parity remains NOT_RUN.</p>

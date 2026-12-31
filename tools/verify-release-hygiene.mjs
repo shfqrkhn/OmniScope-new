@@ -435,6 +435,7 @@ const PRIVATE_DIST_FILES = [
   'vendor/lucide-static.LICENSE.txt',
   'lib/practice.mjs',
   'lib/lessons.mjs',
+  'lib/sle-practice.mjs',
   'lib/crypto-backup.mjs',
   'lib/storage.mjs',
   'domain/selection.mjs',
@@ -509,6 +510,7 @@ const DIST_COPY_PAIRS = [
   ['src/private/runtime-lockdown.mjs', 'private-site/runtime-lockdown.mjs'],
   ['src/private/practice.mjs', 'private-site/lib/practice.mjs'],
   ['src/private/lessons.mjs', 'private-site/lib/lessons.mjs'],
+  ['src/private/sle-practice.mjs', 'private-site/lib/sle-practice.mjs'],
   ['src/private/crypto-backup.mjs', 'private-site/lib/crypto-backup.mjs'],
 ];
 

@@ -130,6 +130,7 @@ export function createAlphaServers({
     ['/app.mjs', resolve(rootDir, 'src/private/app.mjs')],
     ['/runtime-lockdown.mjs', resolve(rootDir, 'src/private/runtime-lockdown.mjs')],
     ['/lib/practice.mjs', resolve(rootDir, 'src/private/practice.mjs')],
+    ['/lib/sle-practice.mjs', resolve(rootDir, 'src/private/sle-practice.mjs')],
     ['/lib/lessons.mjs', resolve(rootDir, 'src/private/lessons.mjs')],
     ['/lib/crypto-backup.mjs', resolve(rootDir, 'src/private/crypto-backup.mjs')],
     ['/lib/storage.mjs', resolve(rootDir, 'src/client/storage.mjs')],

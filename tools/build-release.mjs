@@ -155,6 +155,7 @@ export function buildDualOriginRelease({ isLive = false, distDir = resolve(ROOT,
     cpSync(resolve(ROOT, 'src/private', f), resolve(privOut, 'lib', f));
   }
   cpSync(resolve(ROOT, 'src/client/storage.mjs'), resolve(privOut, 'lib/storage.mjs'));
+  cpSync(resolve(ROOT, 'src/private/sle-practice.mjs'), resolve(privOut, 'lib/sle-practice.mjs'));
   cpSync(resolve(ROOT, 'src/domain/selection.mjs'), resolve(privOut, 'domain/selection.mjs'));
   cpSync(resolve(ROOT, 'src/domain/decision-rank.mjs'), resolve(privOut, 'domain/decision-rank.mjs'));
   cpSync(resolve(ROOT, 'src/domain/exam-quiz.mjs'), resolve(privOut, 'domain/exam-quiz.mjs'));

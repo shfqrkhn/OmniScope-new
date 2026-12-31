@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { chromium, webkit } from 'playwright';
 import { BUNDLED_LESSONS } from '../../src/private/lessons.mjs';
+import { sleTrackDeck } from '../../src/private/sle-practice.mjs';
 import { getWorkspaceBinding, writeRunRecord } from '../../tools/run-record.mjs';
 import { createAlphaServers } from '../../tools/serve-alpha.mjs';
 
@@ -72,6 +73,43 @@ try {
       await page.press('#btn-undo', 'Enter');
       assert.equal(await page.isChecked('#chk-adaptation'), false);
       assert.equal(await read(), null, 'G0: nothing private is written');
+      // GC-SLE checklist 5.1: separate Private SLE track works offline without storage/mic/external links.
+      assert.equal(
+        await page.locator('#sle-track-panel').isVisible(),
+        true,
+        'SLE track panel visible in Private practice',
+      );
+      assert.equal(await page.locator('#sle-track-strands button').count(), 4);
+      assert.equal(await page.locator('#sle-track-levels button').count(), 4);
+      assert.match((await page.innerText('#sle-track-meta')) || '', /Practice level A/);
+      assert.equal(await page.locator('#sle-track-prompt').getAttribute('lang'), 'fr');
+      assert.equal(await page.locator('#sle-track-draft').getAttribute('lang'), 'fr');
+      assert.equal(await page.locator('#sle-track-draft').getAttribute('spellcheck'), 'false');
+      const firstSle = sleTrackDeck('parcours', 'all')[0];
+      const wrongSleIdx = (firstSle.answer + 1) % 4;
+      await page.locator('#sle-track-options button').nth(wrongSleIdx).click();
+      assert.equal(await page.locator('#sle-track-answer').isHidden(), true, 'choice does not auto-reveal');
+      await page.fill('#sle-track-draft', 'SLE_BROUILLON_NON_SAUVEGARDE');
+      await page.click('#btn-sle-track-reveal');
+      assert.equal(await page.locator('#sle-track-answer').isVisible(), true);
+      assert.equal(await page.locator('#sle-track-answer').getAttribute('lang'), 'fr');
+      assert.match((await page.innerText('#sle-track-verdict')) || '', /Incorrect/);
+      assert.equal(await page.inputValue('#sle-track-draft'), 'SLE_BROUILLON_NON_SAUVEGARDE');
+      await page.click('#btn-sle-track-skip');
+      assert.equal(await page.inputValue('#sle-track-draft'), '', 'skip clears SLE track draft');
+      assert.match((await page.innerText('#sle-track-status')) || '', /neutral|non-official/i);
+      await page.click('#sle-track-levels button[data-sle-level="C"]');
+      assert.match((await page.innerText('#sle-track-meta')) || '', /1 \/ 9/);
+      await page.click('#sle-track-strands button[data-sle-strand="oral"]');
+      assert.equal(await page.locator('#sle-track-options button').count(), 0);
+      assert.equal(await page.locator('#sle-track-draft-wrap').isHidden(), true);
+      await page.click('#btn-sle-track-reveal');
+      assert.equal(await page.locator('#sle-track-answer').isVisible(), true);
+      await page.click('#btn-sle-track-done');
+      assert.match((await page.innerText('#sle-track-prompt')) || '', /Session ended/);
+      await page.click('#btn-sle-track-resume');
+      assert.equal(await page.locator('#btn-sle-track-resume').isHidden(), true);
+      assert.equal(await read(), null, 'SLE track writes nothing to localStorage');
       await draft.fill(marker);
       await page.close();
       await ctx.setOffline(false);
@@ -132,6 +170,13 @@ try {
         assert.equal(layout.promptLang, 'fr');
         assert.equal(layout.modelVisible, true);
         assert.ok(layout.modelRight <= 321, `${lesson.id} model box extends past viewport (${layout.modelRight})`);
+      }
+      await layoutPage.click('#sle-track-levels button[data-sle-level="C"]');
+      for (let i = 0; i < 9; i++) {
+        await layoutPage.click('#btn-sle-track-reveal');
+        const sleOv = await layoutPage.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+        assert.equal(sleOv, false, `SLE C item overflowed at 320px/200% (${i})`);
+        await layoutPage.click('#btn-sle-track-skip');
       }
       await layoutPage.evaluate(() => {
         document.documentElement.style.fontSize = '';
