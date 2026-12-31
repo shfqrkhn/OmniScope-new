@@ -222,62 +222,71 @@ export async function createGlobe(container, { onSelect }) {
       map.once('error', (e) => fail(e.error));
     });
     map.getCanvas().setAttribute('aria-label', '3D globe. Arrow keys rotate, plus and minus zoom.');
+
+    // One handler for both kinds of drawing: a point wins over the shapes under it.
+    // Guarded: after WebGL context loss queryRenderedFeatures can throw.
+    const drawn = (point) => {
+      try {
+        return map.queryRenderedFeatures(point, { layers: ['event-dot', 'event-area'] });
+      } catch {
+        return [];
+      }
+    };
+    map.on('click', (e) => {
+      const hits = drawn(e.point);
+      const hit = hits.find((f) => f.layer.id === 'event-dot') ?? hits[0];
+      if (hit) onSelect(hit.properties.areaId, hit.properties.ids.split(' '));
+    });
+    map.on('mousemove', (e) => {
+      map.getCanvas().style.cursor = drawn(e.point).length ? 'pointer' : '';
+    });
+
+    const move = (camera) => (reducedMotion() ? map.jumpTo(camera) : map.easeTo({ ...camera, duration: 900 }));
+
+    return {
+      setEvents(events, areaNames) {
+        const { points, areas } = eventLayers(events, areaNames, shapes);
+        // After WebGL context loss MapLibre drops its sources; the list remains
+        // the complete view, so degrading silently is correct (no page error).
+        // data-drawn records only what was actually set on a live source.
+        /** @type {import('maplibre-gl').GeoJSONSource | undefined} */
+        const eventsSource = map.getSource('events');
+        /** @type {import('maplibre-gl').GeoJSONSource | undefined} */
+        const areasSource = map.getSource('eventAreas');
+        const drawn = {};
+        if (eventsSource) {
+          eventsSource.setData(points);
+          for (const f of points.features) drawn[f.properties.areaId] = f.properties.ids.split(' ');
+        }
+        if (areasSource) {
+          areasSource.setData(areas);
+          for (const f of areas.features) drawn[f.properties.areaId] = f.properties.ids.split(' ');
+        }
+        container.dataset.drawn = JSON.stringify(drawn);
+      },
+      focusArea(areaId) {
+        move(ANCHORS[areaId] ? { center: ANCHORS[areaId], zoom: AREA_ZOOM[areaId] ?? 4.4 } : homeView(container));
+      },
+      zoomBy(step) {
+        move({ zoom: map.getZoom() + step });
+      },
+      reset() {
+        move({ ...homeView(container), bearing: 0, pitch: 0 });
+      },
+      hasAnchor: (areaId) => Boolean(ANCHORS[areaId]),
+      remove() {
+        try {
+          map.remove();
+        } catch {}
+      },
+    };
   } catch (err) {
     try {
       if (map) map.remove();
-      else while (container.firstChild) container.firstChild.remove();
+    } catch {}
+    try {
+      while (container.firstChild) container.firstChild.remove();
     } catch {}
     throw err;
   }
-
-  // One handler for both kinds of drawing: a point wins over the shapes under it.
-  const drawn = (point) => map.queryRenderedFeatures(point, { layers: ['event-dot', 'event-area'] });
-  map.on('click', (e) => {
-    const hits = drawn(e.point);
-    const hit = hits.find((f) => f.layer.id === 'event-dot') ?? hits[0];
-    if (hit) onSelect(hit.properties.areaId, hit.properties.ids.split(' '));
-  });
-  map.on('mousemove', (e) => {
-    map.getCanvas().style.cursor = drawn(e.point).length ? 'pointer' : '';
-  });
-
-  const move = (camera) => (reducedMotion() ? map.jumpTo(camera) : map.easeTo({ ...camera, duration: 900 }));
-
-  return {
-    setEvents(events, areaNames) {
-      const { points, areas } = eventLayers(events, areaNames, shapes);
-      // After WebGL context loss MapLibre drops its sources; the list remains
-      // the complete view, so degrading silently is correct (no page error).
-      // data-drawn records only what was actually set on a live source.
-      /** @type {import('maplibre-gl').GeoJSONSource | undefined} */
-      const eventsSource = map.getSource('events');
-      /** @type {import('maplibre-gl').GeoJSONSource | undefined} */
-      const areasSource = map.getSource('eventAreas');
-      const drawn = {};
-      if (eventsSource) {
-        eventsSource.setData(points);
-        for (const f of points.features) drawn[f.properties.areaId] = f.properties.ids.split(' ');
-      }
-      if (areasSource) {
-        areasSource.setData(areas);
-        for (const f of areas.features) drawn[f.properties.areaId] = f.properties.ids.split(' ');
-      }
-      container.dataset.drawn = JSON.stringify(drawn);
-    },
-    focusArea(areaId) {
-      move(ANCHORS[areaId] ? { center: ANCHORS[areaId], zoom: AREA_ZOOM[areaId] ?? 4.4 } : homeView(container));
-    },
-    zoomBy(step) {
-      move({ zoom: map.getZoom() + step });
-    },
-    reset() {
-      move({ ...homeView(container), bearing: 0, pitch: 0 });
-    },
-    hasAnchor: (areaId) => Boolean(ANCHORS[areaId]),
-    remove() {
-      try {
-        map.remove();
-      } catch {}
-    },
-  };
 }

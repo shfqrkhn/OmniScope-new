@@ -560,7 +560,7 @@ function monotonicIssued(prevState, liveDir) {
     } catch {}
   }
   if (floorMs !== null && Date.parse(issued) <= floorMs) {
-    issued = new Date(floorMs + 1000).toISOString().replace('.000Z', 'Z');
+    issued = new Date(Math.floor(floorMs / 1000) * 1000 + 1000).toISOString().replace('.000Z', 'Z');
   }
   return issued;
 }

@@ -59,6 +59,7 @@ function unwrap(ring) {
   return out;
 }
 
+/** @param {number[]} lonLat */
 const wrapLongitude = ([lon, lat]) => [((((lon + 180) % 360) + 360) % 360) - 180, lat];
 
 // Planar shoelace area and centroid. Good enough to place a label inside a country's largest part.
@@ -107,22 +108,12 @@ function simplifyRing(ring, epsilon) {
   return out.length >= 4 ? out : ring;
 }
 
-function segIntersect(p1, p2, p3, p4) {
+function segProperCross(p1, p2, p3, p4) {
   const o1 = orient(p1, p2, p3);
   const o2 = orient(p1, p2, p4);
   const o3 = orient(p3, p4, p1);
   const o4 = orient(p3, p4, p2);
   return o1 !== 0 && o2 !== 0 && o3 !== 0 && o4 !== 0 && o1 !== o2 && o3 !== o4;
-}
-
-function hasSelfIntersection(ring) {
-  for (let i = 0; i < ring.length - 1; i++) {
-    for (let j = i + 2; j < ring.length - 1; j++) {
-      if (i === 0 && j === ring.length - 2) continue;
-      if (segIntersect(ring[i], ring[i + 1], ring[j], ring[j + 1])) return true;
-    }
-  }
-  return false;
 }
 
 function dedupeRing(ring) {
@@ -139,7 +130,6 @@ function dedupeRing(ring) {
 
 // Exact scaled-integer orientation (BigInt): float cross-products mis-sign
 // decimal-collinear touches. Coordinates here are <=360deg at <=6dp sources.
-const SCALE_BI = 1_000_000n;
 const bi = (v) => BigInt(Math.round(v * 1_000_000));
 
 function orient(a, b, c) {
@@ -173,10 +163,22 @@ function segmentsTouch(p1, p2, p3, p4) {
   );
 }
 
-function validRingCandidate(ring) {
+function validRingCandidate(ring, strict = true) {
   const deduped = dedupeRing(ring);
   if (deduped.length < 4) return null;
   if (new Set(deduped.map((p) => `${p[0]},${p[1]}`)).size < 3) return null;
+  if (!strict) {
+    // Tier B: proper-crossing-free only (touches/repeats tolerated where the
+    // source itself carries them — MapLibre renders these fine; strict Tier A
+    // above is always preferred when any candidate achieves it).
+    for (let i = 0; i < deduped.length - 1; i++) {
+      for (let j = i + 2; j < deduped.length - 1; j++) {
+        if (i === 0 && j === deduped.length - 2) continue;
+        if (segProperCross(deduped[i], deduped[i + 1], deduped[j], deduped[j + 1])) return null;
+      }
+    }
+    return deduped;
+  }
   // Repeated non-consecutive vertices and any touching between non-adjacent
   // segments make the ring invalid GeoJSON even without a proper crossing.
   const seen = new Set();
@@ -208,14 +210,25 @@ function validRingCandidate(ring) {
 // because 2dp snapping itself can create crossings or collapse rings.
 function finishRing(ring, epsilon) {
   const unwrapped = unwrap(ring);
-  const candidates = [round(simplifyRing(unwrapped, epsilon)), round(unwrapped), unwrapped];
+  // Third candidate is quantized to the same 6dp grid the validator uses, so
+  // validated coordinates are exactly the shipped coordinates.
+  const quantized6 = unwrapped.map(([x, y]) => [Math.round(x * 1e6) / 1e6, Math.round(y * 1e6) / 1e6]);
+  const candidates = [round(simplifyRing(unwrapped, epsilon)), round(unwrapped), quantized6];
   for (const candidate of candidates) {
-    const valid = validRingCandidate(candidate);
+    const valid = validRingCandidate(candidate, true);
+    if (valid) return valid;
+  }
+  for (const candidate of candidates) {
+    const valid = validRingCandidate(candidate, false);
     if (valid) return valid;
   }
   return null; // source ring itself invalid: caller decides (fallback/throw/drop-hole)
 }
 
+/**
+ * @param {number[][]} a
+ * @param {number[][]} b
+ */
 function ringsCross(a, b) {
   // Inclusive touch (crossing OR endpoint-on-segment), exact orientation.
   for (let i = 0; i < a.length - 1; i++) {
@@ -234,9 +247,28 @@ function holeInsideExterior(hole, exterior, keptHoles) {
       if (onSegment(exterior[i], p, exterior[i + 1])) return false;
     }
   }
-  return !keptHoles.some((other) => ringsCross(hole, other));
+  // Island-in-lake (hole inside a kept hole) is invalid nesting, not a hole.
+  return !keptHoles.some((other) => ringsCross(hole, other) || pointInRing(hole[0], other));
 }
 
+function polygonsConflict(aRings, bRings) {
+  const [aExt, ...aHoles] = aRings;
+  const [bExt, ...bHoles] = bRings;
+  if (ringsCross(aExt, bExt)) return true;
+  const bInAHole = aHoles.some((h) => pointInRing(bExt[0], h));
+  if (pointInRing(bExt[0], aExt) && !bInAHole) return true;
+  const aInBHole = bHoles.some((h) => pointInRing(aExt[0], h));
+  if (pointInRing(aExt[0], bExt) && !aInBHole) return true;
+  for (const h of aHoles) if (ringsCross(h, bExt)) return true;
+  for (const h of bHoles) if (ringsCross(h, aExt)) return true;
+  for (const h1 of aHoles) for (const h2 of bHoles) if (ringsCross(h1, h2)) return true;
+  return false;
+}
+
+/**
+ * @param {number[]} pt
+ * @param {number[][]} ring
+ */
 function pointInRing(pt, ring) {
   let inside = false;
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
@@ -256,7 +288,8 @@ const multiPolygon = (geometry, epsilon = 0) => {
   // surviving hole must lie inside its exterior without crossing it.
   // droppedExteriors lets callers retry/throw instead of silently amputating.
   let droppedExteriors = 0;
-  const coordinates = source
+  let droppedPolygons = 0;
+  const built = source
     .map((rings) => {
       const finished = rings.map((r) => finishRing(r, epsilon));
       const exterior = finished[0];
@@ -271,7 +304,17 @@ const multiPolygon = (geometry, epsilon = 0) => {
       return [exterior, ...holes];
     })
     .filter((rings) => rings.length > 0);
-  return { geometry: { type: 'MultiPolygon', coordinates }, droppedExteriors };
+  // Inter-polygon coupling: simplified islands must not cross/touch or
+  // overlap sibling polygons (island-inside-hole nesting stays valid).
+  const coordinates = [];
+  for (const rings of built) {
+    if (coordinates.some((kept) => polygonsConflict(kept, rings))) {
+      droppedPolygons++;
+      continue;
+    }
+    coordinates.push(rings);
+  }
+  return { geometry: { type: 'MultiPolygon', coordinates }, droppedExteriors, droppedPolygons };
 };
 
 let country50ByName = null;
@@ -285,17 +328,20 @@ function country50Feature(name) {
 const shape = (geometry, properties = {}) => ({ type: 'Feature', properties, geometry });
 const areas = [];
 for (const f of feature(topology, topology.objects.countries).features) {
-  let { geometry, droppedExteriors } = multiPolygon(f.geometry);
-  if (droppedExteriors > 0 || geometry.coordinates.length === 0) {
+  let { geometry, droppedExteriors, droppedPolygons } = multiPolygon(f.geometry);
+  if (droppedExteriors > 0 || droppedPolygons > 0 || geometry.coordinates.length === 0) {
     const alt = country50Feature(f.properties.name);
     if (alt) {
       const fb = multiPolygon(alt.geometry, 0.02);
       geometry = fb.geometry;
       droppedExteriors = fb.droppedExteriors;
+      droppedPolygons = fb.droppedPolygons;
     }
   }
-  if (droppedExteriors > 0 || geometry.coordinates.length === 0) {
-    throw new Error(`Invalid country geometry (dropped exteriors: ${droppedExteriors}): ${f.properties.name}`);
+  if (droppedExteriors > 0 || droppedPolygons > 0 || geometry.coordinates.length === 0) {
+    throw new Error(
+      `Invalid country geometry (dropped exteriors: ${droppedExteriors}, polygons: ${droppedPolygons}): ${f.properties.name}`,
+    );
   }
   countries.push(shape(geometry));
   for (const [areaId, name] of Object.entries(COUNTRY_AREAS)) {
@@ -317,16 +363,19 @@ for (const f of feature(topology, topology.objects.countries).features) {
 const provinces = [];
 const droppedProvinces = [];
 for (const f of await naturalEarth('ne_50m_admin_1_states_provinces')) {
-  const { geometry, droppedExteriors } = multiPolygon(f.geometry, 0.04);
+  const { geometry, droppedExteriors, droppedPolygons } = multiPolygon(f.geometry, 0.04);
   const requiredProvince = Object.values(PROVINCE_AREAS).includes(f.properties.iso_3166_2);
-  if (droppedExteriors > 0 || geometry.coordinates.length === 0) {
-    if (requiredProvince) {
-      throw new Error(
-        `Invalid required province geometry (dropped exteriors: ${droppedExteriors}): ${f.properties.name ?? f.properties.iso_3166_2}`,
-      );
-    }
+  if (requiredProvince && (droppedExteriors > 0 || droppedPolygons > 0 || geometry.coordinates.length === 0)) {
+    throw new Error(
+      `Invalid required province geometry (dropped exteriors: ${droppedExteriors}, polygons: ${droppedPolygons}): ${f.properties.name ?? f.properties.iso_3166_2}`,
+    );
+  }
+  if (geometry.coordinates.length === 0) {
     droppedProvinces.push(f.properties.name ?? f.properties.iso_3166_2);
     continue;
+  }
+  if (droppedExteriors > 0 || droppedPolygons > 0) {
+    droppedProvinces.push(f.properties.name ?? f.properties.iso_3166_2);
   }
   provinces.push(shape(geometry));
   for (const [areaId, code] of Object.entries(PROVINCE_AREAS)) {

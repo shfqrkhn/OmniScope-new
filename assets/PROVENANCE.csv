@@ -23,9 +23,9 @@ src/public/app.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original clea
 src/public/globe/areas.json,Natural Earth via world-atlas 2.0.2,https://github.com/topojson/world-atlas,ISC,true,Made with Natural Earth (public domain),false,a21e1e4828a1b49af3c4cb80312acfc3d25dc1272dcf2965d3a72ed6b78e4c7f
 src/public/globe/cities.json,Natural Earth via world-atlas 2.0.2,https://github.com/topojson/world-atlas,ISC,true,Made with Natural Earth (public domain),false,90f45bdcb71b38de93ed1db0c2b71339a9bf4d6a8c536664746506da7f7a734f
 src/public/globe/countries.json,Natural Earth via world-atlas 2.0.2,https://github.com/topojson/world-atlas,ISC,true,Made with Natural Earth (public domain),false,df602105460dca6d32fdf879a7c5ada62264c143245b576bdcda0b67b3cfdef4
-src/public/globe/globe.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,3afc61cbf40fadd7d8aa272d754a5f19fb3ab5d67f42ce803e7ca0d3546779e2
+src/public/globe/globe.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,325f58a1f0ccebc9fd94a1deef8cf5775bc25916bb8031b93d7b7c830dccb9d0
 src/public/globe/labels.json,Natural Earth via world-atlas 2.0.2,https://github.com/topojson/world-atlas,ISC,true,Made with Natural Earth (public domain),false,a5a9fad6085cdb3c384950396a82ba70c83dbf682694ff52051883ba2d2ebcf3
-src/public/globe/provinces.json,Natural Earth via world-atlas 2.0.2,https://github.com/topojson/world-atlas,ISC,true,Made with Natural Earth (public domain),false,53312a1708ca2c9c32e80bb25c863d523f64913684e7a214078805b3fd6dcecd
+src/public/globe/provinces.json,Natural Earth via world-atlas 2.0.2,https://github.com/topojson/world-atlas,ISC,true,Made with Natural Earth (public domain),false,1c9c59a2d8f5e2c244e3ea910ba305fd437f56c775e81954ba24b2038619e18a
 src/public/index.html,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,7dbffb6dee4457098b89ae1f30e622edeb9fb4e0e4f295182538030531ef30cb
 src/public/manifest.webmanifest,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,2036d6fe680f5041cfe25cdc5a86fe4c3a15c7bdcdc8621a279b5013c14ab9ad
 src/public/pinned-key.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,01c22f47692ac4e54e3e13ffffc7c1eba0a8b59057464183f4a2c1b613787b10
