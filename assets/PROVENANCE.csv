@@ -18,7 +18,7 @@ src/domain/exam-quiz.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope origina
 src/domain/read-aloud.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,f0ca2a53558a8a998cd4b4b5384ae5dfc86e0a338511ddc9951431bcda4a307d
 src/domain/review-schedule.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,ac3f1a613f809dea6b302bd80f9335c2eaa9372f98a80c984d128b5be1a9d4dd
 src/domain/selection.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,2d23b05b7d8dfe690397863373b31bb0ce1c1d781248ed6ee20478544d6d7e8e
-src/domain/text-codec.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,1b1ad5e198c201a1c4258f6a09463dcb56041c1985218b78b84651fd8198209f
+src/domain/text-codec.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,6b59542021fe45996ae68b3aef98163f3d016a3f6025f7976a088bfb5b2cdeb9
 src/domain/text-convert.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,5cc1439f209cef5e0c04a46cb405c314efbde78ffebc2d8340a3f8ee07b880d9
 src/domain/unit-convert.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,849042e57cd872785d75d2e5687a26d13845a2f1aef9d7dcca92f5f4b7f201c9
 src/private/app.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,f5442b9edf05e1c2b289da1b841e7ea4438095751fcfc860701ab22fbcd345ab

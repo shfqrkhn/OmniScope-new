@@ -64,6 +64,12 @@ test('P11 invalid inputs are rejected at the packet bounds', () => {
   assert.equal(codecTransform('a'.repeat(100000), 'rot13').text.length, 100000);
 });
 
+test('P11 leading BOM survives decode round-trips (hostile-pass regression)', () => {
+  assert.deepEqual(codecTransform('\ufeffabc', 'base64-encode'), { text: '77u/YWJj' });
+  assert.deepEqual(codecTransform('77u/YWJj', 'base64-decode'), { text: '\ufeffabc' });
+  assert.deepEqual(codecTransform('efbbbf616263', 'hex-decode'), { text: '\ufeffabc' });
+});
+
 test('P11 transforms are deterministic round-trips', () => {
   const encoded = codecTransform('héllo wörld', 'base64-encode');
   assert.deepEqual(codecTransform(encoded.text, 'base64-decode'), { text: 'héllo wörld' });
