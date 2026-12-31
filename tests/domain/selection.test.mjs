@@ -701,3 +701,22 @@ test('P2 forecast lane suppresses disputed events and ranks like observations', 
   const lo = fcRec('f7', 'evt_lo', { impact: 1 });
   assert.deepEqual(selectForecasts(fcInput([lo, hi])), { forecast: ['evt_hi', 'evt_lo'] });
 });
+
+test('P2 forecast lane window boundary, descendant scope, and top-5 cap', () => {
+  // validFrom == now is inside the window (inclusive lower bound).
+  assert.deepEqual(selectForecasts(fcInput([fcRec('f8', 'evt_edge', { validFrom: isoTime('12:00') })])), {
+    forecast: ['evt_edge'],
+  });
+  // Forecast filed for a descendant of the selected area is in scope.
+  assert.deepEqual(selectForecasts(fcInput([fcRec('f9', 'evt_desc')], 'W')), { forecast: ['evt_desc'] });
+  // Top-5 cap with impact/eventId ordering.
+  const six = [
+    fcRec('fa', 'evt_a', { impact: 3 }),
+    fcRec('fb', 'evt_b', { impact: 2 }),
+    fcRec('fc', 'evt_c', { impact: 2 }),
+    fcRec('fd', 'evt_d', { impact: 1 }),
+    fcRec('fe', 'evt_e', { impact: 1 }),
+    fcRec('ff', 'evt_f', { impact: 0 }),
+  ];
+  assert.deepEqual(selectForecasts(fcInput(six)), { forecast: ['evt_a', 'evt_b', 'evt_c', 'evt_d', 'evt_e'] });
+});
