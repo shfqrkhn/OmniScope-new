@@ -314,6 +314,9 @@ export async function fetchGovUk(
         if (pubMs <= Date.parse(retrieved) && Date.parse(norm.report.expires) > Date.parse(issued)) {
           storeDoc(doc);
           reports.push(norm.report);
+        } else {
+          partial = true;
+          diagnostics.push(`GOV.UK item ${basePath} excluded by timestamp window`);
         }
       } catch (err) {
         partial = true;
@@ -375,6 +378,7 @@ export async function fetchTsunami(issued, retrieved, { fetcher = safeFetchText 
       if (Date.parse(r.published) <= Date.parse(retrieved) && Date.parse(r.expires) > Date.parse(issued)) {
         reports.push({ report: r, series, isCancellation });
       } else {
+        anyFailed = true;
         diagnostics.push(
           `Tsunami latest bulletin older than 7d window (${r.published}) — omitted from active headlines.`,
         );
@@ -427,6 +431,7 @@ export async function fetchEcccOffice(office, areaId, issued, retrieved, { fetch
         anyHourOk = true;
         diagnostics.push(`ECCC ${office} hour empty (404 with 200 parent dir)`);
       } else {
+        partial = true;
         diagnostics.push(`ECCC ${office} ${hourUrl} HTTP ${hourRes.status}`);
       }
     }
@@ -467,6 +472,9 @@ export async function fetchEcccOffice(office, areaId, issued, retrieved, { fetch
         const r = parsed.report;
         if (Date.parse(r.published) <= Date.parse(retrieved) && Date.parse(r.expires) > Date.parse(issued)) {
           reports.push({ ...parsed, officialOptions: parsed.officialOptions || [] });
+        } else {
+          partial = true;
+          diagnostics.push(`ECCC CAP excluded by timestamp window: ${capUrl}`);
         }
       } catch (err) {
         partial = true;

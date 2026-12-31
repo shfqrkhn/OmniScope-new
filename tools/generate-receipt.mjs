@@ -19,6 +19,7 @@ function sha256File(path) {
 
 const MAX_RUN_AGE_MS = 24 * 3600 * 1000;
 const EXPECTED_ENGINE = { 'chromium-mcp-qa': 'chromium', 'webkit-mcp-qa': 'webkit' };
+const EXPECTED_EXECUTION_KIND = { 'node-suite': 'node-local', 'stryker-core-mutation': 'node-local' };
 const DUAL_ENGINE_RUNS = new Set(['practice-flow', 'storage-budget']);
 
 export function loadBoundRun(
@@ -37,7 +38,21 @@ export function loadBoundRun(
   } catch {
     return { runId, status: 'STALE', reason: 'Run record unreadable' };
   }
-  const stale = (reason) => ({ ...rec, status: 'STALE', reason });
+  const stale = (reason) => ({
+    runId,
+    status: 'STALE',
+    reason,
+    gitCommitSha: rec.gitCommitSha ?? null,
+    testedArtifactSha256: rec.testedArtifactSha256 ?? null,
+    timestampUtc: rec.timestampUtc ?? null,
+  });
+  if (rec.runId !== runId) {
+    return stale(`Run record runId mismatch (${rec.runId} != ${runId})`);
+  }
+  const expectedKind = EXPECTED_EXECUTION_KIND[runId] ?? 'browser';
+  if (rec.executionKind !== undefined && rec.executionKind !== expectedKind) {
+    return stale(`Execution kind mismatch for ${runId} (${rec.executionKind} != ${expectedKind})`);
+  }
   if (rec.gitCommitSha !== expectedCommit) {
     return stale(`Commit mismatch (${rec.gitCommitSha} != ${expectedCommit})`);
   }

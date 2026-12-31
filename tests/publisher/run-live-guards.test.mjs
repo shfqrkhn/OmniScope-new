@@ -741,3 +741,35 @@ test('Purge: owner-confirmed epoch reset publishes sanitized baseline; unconfirm
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('qqz-H/B1+B9: failed ECCC hour listings and timestamp exclusions mark coverage partial', async () => {
+  const ecccFetcher = async (url) => {
+    const u = String(url);
+    if (/\/cap\/\d{8}\/CWUL\/$/.test(u)) return { status: 200, text: '' };
+    if (/\/cap\/\d{8}\/CWUL\/\d{2}\/$/.test(u)) return { status: 500, text: '' };
+    return { status: 404, text: '' };
+  };
+  const eccc = await fetchEcccOffice('CWUL', 'CA_QC', ISSUED, ISSUED, { fetcher: ecccFetcher });
+  assert.equal(eccc.state, 'ok');
+  assert.equal(eccc.completeness, 'partial');
+  assert.equal(eccc.reports.length, 0);
+
+  const futureDoc = govDoc(9, { first_published_at: '2030-01-01T16:00:00Z' });
+  const gov = await fetchGovUk(ISSUED, ISSUED, {
+    fetcher: fetcherFrom({
+      'https://www.gov.uk/search/news-and-communications.atom': atomWithLinks(['/news/pilot9']),
+      'https://www.gov.uk/api/content/news/pilot9': futureDoc,
+    }),
+  });
+  assert.equal(gov.completeness, 'partial');
+  assert.match(gov.diagnostics.join(' '), /excluded by timestamp/);
+
+  const futureFeed = `<feed><author><name>NOAA</name></author>${atomEntry('urn:9', '2030-01-01T16:00:00Z', 'Tsunami Warning issued', 'Tsunami Warning in effect.')}</feed>`;
+  const tsunami = await fetchTsunami(ISSUED, ISSUED, {
+    fetcher: fetcherFrom({
+      'https://www.tsunami.gov/events/xml/PHEBAtom.xml': futureFeed,
+      'https://www.tsunami.gov/events/xml/PAAQAtom.xml': '<feed></feed>',
+    }),
+  });
+  assert.equal(tsunami.completeness, 'partial');
+});

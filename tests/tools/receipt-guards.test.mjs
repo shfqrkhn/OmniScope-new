@@ -95,6 +95,23 @@ test('C1: missing record is NOT_RUN; commit mismatch stays STALE', () => {
   }
 });
 
+test('qqz-H/C3: copied runId, wrong executionKind, and stale details are rejected/stripped', () => {
+  const root = fixtureRoot({
+    'r08-privacy': base({ runId: 'node-suite' }),
+    'node-suite': base({ executionKind: 'browser' }),
+    dirty: base({ runId: 'dirty', workingTreeClean: false, details: { mutationScorePct: 99, missedTargets: ['x'] } }),
+  });
+  try {
+    assert.equal(loadBoundRun('r08-privacy', COMMIT, ARTIFACT, { ...opts, rootDir: root }).status, 'STALE');
+    assert.equal(loadBoundRun('node-suite', COMMIT, ARTIFACT, { ...opts, rootDir: root }).status, 'STALE');
+    const staleRow = loadBoundRun('dirty', COMMIT, ARTIFACT, { ...opts, rootDir: root });
+    assert.equal(staleRow.status, 'STALE');
+    assert.equal(staleRow.details, undefined);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('C1: dual-engine records must list both engines in details', () => {
   const root = fixtureRoot({
     'practice-flow': base({ runId: 'practice-flow', details: { engines: ['chromium'] } }),
