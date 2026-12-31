@@ -126,6 +126,10 @@ async function startGlobe() {
     if (globeAreaId) globe.focusArea(globeAreaId);
     els.stage.dataset.state = 'ready';
   } catch (err) {
+    try {
+      globe?.remove?.();
+    } catch {}
+    globe = null;
     globeStarted = false;
     globeScheduled = false;
     els.stage.dataset.state = 'unavailable';

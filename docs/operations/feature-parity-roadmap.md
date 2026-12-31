@@ -18,7 +18,7 @@ All Omnevum job families are in scope for the end state: World / Place, Life, Mo
 3. **§12 gates** (MPES §12) per absorbed capability: distinct job vs the existing Omnevum app (OmniScope must add measurable value: privacy, offline, trust, integration), five matched comparisons vs existing/no-build, explicit measurable advantage, rights + privacy + cost evidence, maintenance owner, acceptance tests, reversible removal. Owner approval before implementation.
 4. **Packets** — dependency-ordered P8+ packets in MPES §8 style: red oracle first, minimal green, negative controls, browser/device evidence proportional to risk, provenance + receipt rebinding. No big-bang imports; one capability slice at a time.
 
-Proposed sequencing (each phase separately owner-approved): Phase 0 inventory + classification table (docs only) → Phase 1 adjacent capabilities (World/Place/Learn-adjacent depth) → Phase 2 Life/Tools (Tools absorbs first; Life capabilities stay link-out unless a packet proves absorb) → Phase 3 Play (+ Money only if a future packet reclassifies with evidence; today every Money row is link-out or reject). Table rows above are ordered by family (World/Place, Life, Money/food, Learn/work, Tools, Play/music, Library, Hub). Sequencing is a proposal until the owner approves the Phase 0 table.
+Proposed sequencing (each phase separately owner-approved): Phase 0 inventory + classification table (docs only) → Phase 1 adjacent capabilities (World/Place/Learn-adjacent depth) → Phase 2 Life/Tools (Tools absorbs first; Life capabilities stay link-out unless a packet proves absorb) → Phase 3 Play (+ Money only if a future packet reclassifies with evidence; today every Money row is link-out or reject). Table rows below are ordered by family (World/Place, Life, Money/food, Learn/work, Tools, Play/music, Library, Hub). Sequencing is a proposal until the owner approves the Phase 0 table.
 
 ## Incompatible by design (parity ≠ copying constraints away)
 
@@ -102,7 +102,8 @@ Dispositions: `absorb` = build inside OmniScope invariants via §12 packet gates
 | Library bookmarklets (5) + userscripts (2) | Injected page scripts | reject | Script injection into other origins violates private-mode rules |
 | Hub extras: Holiday Hopper / Alarm Albatross | Native calendar/alarm | link-out | OS-native handoffs outside the app |
 | Hub extras: Legible Llama / Wall Walrus | Device reader / native clock | reject | OS platform surfaces |
-| Hub extras: pinning, recents, Today, appearance | Hub bookmark navigation | absorbed (embodied) | Already embodied as OmniScope tabs/direct jumps (MPES §4) |
+| Hub extras: pinning, Today | Hub bookmark navigation shortcuts | absorbed (embodied) | Already embodied as OmniScope tabs/direct jumps/return-to-Now (MPES §4) |
+| Hub extras: recents, appearance | Recent-items list / theme appearance | absorb (future packet) | Not embodied today (single saved place, no appearance control); absorb only via §12 packet if proposed |
 
 ## Status
 

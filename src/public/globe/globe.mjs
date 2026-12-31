@@ -215,10 +215,17 @@ export async function createGlobe(container, { onSelect }) {
     canvasContextAttributes: { antialias: true },
     pixelRatio: Math.min(globalThis.devicePixelRatio || 1, 2),
   });
-  await new Promise((done, fail) => {
-    map.once('load', done);
-    map.once('error', (e) => fail(e.error));
-  });
+  try {
+    await new Promise((done, fail) => {
+      map.once('load', done);
+      map.once('error', (e) => fail(e.error));
+    });
+  } catch (err) {
+    try {
+      map.remove();
+    } catch {}
+    throw err;
+  }
   map.getCanvas().setAttribute('aria-label', '3D globe. Arrow keys rotate, plus and minus zoom.');
 
   // One handler for both kinds of drawing: a point wins over the shapes under it.
@@ -265,5 +272,10 @@ export async function createGlobe(container, { onSelect }) {
       move({ ...homeView(container), bearing: 0, pitch: 0 });
     },
     hasAnchor: (areaId) => Boolean(ANCHORS[areaId]),
+    remove() {
+      try {
+        map.remove();
+      } catch {}
+    },
   };
 }

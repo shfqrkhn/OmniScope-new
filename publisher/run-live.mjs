@@ -543,16 +543,20 @@ function buildDrillSources(issued) {
 function monotonicIssued(prevState, liveDir) {
   let issued = nowUtcSec(0);
   let floorMs = null;
+  const consider = (ms) => {
+    if (Number.isFinite(ms)) floorMs = floorMs === null ? ms : Math.max(floorMs, ms);
+  };
   if (prevState.epochChain && prevState.epochChain.length > 0) {
-    floorMs = Date.parse(prevState.epochChain[prevState.epochChain.length - 1].issued);
-  } else if (prevState.priorGeneration) {
-    // Chain empty (e.g. hand-edited state): floor from the hash-verified prior manifest.
+    consider(Date.parse(prevState.epochChain[prevState.epochChain.length - 1].issued));
+  }
+  if (prevState.priorGeneration) {
+    // Also floor from the hash-verified prior manifest (covers empty-chain
+    // state and unparsable chain-tail stamps; take the max of both).
     try {
       const m = JSON.parse(
         readFileSync(resolve(liveDir, 'public', 'manifests', `${prevState.priorGeneration}.json`), 'utf8'),
       );
-      const ms = Date.parse(m.issued);
-      if (Number.isFinite(ms)) floorMs = ms;
+      consider(Date.parse(m.issued));
     } catch {}
   }
   if (floorMs !== null && Date.parse(issued) <= floorMs) {
