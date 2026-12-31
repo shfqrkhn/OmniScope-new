@@ -163,9 +163,9 @@ function loadOrCreateSigningKey(liveDir) {
   return { keyId, privateKey, publicKey, publicKeyRaw };
 }
 
-async function safeFetchText(urlStr, allowedHosts, maxBytes = 512_000, timeoutMs = 8000) {
+export async function safeFetchText(urlStr, allowedHosts, maxBytes = 512_000, timeoutMs = 8000) {
   const u = new URL(urlStr);
-  if (u.protocol !== 'https:' || !allowedHosts.includes(u.hostname)) {
+  if (u.protocol !== 'https:' || (u.port !== '' && u.port !== '443') || !allowedHosts.includes(u.hostname)) {
     throw new Error(`Disallowed host or scheme: ${urlStr}`);
   }
   const ctrl = new AbortController();
@@ -179,6 +179,29 @@ async function safeFetchText(urlStr, allowedHosts, maxBytes = 512_000, timeoutMs
     });
     if (res.status >= 300 && res.status < 400) {
       return { status: res.status, text: '', error: `Redirect ${res.status} not followed` };
+    }
+    const contentType = res.headers?.get?.('content-type') ?? '';
+    if (/^(image|video|audio|font|multipart)\//i.test(contentType)) {
+      return { status: res.status, text: '', error: `Rejected content-type ${contentType}` };
+    }
+    // Stream the body with the byte cap applied as bytes arrive (qqz P2-1):
+    // a hostile allowed host cannot force buffering of an unbounded body
+    // before the cap rejects it.
+    if (res.body && typeof res.body.getReader === 'function') {
+      const reader = res.body.getReader();
+      const chunks = [];
+      let total = 0;
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > maxBytes) {
+          await reader.cancel().catch(() => {});
+          return { status: res.status, text: '', error: `Response exceeded ${maxBytes} byte cap` };
+        }
+        chunks.push(value);
+      }
+      return { status: res.status, text: Buffer.concat(chunks).toString('utf8') };
     }
     const buf = Buffer.from(await res.arrayBuffer());
     if (buf.byteLength > maxBytes) {
@@ -571,7 +594,7 @@ function buildDrillSources(issued) {
   ];
 }
 
-function monotonicIssued(prevState, liveDir) {
+export function monotonicIssued(prevState, liveDir) {
   let issued = nowUtcSec(0);
   let floorMs = null;
   const consider = (ms) => {
@@ -589,6 +612,15 @@ function monotonicIssued(prevState, liveDir) {
       );
       consider(Date.parse(m.issued));
     } catch {}
+  }
+  // Never emit an authority future-dated beyond verifier clock tolerance
+  // (qqz V5): if the floor is ahead of the wall clock by >5 minutes the
+  // local clock is wrong or the state came from a clock-ahead machine —
+  // refuse instead of publishing a statement every correct verifier rejects.
+  if (floorMs !== null && floorMs - Date.now() > 300_000) {
+    throw new Error(
+      'Refusing to future-date authority: last issuance is ahead of the system clock beyond verifier tolerance; fix the clock or restore consistent state',
+    );
   }
   if (floorMs !== null && Date.parse(issued) <= floorMs) {
     issued = new Date(Math.floor(floorMs / 1000) * 1000 + 1000).toISOString().replace('.000Z', 'Z');

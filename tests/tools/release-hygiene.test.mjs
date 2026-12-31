@@ -48,7 +48,7 @@ test('qqz C4: email PII scan covers files outside src/ and docs/', () => {
   const root = mkdtempSync(join(tmpdir(), 'hygiene-email-'));
   try {
     execFileSync('git', ['init', '-q'], { cwd: root });
-    writeFileSync(join(root, 'notes.txt'), 'contact: owner@' + 'private-domain.net');
+    writeFileSync(join(root, 'notes.txt'), ['contact: owner@', 'private-domain.net'].join(''));
     assert.deepEqual(scanRepoFiles(root), ['notes.txt: contains potential email PII']);
   } finally {
     rmSync(root, { recursive: true, force: true });
@@ -104,6 +104,24 @@ test('qqz susp-B: provenance verification on a bare root fails with a named erro
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test('qqz P2-3: scanner catches trailing-slash-free unix homes, unicode escapes, split literals, obfuscated emails, case-variant hooks', () => {
+  // Samples assembled from fragments so this file does not trip the scanner.
+  assert.ok(scanTextForViolations(`const p = "/home/${'alice'}";`, 'x').length > 0, 'unix home without trailing slash');
+  assert.ok(scanTextForViolations(`const p = "/Users/${'bob'}";`, 'x').length > 0, 'mac home without trailing slash');
+  const uniEsc = '\\' + 'u0044:/VSCode/OmniScope/x';
+  assert.ok(scanTextForViolations(`const p = "${uniEsc}";`, 'x').length > 0, 'unicode-escaped drive path');
+  const splitPath = ['"D:/"', '"VSCode/OmniScope/x"'].join(' + ');
+  assert.ok(scanTextForViolations(`const p = ${splitPath};`, 'x').length > 0, 'split string literal path');
+  const splitTok = ['"ghp_"', '"1234567890abcdefghij"'].join(' + ');
+  assert.ok(scanTextForViolations(`const t = ${splitTok};`, 'x').length > 0, 'split secret literal');
+  const emailFlag = (s) => scanTextForViolations(s, 'x', { checkEmails: true }).length > 0;
+  assert.ok(emailFlag(['alice@private-domain', '[.]net'].join('')), 'bracket-obfuscated email');
+  assert.ok(emailFlag(['alice', '＠private-domain.net'].join('')), 'fullwidth-at email');
+  const hook = (name) => `window.${name} = {};`;
+  assert.ok(scanTextForViolations(hook(['__APP', '_TEST__'].join('')), 'x').length > 0, 'uppercase hook');
+  assert.ok(scanTextForViolations(hook(['__app', '_test__'].join('')), 'x').length > 0, 'lowercase hook');
 });
 
 test('over-budget sizes are reported as warnings until the optimization phase', () => {

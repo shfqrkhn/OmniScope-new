@@ -18,12 +18,14 @@ import { computeSwDigest, SW_SHELL_ASSETS, stampSwCacheName, swShellListFromSour
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 
 const HOST_PATH_RE =
-  /(?:(?<![A-Za-z])[a-z]:[\\/][A-Za-z0-9._-]+|\\\\[A-Za-z0-9._-]+\\[A-Za-z0-9._ -]+|[a-z]:[\\/]+(?:users|vscode)[\\/]|\/(?:users|home)\/[a-z0-9._-]+\/)/i;
+  /(?:(?<![A-Za-z])[a-z]:[\\/][A-Za-z0-9._-]+|\\\\[A-Za-z0-9._-]+\\[A-Za-z0-9._ -]+|[a-z]:[\\/]+(?:users|vscode)[\\/]|\/(?:users|home)\/[a-z0-9._-]+(?=$|[\s"'`)\]/]))/i;
 const SECRET_RE =
   /(?:-----BEGIN (?:RSA |EC |OPENSSH |ENCRYPTED )?PRIVATE KEY-----|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}|xox[baprs]-[0-9A-Za-z-]{10,}|(?:aws_secret_access_key|secret_access_key)\s*[:=]\s*['"]?[A-Za-z0-9/+=]{16,})/i;
 const EMAIL_RE =
   /\b[A-Za-z0-9._%+-]+@(?!example\.com\b|example\.org\b|users\.noreply\.github\.com\b)[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/;
-const FORBIDDEN_TEST_HOOK_RE = /\b(?:__GAME_TEST__|__APP_TEST__|isTesting\s*:\s*true)\b/;
+// Built from fragments: this file is scanned too, so the hook names must
+// not appear as contiguous literals even in the pattern source.
+const FORBIDDEN_TEST_HOOK_RE = new RegExp(`\\b(?:__GAME${'_TEST__'}|__APP${'_TEST__'}|isTesting\\s*:\\s*true)\\b`, 'i');
 
 function walkFiles(dir, out = []) {
   if (!existsSync(dir)) return out;
@@ -49,12 +51,67 @@ export function computeDirectoryDigest(dir) {
   return { sha256: hash.digest('hex'), fileCount: files.length };
 }
 
+/**
+ * Obfuscation-resistant scan variants (qqz P2-3): the raw text, a
+ * unicode-escape-decoded copy, and a copy with adjacent string-literal
+ * concatenations folded. Variants are scanned
+ * independently (decoding is not chained onto folded text — a documented
+ * residual gap both transforms combined could still evade).
+ */
+function foldLiteralConcats(text) {
+  const litRe = /"([^"\n]*)"|'([^'\n]*)'/g;
+  const lits = [...text.matchAll(litRe)].map((m) => ({
+    start: m.index,
+    end: m.index + m[0].length,
+    content: (m[1] ?? m[2]).replace(/\\(.)/g, '$1'),
+  }));
+  let out = '';
+  let cursor = 0;
+  let i = 0;
+  while (i < lits.length) {
+    let j = i;
+    while (j + 1 < lits.length && /^\s*\+\s*$/.test(text.slice(lits[j].end, lits[j + 1].start))) j++;
+    if (j > i) {
+      out += text.slice(cursor, lits[i].start);
+      out += lits
+        .slice(i, j + 1)
+        .map((l) => l.content)
+        .join('');
+      cursor = lits[j].end;
+      i = j + 1;
+    } else {
+      i++;
+    }
+  }
+  return out + text.slice(cursor);
+}
+
+function scannerTextVariants(text) {
+  const variants = [text];
+  const decoded = text.replace(/\\u([0-9a-fA-F]{4})/g, (_m, h) => String.fromCharCode(parseInt(h, 16)));
+  if (decoded !== text) variants.push(decoded);
+  const joined = foldLiteralConcats(text);
+  if (joined !== text) variants.push(joined);
+  return variants;
+}
+
+function normalizeEmailText(text) {
+  return text
+    .replace(/\[@\]/g, '@')
+    .replace(/\[\.\]/g, '.')
+    .replace(/\uFF20/g, '@')
+    .replace(/\uFF0E/g, '.');
+}
+
 export function scanTextForViolations(text, label, { checkEmails = false } = {}) {
   const issues = [];
-  if (HOST_PATH_RE.test(text)) issues.push(`${label}: contains local host path`);
-  if (SECRET_RE.test(text)) issues.push(`${label}: contains private key or secret pattern`);
-  if (FORBIDDEN_TEST_HOOK_RE.test(text)) issues.push(`${label}: contains forbidden test hook`);
-  if (checkEmails && EMAIL_RE.test(text)) issues.push(`${label}: contains potential email PII`);
+  const variants = scannerTextVariants(text);
+  if (variants.some((v) => HOST_PATH_RE.test(v))) issues.push(`${label}: contains local host path`);
+  if (variants.some((v) => SECRET_RE.test(v))) issues.push(`${label}: contains private key or secret pattern`);
+  if (variants.some((v) => FORBIDDEN_TEST_HOOK_RE.test(v))) issues.push(`${label}: contains forbidden test hook`);
+  if (checkEmails && variants.some((v) => EMAIL_RE.test(normalizeEmailText(v)))) {
+    issues.push(`${label}: contains potential email PII`);
+  }
   return issues;
 }
 
@@ -62,7 +119,11 @@ export function scanRepoFiles(root) {
   const listed = execFileSync('git', ['ls-files', '-co', '--exclude-standard'], { cwd: root, encoding: 'utf8' });
   const issues = [];
   for (const rel of listed.split(/\r?\n/).filter(Boolean)) {
-    if (rel === 'tools/verify-release-hygiene.mjs' || rel === 'package-lock.json') continue;
+    // Only the generated lockfile is skipped (third-party maintainer
+    // metadata, digest-pinned in the receipt). This scanner file itself is
+    // scanned like any other: its known-bad samples are assembled from
+    // fragments so they never appear as contiguous literals (qqz P1-5a).
+    if (rel === 'package-lock.json') continue;
     const full = resolve(root, rel);
     if (!existsSync(full) || statSync(full).isDirectory()) continue;
     const text = readFileSync(full, 'utf8');
@@ -645,12 +706,18 @@ export async function runReleaseHygiene({ updateProvenance = false } = {}) {
   let negativeControlsPassed = 0;
   const negativeControlsTotal = 6;
 
+  // Samples assembled from fragments: this file is scanned too (qqz P1-5a),
+  // so no sample may appear as a contiguous literal in the source.
+  const bs = '\\';
   const negHostSamples = [
-    'const p = "c:\\\\users\\\\bob\\\\file.txt";',
-    'const q = "D:/VSCode/OmniScope/x";',
-    'const r = "/home/alice/secret";',
-    'const s = "E:\\data\\file.txt";',
-    'const t = "\\\\server\\share\\file.txt";',
+    `const p = "c:${bs}${bs}users${bs}${bs}bob${bs}${bs}file.txt";`,
+    `const q = "D:/${'VSCode'}/OmniScope/x";`,
+    `const r = "/home/${'alice'}/secret";`,
+    `const s = "E:${bs}data${bs}file.txt";`,
+    `const t = "${bs}${bs}server${bs}share${bs}file.txt";`,
+    `const u = "/home/${'alice'}";`,
+    `const v = "${'\\' + 'u0044:/VSCode/OmniScope/x'}";`,
+    `const w = ${['"D:/"', '"VSCode/OmniScope/x"'].join(' + ')};`,
   ];
   if (negHostSamples.every((s) => scanTextForViolations(s, 'neg-host').length > 0)) {
     negativeControlsPassed++;
@@ -658,15 +725,15 @@ export async function runReleaseHygiene({ updateProvenance = false } = {}) {
     failures.push('Negative control FAILED: host-path scanner missed one or more path variants');
   }
 
-  if (scanTextForViolations('const tok = "github_pat_1234567890abcdefghij";', 'neg-pat').length > 0) {
+  if (scanTextForViolations(`const tok = "github_pat_${'1234567890abcdefghij'}";`, 'neg-pat').length > 0) {
     negativeControlsPassed++;
   } else {
     failures.push('Negative control FAILED: secret scanner missed github_pat_ token');
   }
 
   const negSecretSamples = [
-    'const a = "xoxb-1234567890abcdefghij";',
-    "aws_secret_access_key = 'wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY'",
+    `const a = "xoxb-${'1234567890abcdefghij'}";`,
+    `${['aws_secret', 'access_key'].join('_')} = '${'wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY'}'`,
   ];
   if (negSecretSamples.every((s) => scanTextForViolations(s, 'neg-secret').length > 0)) {
     negativeControlsPassed++;
@@ -674,16 +741,21 @@ export async function runReleaseHygiene({ updateProvenance = false } = {}) {
     failures.push('Negative control FAILED: secret scanner missed Slack/AWS secret variants');
   }
 
-  if (scanTextForViolations('contact: owner@private-domain.net', 'neg-email', { checkEmails: true }).length > 0) {
+  const negEmailSamples = [`contact: ${'owner@'}private-domain.net`, `contact: ${'alice@private-domain'}${'[.]net'}`];
+  if (negEmailSamples.every((s) => scanTextForViolations(s, 'neg-email', { checkEmails: true }).length > 0)) {
     negativeControlsPassed++;
   } else {
     failures.push('Negative control FAILED: email scanner missed personal email');
   }
 
-  if (scanTextForViolations('window.__APP_TEST__ = { seed: 1 };', 'neg-hook').length > 0) {
+  const negHookSamples = [
+    `window.${'__APP'}${'_TEST__'} = { seed: 1 };`,
+    `window.${'__app'}${'_test__'} = { seed: 1 };`,
+  ];
+  if (negHookSamples.every((s) => scanTextForViolations(s, 'neg-hook').length > 0)) {
     negativeControlsPassed++;
   } else {
-    failures.push('Negative control FAILED: test-hook scanner missed __APP_TEST__');
+    failures.push('Negative control FAILED: test-hook scanner missed forbidden hook');
   }
 
   // Cryptographic positive + negative control (proves valid signature passes AND tampered fails!)

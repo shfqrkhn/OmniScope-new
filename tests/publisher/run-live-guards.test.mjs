@@ -20,10 +20,12 @@ import {
   fetchEcccOffice,
   fetchGovUk,
   fetchTsunami,
+  monotonicIssued,
   releasePublisherLock,
   reviewDueFor,
   runLiveDryRun,
   runPublisherPurge,
+  safeFetchText,
   tipAssessableAt,
   verifyPriorManifestOnDisk,
 } from '../../publisher/run-live.mjs';
@@ -791,4 +793,46 @@ test('qqz-H/B1+B9: failed ECCC hour listings and timestamp exclusions mark cover
     }),
   });
   assert.equal(tsunami.completeness, 'partial');
+});
+
+test('qqz P2-1: publisher fetch streams the byte cap instead of buffering the whole body, and rejects non-text types and non-443 ports', async () => {
+  const realFetch = globalThis.fetch;
+  const chunk = new Uint8Array(256 * 1024).fill(97);
+  const streamOf = (chunks, headers = {}) =>
+    new Response(
+      new ReadableStream({
+        start(ctrl) {
+          for (const c of chunks) ctrl.enqueue(c);
+          ctrl.close();
+        },
+      }),
+      { status: 200, headers },
+    );
+  try {
+    globalThis.fetch = async () => streamOf([chunk, chunk, chunk]);
+    const over = await safeFetchText('https://www.gov.uk/feed.atom', ['www.gov.uk'], 512_000);
+    assert.match(over.error, /byte cap/);
+    assert.equal(over.text, '');
+
+    globalThis.fetch = async () => streamOf([new TextEncoder().encode('<feed/>')], { 'content-type': 'image/png' });
+    const typed = await safeFetchText('https://www.gov.uk/feed.atom', ['www.gov.uk'], 512_000);
+    assert.match(typed.error, /content-type/);
+
+    await assert.rejects(safeFetchText('https://www.gov.uk:8443/feed.atom', ['www.gov.uk']), /Disallowed/);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test('qqz V5: monotonicIssued refuses to future-date an authority beyond verifier clock skew', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'omniscope-issued-'));
+  try {
+    const future = new Date(Date.now() + 3600_000).toISOString().replace(/\.\d{3}Z$/, 'Z');
+    assert.throws(() => monotonicIssued({ epochChain: [{ issued: future }], priorGeneration: null }, dir), /clock/);
+    const recent = new Date(Date.now() - 60_000).toISOString().replace(/\.\d{3}Z$/, 'Z');
+    const issued = monotonicIssued({ epochChain: [{ issued: recent }], priorGeneration: null }, dir);
+    assert.equal(typeof issued, 'string');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
