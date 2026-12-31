@@ -17,9 +17,10 @@ src/domain/exam-quiz.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope origina
 src/domain/read-aloud.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,f0ca2a53558a8a998cd4b4b5384ae5dfc86e0a338511ddc9951431bcda4a307d
 src/domain/review-schedule.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,ac3f1a613f809dea6b302bd80f9335c2eaa9372f98a80c984d128b5be1a9d4dd
 src/domain/selection.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,2d23b05b7d8dfe690397863373b31bb0ce1c1d781248ed6ee20478544d6d7e8e
-src/private/app.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,9768fd00b11ae61a0f56adcbc52867ddc4d00f10aba350d14a9fa36030947540
+src/domain/text-convert.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,5cc1439f209cef5e0c04a46cb405c314efbde78ffebc2d8340a3f8ee07b880d9
+src/private/app.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,a64847a854089a6b4aa5efdc0be5a49f495fa739898773238231de0575875c78
 src/private/crypto-backup.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,24e8e3481cd4dd7964132a971c65825dc62c589577dd2194e7dbd6df6e19cd88
-src/private/index.html,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,61cabe8d46dbab4d39dde2bc9daa0dd489da9dc41df1ece07a60fbadb8391582
+src/private/index.html,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,e665bee9824f9efc8a342713d5c660ac1e0083642077a6ab184059b70ba1c421
 src/private/lessons.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,423da507ccd8d10db8791bf02717cbfccdeaeed4b5ff530176beac78d02ca02e
 src/private/practice.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,3692e477b80207554e422f8eab7ea06578dc0f07ac9e8e04f5169982b66b95da
 src/private/runtime-lockdown.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,0ea2769b17479f8cfc8ac1f9f868e5c72d89ecb3239e1577fa9f70d0569e685d

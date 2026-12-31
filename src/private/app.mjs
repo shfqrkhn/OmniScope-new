@@ -12,6 +12,7 @@ import { pairwiseSchedule, rankOptions } from '/domain/decision-rank.mjs';
 import { gradeQuiz, prepareQuiz } from '/domain/exam-quiz.mjs';
 import { sentenceChunks, tokenizePassage, wordChoiceGame } from '/domain/read-aloud.mjs';
 import { dueAt, isDueAt, nextReview, validateReviewState } from '/domain/review-schedule.mjs';
+import { convertText } from '/domain/text-convert.mjs';
 import { commitStagedRestore, encryptPrivateExport, stageEncryptedRestore } from '/lib/crypto-backup.mjs';
 import { BUNDLED_LESSONS } from '/lib/lessons.mjs';
 import {
@@ -248,6 +249,11 @@ const els = {
   readGamePrompt: document.getElementById('read-game-prompt'),
   readGameOptions: document.getElementById('read-game-options'),
   readGameSummary: document.getElementById('read-game-summary'),
+  convertInput: /** @type {HTMLTextAreaElement} */ (document.getElementById('convert-input')),
+  convertOp: /** @type {HTMLSelectElement} */ (document.getElementById('convert-op')),
+  btnConvert: /** @type {HTMLButtonElement} */ (document.getElementById('btn-convert')),
+  convertSummary: document.getElementById('convert-summary'),
+  convertOutput: /** @type {HTMLTextAreaElement} */ (document.getElementById('convert-output')),
   btnRankStart: /** @type {HTMLButtonElement} */ (document.getElementById('btn-rank-start')),
   btnRankA: /** @type {HTMLButtonElement} */ (document.getElementById('btn-rank-a')),
   btnRankB: /** @type {HTMLButtonElement} */ (document.getElementById('btn-rank-b')),
@@ -540,6 +546,10 @@ function clearTransientInputs() {
   els.readGamePrompt.textContent = '';
   els.readGameOptions.replaceChildren();
   els.readGameSummary.textContent = '';
+  els.convertInput.value = '';
+  els.convertOp.value = 'upper';
+  els.convertSummary.textContent = '';
+  els.convertOutput.value = '';
   try {
     globalThis.speechSynthesis?.cancel();
   } catch {
@@ -1020,6 +1030,18 @@ els.btnReadSplit.addEventListener('click', () => {
       }),
     );
   }
+});
+
+els.btnConvert.addEventListener('click', () => {
+  const op = els.convertOp.value;
+  const result = convertText(els.convertInput.value, op);
+  if ('error' in result) {
+    els.convertOutput.value = '';
+    els.convertSummary.textContent = 'Conversion unavailable for this text and operation.';
+    return;
+  }
+  els.convertOutput.value = result.text;
+  els.convertSummary.textContent = `Done: ${op}.`;
 });
 
 els.btnInspectProvenance.addEventListener('click', async () => {
