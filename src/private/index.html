@@ -257,6 +257,18 @@
         <label for="codec-output">Transformed text</label>
         <textarea id="codec-output" rows="4" readonly></textarea>
       </div>
+
+      <div class="card">
+        <h3>Ear drills (session only)</h3>
+        <p class="meta">Start a drill, listen to the two tones, then pick the interval you heard. Speech and tones are output-only (no microphone); your browser's speakers render synthesized tones locally.</p>
+        <div class="btn-row">
+          <button id="btn-ear-new" type="button">New drill</button>
+          <button id="btn-ear-play" type="button">Play tones</button>
+        </div>
+        <p id="ear-prompt" class="meta"></p>
+        <div id="ear-options" class="btn-row"></div>
+        <p id="ear-summary" class="meta" role="status" aria-live="polite"></p>
+      </div>
     </section>
 
     <section id="view-place" aria-labelledby="h-place" hidden>

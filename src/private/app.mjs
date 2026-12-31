@@ -10,6 +10,7 @@ lockDownPrivateNetwork(globalThis);
 import { parseSeriesCsv, scaleSeries, summarizeSeries } from '/domain/chart-series.mjs';
 import { answerStudyCheck, startStudy } from '/domain/concept-checks.mjs';
 import { pairwiseSchedule, rankOptions } from '/domain/decision-rank.mjs';
+import { answerInterval, intervalQuestion } from '/domain/ear-drills.mjs';
 import { gradeQuiz, prepareQuiz } from '/domain/exam-quiz.mjs';
 import { sentenceChunks, tokenizePassage, wordChoiceGame } from '/domain/read-aloud.mjs';
 import { dueAt, isDueAt, nextReview, validateReviewState } from '/domain/review-schedule.mjs';
@@ -63,6 +64,9 @@ let studyUnits = [];
 let studySession = null;
 let reviewEntries = [];
 let readGameAnswer = null;
+let earQuestion = null;
+let earSeed = 100;
+let earAudioCtx = null;
 let importedAuthorityRaw = null;
 let importedManifestRaw = null;
 let importedBundleRaw = null;
@@ -272,6 +276,11 @@ const els = {
   btnCodec: /** @type {HTMLButtonElement} */ (document.getElementById('btn-codec')),
   codecSummary: document.getElementById('codec-summary'),
   codecOutput: /** @type {HTMLTextAreaElement} */ (document.getElementById('codec-output')),
+  earPrompt: document.getElementById('ear-prompt'),
+  earOptions: document.getElementById('ear-options'),
+  btnEarNew: /** @type {HTMLButtonElement} */ (document.getElementById('btn-ear-new')),
+  btnEarPlay: /** @type {HTMLButtonElement} */ (document.getElementById('btn-ear-play')),
+  earSummary: document.getElementById('ear-summary'),
   btnRankStart: /** @type {HTMLButtonElement} */ (document.getElementById('btn-rank-start')),
   btnRankA: /** @type {HTMLButtonElement} */ (document.getElementById('btn-rank-a')),
   btnRankB: /** @type {HTMLButtonElement} */ (document.getElementById('btn-rank-b')),
@@ -580,6 +589,11 @@ function clearTransientInputs() {
   els.codecOp.value = 'base64-encode';
   els.codecSummary.textContent = '';
   els.codecOutput.value = '';
+  earQuestion = null;
+  earSeed = 100;
+  els.earPrompt.textContent = '';
+  els.earOptions.replaceChildren();
+  els.earSummary.textContent = '';
   try {
     globalThis.speechSynthesis?.cancel();
   } catch {
@@ -1127,6 +1141,71 @@ els.btnCodec.addEventListener('click', () => {
   }
   els.codecOutput.value = result.text;
   els.codecSummary.textContent = `Done: ${op}.`;
+});
+
+els.btnEarNew.addEventListener('click', () => {
+  const question = intervalQuestion(earSeed);
+  earSeed++;
+  if ('error' in question) {
+    earQuestion = null;
+    els.earPrompt.textContent = '';
+    els.earOptions.replaceChildren();
+    els.earSummary.textContent = 'Ear drill unavailable in this browser.';
+    return;
+  }
+  earQuestion = question;
+  els.earPrompt.textContent = question.prompt;
+  els.earSummary.textContent = '';
+  els.earOptions.replaceChildren(
+    ...question.options.map((option) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = option;
+      btn.addEventListener('click', () => {
+        const graded = answerInterval(question, option);
+        els.earSummary.textContent =
+          'error' in graded
+            ? 'Ear drill unavailable in this browser.'
+            : graded.correct
+              ? 'Correct.'
+              : 'Not yet — try again.';
+      });
+      return btn;
+    }),
+  );
+});
+
+els.btnEarPlay.addEventListener('click', () => {
+  if (earQuestion === null || 'error' in earQuestion) {
+    els.earSummary.textContent = 'No drill yet — start one first.';
+    return;
+  }
+  try {
+    const Ctor = globalThis.AudioContext ?? Reflect.get(globalThis, 'webkitAudioContext');
+    if (Ctor === undefined) throw new Error('no audio constructor');
+    if (earAudioCtx === null) earAudioCtx = new Ctor();
+    const ctx = earAudioCtx;
+    void ctx.resume();
+    const start = ctx.currentTime + 0.05;
+    const tones = [
+      [earQuestion.baseFrequency, start],
+      [earQuestion.targetFrequency, start + 0.7],
+    ];
+    for (const [frequency, at] of tones) {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = frequency;
+      gain.gain.setValueAtTime(0.15, at);
+      gain.gain.exponentialRampToValueAtTime(0.001, at + 0.6);
+      osc.connect(gain).connect(ctx.destination);
+      osc.start(at);
+      osc.stop(at + 0.65);
+    }
+    els.earSummary.textContent = 'Playing base tone, then target tone.';
+  } catch {
+    els.earSummary.textContent = 'Audio unavailable in this browser.';
+  }
 });
 
 els.btnInspectProvenance.addEventListener('click', async () => {
