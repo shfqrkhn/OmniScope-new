@@ -73,6 +73,28 @@ try {
       );
       assert.equal(await page.evaluate(() => document.querySelector('#code-feedback').childElementCount), 3);
 
+      // Exhausting the guess budget loses and reveals the code; a further
+      // submit keeps the reveal instead of replacing it with an error.
+      await page.click('#btn-code-new');
+      await page.waitForFunction(
+        () => document.querySelector('#code-summary')?.textContent.includes('guess the 4-peg code in 12 guesses.'),
+        null,
+        { timeout: 5000 },
+      );
+      await setGuess([1, 1, 1, 1]);
+      for (let i = 0; i < 12; i++) await page.click('#btn-code-submit');
+      await page.waitForFunction(
+        () => document.querySelector('#code-summary')?.textContent.includes('Out of guesses — the code was 0 4 3 3.'),
+        null,
+        { timeout: 5000 },
+      );
+      await page.click('#btn-code-submit');
+      await page.waitForFunction(
+        () => document.querySelector('#code-summary')?.textContent.includes('Out of guesses — the code was 0 4 3 3.'),
+        null,
+        { timeout: 5000 },
+      );
+
       // A fresh game resets feedback and summary.
       await page.click('#btn-code-new');
       await page.waitForFunction(

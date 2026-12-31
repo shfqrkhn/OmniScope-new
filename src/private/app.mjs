@@ -1551,7 +1551,10 @@ els.btnCodeSubmit.addEventListener('click', () => {
   ];
   const updated = submitGuess(codeState, guess);
   if ('error' in updated) {
-    els.codeSummary.textContent = 'Code game unavailable in this browser.';
+    els.codeSummary.textContent =
+      codeState.status === 'lost'
+        ? `Out of guesses — the code was ${codeState.secret.join(' ')}.`
+        : 'Code game unavailable in this browser.';
     return;
   }
   codeState = updated;
