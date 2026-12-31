@@ -761,7 +761,7 @@ function renderStudyStep() {
       els.studyResults.replaceChildren(
         ...studySession.completed.map((unitId) => {
           const li = document.createElement('li');
-          const wrong = studySession.attempts[unitId] ?? 0;
+          const wrong = Object.hasOwn(studySession.attempts, unitId) ? studySession.attempts[unitId] : 0;
           li.textContent = `${unitId}: passed${wrong ? ` after ${wrong} wrong attempt${wrong === 1 ? '' : 's'}` : ''}`;
           return li;
         }),

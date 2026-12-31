@@ -59,7 +59,7 @@ Focused suites: `npm run test:p1` (selection), `test:p2` (schema3+client+publish
 | `src/privacy/isolation-policy.mjs` | Origin/CSP/network invariants | `tests/privacy/` |
 | `publisher/` (`run-live.mjs`, `rubric.mjs`, `pack.mjs`, `adapters/`) | Offline normalizers for ECCC CAP, GOV.UK, PTWC/NTWC (NWS reserve adapter present, not in pilot); deterministic editorial rubric; CAP Decision extractor; local dry-run only | `tests/publisher/` |
 | `tools/` | `build-release`, `verify-release-hygiene` (provenance, budgets, 5 negative controls), `verify-reproducible`, `generate-receipt` + `run-record` (commit/dist binding), `run-verified-node-tests`, `run-stryker-verified`, `icons.mjs`, `serve-alpha`, `generate-alpha-fixture`, `build-evidence`, `verify-handover.py` | `tests/tools/` |
-| `tests/browser/*.mjs` | Playwright Chromium/WebKit QA: mcp-browser-qa, practice-flow, readable-text, place-context, globe-view, ui-modernization, lighthouse-qa, storage-budget, provenance-panel, ranking-panel, quiz-panel | (self-running scripts) |
+| `tests/browser/*.mjs` | Playwright Chromium/WebKit QA: mcp-browser-qa, practice-flow, readable-text, place-context, globe-view, ui-modernization, lighthouse-qa, storage-budget, provenance-panel, ranking-panel, quiz-panel, study-panel | (self-running scripts) |
 | `assets/` | `PROVENANCE.csv` (100% shipped-file ledger), `DEPENDENCIES.csv` (pin/age/licence record) | hygiene tests |
 | `docs/` | `constitution.md` (guardrails), `MPES.md` (contract), `Codebase.md` (this file), `decisions/` ADR-001..003, `operations/` (device checklist, runtime pin, source-rights register) | hygiene text scans |
 

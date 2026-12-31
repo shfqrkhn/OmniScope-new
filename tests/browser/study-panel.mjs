@@ -73,6 +73,60 @@ try {
       const resultsText = await page.innerText('#study-results');
       assert.match(resultsText, /u1: passed after 1 wrong attempt/);
       assert.match(resultsText, /u2: passed/);
+
+      // Prototype-named ids passed first-try render plain 'passed' lines.
+      await page.fill(
+        '#study-units',
+        JSON.stringify([
+          { id: 'toString', concept: 'Proto one?', check: { prompt: 'P1?', options: ['Yes', 'No'], answer: 'Yes' } },
+          { id: '__proto__', concept: 'Proto two?', check: { prompt: 'P2?', options: ['Yes', 'No'], answer: 'Yes' } },
+        ]),
+      );
+      await page.click('#btn-study-start');
+      await page.waitForFunction(() => document.querySelector('#study-concept')?.textContent === 'Proto one?', null, {
+        timeout: 5000,
+      });
+      await page.getByRole('button', { name: 'Yes', exact: true }).click();
+      await page.waitForFunction(() => document.querySelector('#study-concept')?.textContent === 'Proto two?', null, {
+        timeout: 5000,
+      });
+      await page.getByRole('button', { name: 'Yes', exact: true }).click();
+      await page.waitForFunction(
+        () => document.querySelector('#study-summary')?.textContent.includes('Study complete: 2/2 units.'),
+        null,
+        { timeout: 5000 },
+      );
+      const protoText = await page.innerText('#study-results');
+      assert.match(protoText, /toString: passed$/m);
+      assert.match(protoText, /__proto__: passed$/m);
+      assert.doesNotMatch(protoText, /wrong attempt/);
+
+      // Omitted ids receive collision-free fallbacks and still complete.
+      await page.fill(
+        '#study-units',
+        JSON.stringify([
+          { concept: 'Fallback one?', check: { prompt: 'F1?', options: ['Yes', 'No'], answer: 'Yes' } },
+          { concept: 'Fallback two?', check: { prompt: 'F2?', options: ['Yes', 'No'], answer: 'Yes' } },
+        ]),
+      );
+      await page.click('#btn-study-start');
+      await page.waitForFunction(
+        () => document.querySelector('#study-concept')?.textContent === 'Fallback one?',
+        null,
+        { timeout: 5000 },
+      );
+      await page.getByRole('button', { name: 'Yes', exact: true }).click();
+      await page.waitForFunction(
+        () => document.querySelector('#study-concept')?.textContent === 'Fallback two?',
+        null,
+        { timeout: 5000 },
+      );
+      await page.getByRole('button', { name: 'Yes', exact: true }).click();
+      await page.waitForFunction(
+        () => document.querySelector('#study-summary')?.textContent.includes('Study complete: 2/2 units.'),
+        null,
+        { timeout: 5000 },
+      );
       assert.deepEqual(outbound, []);
       console.log(engine.name(), 'study panel invalid/gated/completion flows passed');
       await ctx.close();
