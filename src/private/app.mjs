@@ -42,6 +42,7 @@ let lessons = [...BUNDLED_LESSONS];
 let importedManifest = null;
 let importedBundle = null;
 let importedClockIso = null;
+let provenanceToken = 0;
 let importedAuthorityRaw = null;
 let importedManifestRaw = null;
 let importedBundleRaw = null;
@@ -458,6 +459,7 @@ function clearTransientInputs() {
   importedAuthorityRaw = null;
   importedManifestRaw = null;
   importedBundleRaw = null;
+  provenanceToken++;
   els.provenanceSummary.textContent = '';
   els.provenanceResults.replaceChildren();
   invalidateRestore();
@@ -536,6 +538,9 @@ globalThis.addEventListener?.('storage', (ev) => {
 });
 
 els.btnInspectProvenance.addEventListener('click', async () => {
+  els.provenanceSummary.textContent = '';
+  els.provenanceResults.replaceChildren();
+  const token = ++provenanceToken;
   const floor = loadImportFloor();
   const result = await inspectProvenanceWeb(
     {
@@ -543,11 +548,13 @@ els.btnInspectProvenance.addEventListener('click', async () => {
       manifestRaw: importedManifestRaw ?? undefined,
       bundleRaw: importedBundleRaw ?? undefined,
       checkpoint: floor.checkpoint,
+      suspension: floor.suspension,
     },
     PINNED_KEYS,
     importedClockIso ?? nowUtcSec(),
     { expectedSpec: 'OS-1.0-rc8' },
   );
+  if (token !== provenanceToken) return;
   els.provenanceSummary.textContent = `Provenance verdict: ${result.verdict}`;
   els.provenanceResults.replaceChildren(
     ...result.checks.map((c) => {
@@ -649,6 +656,9 @@ els.snapshotFile.addEventListener('change', async () => {
     importedAuthorityRaw = authorityRaw;
     importedManifestRaw = manifestRaw;
     importedBundleRaw = bundleRaw;
+    provenanceToken++;
+    els.provenanceSummary.textContent = '';
+    els.provenanceResults.replaceChildren();
     if (Array.isArray(importedBundle.lessons) && importedBundle.lessons.length > 0) {
       lessons = importedBundle.lessons;
     }
@@ -662,6 +672,9 @@ els.snapshotFile.addEventListener('change', async () => {
     importedAuthorityRaw = null;
     importedManifestRaw = null;
     importedBundleRaw = null;
+    provenanceToken++;
+    els.provenanceSummary.textContent = '';
+    els.provenanceResults.replaceChildren();
     els.snapshotStatus.textContent = `Rejected snapshot: ${err.message}`;
     setStatus(`Snapshot import rejected: ${err.message}`, true);
     renderPrivatePlace();

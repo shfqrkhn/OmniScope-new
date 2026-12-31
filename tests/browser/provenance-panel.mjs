@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { chromium, webkit } from 'playwright';
 import { packGeneration } from '../../publisher/pack.mjs';
@@ -65,7 +66,7 @@ try {
 
       await page.click('#btn-inspect-provenance');
       await page.waitForFunction(
-        () => document.querySelector('#provenance-summary')?.textContent.includes('invalid'),
+        () => document.querySelector('#provenance-summary')?.textContent.includes('verdict: invalid'),
         null,
         { timeout: 5000 },
       );
@@ -84,7 +85,7 @@ try {
 
       await page.click('#btn-inspect-provenance');
       await page.waitForFunction(
-        () => document.querySelector('#provenance-summary')?.textContent.includes('valid'),
+        () => document.querySelector('#provenance-summary')?.textContent.includes('verdict: valid'),
         null,
         { timeout: 5000 },
       );
@@ -93,6 +94,37 @@ try {
       assert.match(resultsText, /manifest-digest: ok/);
       assert.match(resultsText, /chain: ok/);
       assert.match(resultsText, /bundle: ok/);
+
+      // A same-epoch suspension recorded in the import floor (e.g. by
+      // another tab) must fail the chain stage on the next inspection.
+      const manifestSha256 = createHash('sha256').update(packed.manifestRaw, 'utf8').digest('hex');
+      await page.evaluate((floor) => localStorage.setItem('omniscope_private_import_floor_v1', JSON.stringify(floor)), {
+        localEpochFloor: 0,
+        lastAuthorityIssued: '2030-01-01T11:00:00Z',
+        checkpoint: { generation: 'a'.repeat(32), manifestSha256, issued: '2030-01-01T11:00:00Z', epoch: 0 },
+        suspension: { suspendedAt: '2030-01-01T11:30:00Z', suspendedEpoch: 0, suspendedAtEpochBoundary: false },
+      });
+      await page.click('#btn-inspect-provenance');
+      await page.waitForFunction(
+        () => document.querySelector('#provenance-summary')?.textContent.includes('verdict: invalid'),
+        null,
+        { timeout: 5000 },
+      );
+      assert.match(await page.innerText('#provenance-results'), /chain: failed/);
+
+      // A rejected import must clear the stale provenance verdict.
+      await page.setInputFiles('#snapshot-file', {
+        name: 'bogus.json',
+        mimeType: 'application/json',
+        buffer: Buffer.from('{"bogus":true}', 'utf8'),
+      });
+      await page.waitForFunction(
+        () => document.querySelector('#snapshot-status')?.textContent.includes('Rejected snapshot'),
+        null,
+        { timeout: 7000 },
+      );
+      assert.equal(await page.evaluate(() => document.querySelector('#provenance-summary').textContent), '');
+      assert.equal(await page.evaluate(() => document.querySelector('#provenance-results').childElementCount), 0);
       assert.deepEqual(outbound, []);
       console.log(engine.name(), 'provenance panel missing/invalid/valid inspection passed');
       await ctx.close();

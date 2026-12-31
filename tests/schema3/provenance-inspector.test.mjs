@@ -574,3 +574,28 @@ test('provenance web twin flags cross-field mismatch, suspended manifest, and ch
   assert.match(check(equivocation, 'chain').error, /equivocation/);
   assert.equal(equivocation.verdict, 'invalid');
 });
+
+test('provenance web twin stays total when WebCrypto verification throws', async () => {
+  const f = makeChain();
+  const hexKeys = { [f.kp.keyId]: f.kp.publicKeyRaw.toString('hex') };
+  const noKeys = await inspectProvenanceWeb({ authorityRaw: f.authorityRaw }, null, f.nowIso);
+  assert.equal(check(noKeys, 'authority').ok, false);
+  assert.equal(noKeys.verdict, 'invalid');
+
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'crypto');
+  Object.defineProperty(globalThis, 'crypto', { value: {}, configurable: true });
+  try {
+    const r = await inspectProvenanceWeb(
+      { authorityRaw: f.authorityRaw, manifestRaw: f.manifestRaw, bundleRaw: f.bundleRaw },
+      hexKeys,
+      f.nowIso,
+    );
+    assert.equal(check(r, 'authority').ok, false);
+    assert.match(check(r, 'authority').error, /unavailable/);
+    assert.equal(check(r, 'bundle').ok, false);
+    assert.match(check(r, 'bundle').error, /unavailable/);
+    assert.equal(r.verdict, 'invalid');
+  } finally {
+    Object.defineProperty(globalThis, 'crypto', descriptor);
+  }
+});

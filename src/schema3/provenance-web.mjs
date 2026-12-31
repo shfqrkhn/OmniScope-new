@@ -25,8 +25,16 @@ export async function inspectProvenanceWeb(input, pinnedRawHexKeys, nowIso, opts
   if (typeof safeInput.authorityRaw !== 'string' || safeInput.authorityRaw.length === 0) {
     record('authority', false, { error: 'Missing AuthorityStatement' });
   } else {
-    const verified = await verifyAuthorityWebCrypto(safeInput.authorityRaw, pinnedRawHexKeys, nowIso, opts);
-    if (verified.ok) {
+    let verified = null;
+    let verifyThrew = false;
+    try {
+      verified = await verifyAuthorityWebCrypto(safeInput.authorityRaw, pinnedRawHexKeys, nowIso, opts);
+    } catch {
+      verifyThrew = true;
+    }
+    if (verifyThrew) {
+      record('authority', false, { error: 'Authority verification unavailable' });
+    } else if (verified.ok) {
       authority = verified.statement;
       record('authority', true, { state: authority?.state });
     } else {
@@ -53,30 +61,37 @@ export async function inspectProvenanceWeb(input, pinnedRawHexKeys, nowIso, opts
         record('manifest-digest', false, { error: 'Authority unverified' });
       } else {
         record('manifest-schema', true);
-        const manifestSha256 = await sha256HexWeb(safeInput.manifestRaw);
-        const digestOk = authority.currentManifestSha256 === manifestSha256;
-        record(
-          'manifest-digest',
-          digestOk,
-          digestOk ? {} : { error: 'Manifest digest does not match AuthorityStatement' },
-        );
-        const crossOk =
-          parsed.value.generation === authority.currentGeneration &&
-          parsed.value.epoch === authority.epoch &&
-          parsed.value.spec === authority.spec;
-        record(
-          'authority-manifest',
-          crossOk,
-          crossOk ? {} : { error: 'AuthorityStatement / Manifest cross-field mismatch' },
-        );
-        const chain = checkSnapshotChain({
-          manifest: parsed.value,
-          authority,
-          manifestSha256,
-          checkpoint: safeInput.checkpoint ?? null,
-          suspension: safeInput.suspension ?? null,
-        });
-        record('chain', chain.ok, chain.ok ? {} : { error: chain.error });
+        let manifestSha256 = null;
+        try {
+          manifestSha256 = await sha256HexWeb(safeInput.manifestRaw);
+        } catch {
+          record('manifest-digest', false, { error: 'Manifest digest unavailable' });
+        }
+        if (manifestSha256 !== null) {
+          const digestOk = authority.currentManifestSha256 === manifestSha256;
+          record(
+            'manifest-digest',
+            digestOk,
+            digestOk ? {} : { error: 'Manifest digest does not match AuthorityStatement' },
+          );
+          const crossOk =
+            parsed.value.generation === authority.currentGeneration &&
+            parsed.value.epoch === authority.epoch &&
+            parsed.value.spec === authority.spec;
+          record(
+            'authority-manifest',
+            crossOk,
+            crossOk ? {} : { error: 'AuthorityStatement / Manifest cross-field mismatch' },
+          );
+          const chain = checkSnapshotChain({
+            manifest: parsed.value,
+            authority,
+            manifestSha256,
+            checkpoint: safeInput.checkpoint ?? null,
+            suspension: safeInput.suspension ?? null,
+          });
+          record('chain', chain.ok, chain.ok ? {} : { error: chain.error });
+        }
       }
     }
   }
@@ -87,8 +102,12 @@ export async function inspectProvenanceWeb(input, pinnedRawHexKeys, nowIso, opts
     } else if (typeof safeInput.bundleRaw !== 'string' || safeInput.bundleRaw.length === 0) {
       record('bundle', false, { error: 'Missing Bundle' });
     } else {
-      const bundle = await validateSnapshotWeb(safeInput.manifestRaw, safeInput.bundleRaw);
-      record('bundle', bundle.ok, bundle.ok ? {} : { error: bundle.error });
+      try {
+        const bundle = await validateSnapshotWeb(safeInput.manifestRaw, safeInput.bundleRaw);
+        record('bundle', bundle.ok, bundle.ok ? {} : { error: bundle.error });
+      } catch {
+        record('bundle', false, { error: 'Bundle validation unavailable' });
+      }
     }
   }
 
