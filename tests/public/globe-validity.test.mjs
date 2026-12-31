@@ -153,17 +153,22 @@ for (const name of ['countries', 'provinces', 'areas']) {
   });
 }
 
-test('every shipped label point lies inside its country (exterior minus holes)', () => {
+test('every shipped label point lies inside its own country (index-paired, exterior minus holes)', () => {
   const read = (name) =>
     JSON.parse(readFileSync(new URL(`../../src/public/globe/${name}.json`, import.meta.url), 'utf8'));
   const countries = read('countries').features;
-  for (const label of read('labels').features) {
+  const labels = read('labels').features;
+  // Generator pushes country+label pairs in the same loop (labels throw when
+  // unplaceable), so arrays align by index and must have equal length.
+  assert.equal(labels.length, countries.length, 'label/country count drift');
+  labels.forEach((label, i) => {
     const pt = label.geometry.coordinates;
-    const home = countries.find((c) =>
-      c.geometry.coordinates.some(([ext, ...holes]) => pointInRing(pt, ext) && !holes.some((h) => pointInRing(pt, h))),
+    const home = countries[i];
+    const inside = home.geometry.coordinates.some(
+      ([ext, ...holes]) => pointInRing(pt, ext) && !holes.some((h) => pointInRing(pt, h)),
     );
-    assert.ok(home, `label ${label.properties.name} at ${pt} is outside every country`);
-  }
+    assert.ok(inside, `label ${label.properties.name} at ${pt} is outside country[${i}]`);
+  });
 });
 
 test('required drawn areas CA, GB, CA_QC, CA_ON are present with geometry', () => {

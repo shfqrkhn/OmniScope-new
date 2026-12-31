@@ -331,35 +331,49 @@ function country50Feature(name) {
 }
 const shape = (geometry, properties = {}) => ({ type: 'Feature', properties, geometry });
 
-// Largest-part label point inside the exterior and outside its holes
-// (grid search fallback when the centroid lands in a bay/hole). Returns null
-// when no interior point is found — callers must fail loud, never ship an
-// ocean/hole label.
+// Label point inside an exterior and outside its holes, validated AFTER the
+// exact rounding/wrapping the caller ships (2dp + dateline wrap) so a point
+// can never round across its border into ocean. Polygons are tried largest
+// first (centroid, then grid per polygon); null only if every polygon fails
+// — callers must fail loud, never ship an ocean/hole/wrong-country label.
 function labelPointFor(geometry) {
-  let best = null;
-  for (const rings of geometry.coordinates) {
-    const stats = ringStats(rings[0]);
-    if (stats && (!best || stats.area > best.area)) best = { ...stats, rings };
-  }
-  if (!best) return null;
-  const insideSomeHole = (pt) => best.rings.slice(1).some((h) => pointInRing(pt, h));
-  if (pointInRing(best.at, best.rings[0]) && !insideSomeHole(best.at)) return best;
-  const ext = best.rings[0];
-  let minX = Infinity;
-  let maxX = -Infinity;
-  let minY = Infinity;
-  let maxY = -Infinity;
-  for (const [x, y] of ext) {
-    minX = Math.min(minX, x);
-    maxX = Math.max(maxX, x);
-    minY = Math.min(minY, y);
-    maxY = Math.max(maxY, y);
-  }
-  const STEPS = 48;
-  for (let row = 0; row < STEPS; row++) {
-    for (let col = 0; col < STEPS; col++) {
-      const pt = [minX + ((maxX - minX) * (col + 0.5)) / STEPS, minY + ((maxY - minY) * (row + 0.5)) / STEPS];
-      if (pointInRing(pt, ext) && !insideSomeHole(pt)) return { area: best.area, at: pt };
+  const candidates = geometry.coordinates
+    .map((rings) => {
+      const stats = ringStats(rings[0]);
+      return stats ? { ...stats, rings } : null;
+    })
+    .filter(Boolean)
+    .sort((a, b) => b.area - a.area);
+  for (const cand of candidates) {
+    const ext = cand.rings[0];
+    const holes = cand.rings.slice(1);
+    const validateRounded = (rawPt) => {
+      const wrapped = wrapLongitude(round(rawPt));
+      for (const shift of [0, 360, -360]) {
+        const pt = [wrapped[0] + shift, wrapped[1]];
+        if (pointInRing(pt, ext) && !holes.some((h) => pointInRing(pt, h))) return wrapped;
+      }
+      return null;
+    };
+    const centroidHit = validateRounded(cand.at);
+    if (centroidHit) return { area: cand.area, at: centroidHit };
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    for (const [x, y] of ext) {
+      minX = Math.min(minX, x);
+      maxX = Math.max(maxX, x);
+      minY = Math.min(minY, y);
+      maxY = Math.max(maxY, y);
+    }
+    const STEPS = 48;
+    for (let row = 0; row < STEPS; row++) {
+      for (let col = 0; col < STEPS; col++) {
+        const pt = [minX + ((maxX - minX) * (col + 0.5)) / STEPS, minY + ((maxY - minY) * (row + 0.5)) / STEPS];
+        const hit = validateRounded(pt);
+        if (hit) return { area: cand.area, at: hit };
+      }
     }
   }
   return null;
