@@ -21,6 +21,7 @@ import {
 import { createAtomicStore } from '/lib/storage.mjs';
 import { CLOCK_MODE, FIXTURE_CLOCK_ISO, PINNED_KEYS } from '/pinned-key.mjs';
 import { parseStrictJson } from '/schema3/jcs.mjs';
+import { inspectProvenanceWeb } from '/schema3/provenance-web.mjs';
 import {
   checkSnapshotChain,
   projectSnapshot,
@@ -41,6 +42,9 @@ let lessons = [...BUNDLED_LESSONS];
 let importedManifest = null;
 let importedBundle = null;
 let importedClockIso = null;
+let importedAuthorityRaw = null;
+let importedManifestRaw = null;
+let importedBundleRaw = null;
 let stagedRestore = null;
 let restoreVersion = 0;
 function invalidateRestore() {
@@ -195,6 +199,9 @@ const els = {
   savedAreaStatus: document.getElementById('saved-area-status'),
   snapshotFile: /** @type {HTMLInputElement} */ (document.getElementById('snapshot-file')),
   snapshotStatus: document.getElementById('snapshot-status'),
+  btnInspectProvenance: /** @type {HTMLButtonElement} */ (document.getElementById('btn-inspect-provenance')),
+  provenanceSummary: document.getElementById('provenance-summary'),
+  provenanceResults: document.getElementById('provenance-results'),
   privatePlaceList: document.getElementById('private-place-list'),
   privatePlaceContext: document.getElementById('private-place-context'),
   passphrase: /** @type {HTMLInputElement} */ (document.getElementById('backup-passphrase')),
@@ -448,6 +455,11 @@ function clearTransientInputs() {
   els.draftInput.value = '';
   els.passphrase.value = '';
   els.restoreFile.value = '';
+  importedAuthorityRaw = null;
+  importedManifestRaw = null;
+  importedBundleRaw = null;
+  els.provenanceSummary.textContent = '';
+  els.provenanceResults.replaceChildren();
   invalidateRestore();
 }
 
@@ -521,6 +533,29 @@ globalThis.addEventListener?.('storage', (ev) => {
   state = loadInitialPersisted();
   atomicStore.replaceAtomic({ preferences: state.preferences, practice: state.practice });
   renderAll();
+});
+
+els.btnInspectProvenance.addEventListener('click', async () => {
+  const floor = loadImportFloor();
+  const result = await inspectProvenanceWeb(
+    {
+      authorityRaw: importedAuthorityRaw ?? undefined,
+      manifestRaw: importedManifestRaw ?? undefined,
+      bundleRaw: importedBundleRaw ?? undefined,
+      checkpoint: floor.checkpoint,
+    },
+    PINNED_KEYS,
+    importedClockIso ?? nowUtcSec(),
+    { expectedSpec: 'OS-1.0-rc8' },
+  );
+  els.provenanceSummary.textContent = `Provenance verdict: ${result.verdict}`;
+  els.provenanceResults.replaceChildren(
+    ...result.checks.map((c) => {
+      const li = document.createElement('li');
+      li.textContent = `${c.name}: ${c.ok ? 'ok' : 'failed'}${c.state ? ` (${c.state})` : ''}${c.error ? ` — ${c.error}` : ''}`;
+      return li;
+    }),
+  );
 });
 
 els.snapshotFile.addEventListener('change', async () => {
@@ -611,6 +646,9 @@ els.snapshotFile.addEventListener('change', async () => {
     importedManifest = snap.manifest;
     importedBundle = snap.bundle;
     importedClockIso = evalClock;
+    importedAuthorityRaw = authorityRaw;
+    importedManifestRaw = manifestRaw;
+    importedBundleRaw = bundleRaw;
     if (Array.isArray(importedBundle.lessons) && importedBundle.lessons.length > 0) {
       lessons = importedBundle.lessons;
     }
@@ -621,6 +659,9 @@ els.snapshotFile.addEventListener('change', async () => {
     importedManifest = null;
     importedBundle = null;
     importedClockIso = null;
+    importedAuthorityRaw = null;
+    importedManifestRaw = null;
+    importedBundleRaw = null;
     els.snapshotStatus.textContent = `Rejected snapshot: ${err.message}`;
     setStatus(`Snapshot import rejected: ${err.message}`, true);
     renderPrivatePlace();

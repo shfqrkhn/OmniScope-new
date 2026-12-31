@@ -110,6 +110,16 @@
         <div id="private-place-list"></div>
         <div id="private-place-context"></div>
       </div>
+
+      <div class="card">
+        <h3>Provenance inspector</h3>
+        <p class="meta">Re-checks the imported snapshot records locally (authority signature, manifest digest and keys, snapshot chain, bundle) and lists each stage. Read-only; nothing is changed or sent anywhere.</p>
+        <div class="btn-row">
+          <button id="btn-inspect-provenance" type="button">Inspect provenance</button>
+        </div>
+        <p id="provenance-summary" class="meta" role="status" aria-live="polite"></p>
+        <ul id="provenance-results"></ul>
+      </div>
     </section>
 
     <section id="view-backup" aria-labelledby="h-backup" hidden>

@@ -146,7 +146,7 @@ export function buildDualOriginRelease({ isLive = false, distDir = resolve(ROOT,
   }
   cpSync(resolve(ROOT, 'src/client/storage.mjs'), resolve(privOut, 'lib/storage.mjs'));
   cpSync(resolve(ROOT, 'src/domain/selection.mjs'), resolve(privOut, 'domain/selection.mjs'));
-  for (const f of ['jcs.mjs', 'validate-core.mjs', 'web-verify.mjs']) {
+  for (const f of ['jcs.mjs', 'validate-core.mjs', 'web-verify.mjs', 'provenance-web.mjs']) {
     cpSync(resolve(ROOT, 'src/schema3', f), resolve(privOut, 'schema3', f));
   }
   cpSync(resolve(dataRoot, 'pinned-key.mjs'), resolve(privOut, 'pinned-key.mjs'));

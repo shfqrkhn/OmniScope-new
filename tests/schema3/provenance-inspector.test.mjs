@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import test from 'node:test';
 import { generateAuthorityKeyPair, signAuthorityStatement } from '../../src/schema3/authority.mjs';
 import { inspectProvenance } from '../../src/schema3/provenance.mjs';
+import { inspectProvenanceWeb } from '../../src/schema3/provenance-web.mjs';
 
 function sha256Hex(str) {
   return crypto.createHash('sha256').update(str, 'utf8').digest('hex');
@@ -475,4 +476,101 @@ test('provenance inspector forwards opts and propagates device-clock skew', () =
   assert.equal(check(skewed, 'authority').ok, false);
   assert.equal(check(skewed, 'authority').unknownTime, true);
   assert.equal(skewed.verdict, 'invalid');
+});
+
+test('provenance web twin accepts a valid chain and rejects expired authority', async () => {
+  const f = makeChain();
+  const hexKeys = { [f.kp.keyId]: f.kp.publicKeyRaw.toString('hex') };
+  const ok = await inspectProvenanceWeb(
+    { authorityRaw: f.authorityRaw, manifestRaw: f.manifestRaw, bundleRaw: f.bundleRaw },
+    hexKeys,
+    f.nowIso,
+  );
+  assert.equal(ok.verdict, 'valid');
+  assert.deepEqual(
+    ok.checks.map((c) => c.name),
+    ['authority', 'manifest-schema', 'manifest-digest', 'authority-manifest', 'chain', 'bundle'],
+  );
+  assert.equal(check(ok, 'authority').state, 'active');
+
+  const expired = await inspectProvenanceWeb({ authorityRaw: f.authorityRaw }, hexKeys, '2030-01-03T12:00:00Z');
+  assert.equal(check(expired, 'authority').ok, false);
+  assert.match(check(expired, 'authority').error, /expired/);
+  assert.equal(expired.verdict, 'invalid');
+});
+
+test('provenance web twin flags cross-field mismatch, suspended manifest, and checkpoint equivocation', async () => {
+  const f = makeChain();
+  const hexKeys = { [f.kp.keyId]: f.kp.publicKeyRaw.toString('hex') };
+  const g2 = genId(2);
+  const bundle2Raw = JSON.stringify(makeBaseBundle(g2));
+  const manifest2Raw = JSON.stringify(makeBaseManifest(g2, bundle2Raw));
+  const crossStmt = signAuthorityStatement(
+    {
+      schema: 3,
+      spec: 'OS-1.0-rc8',
+      keyId: f.kp.keyId,
+      epoch: 0,
+      state: 'active',
+      issued: '2030-01-01T11:00:00Z',
+      validUntil: '2030-01-02T11:00:00Z',
+      currentGeneration: f.stmt.currentGeneration,
+      currentManifestSha256: sha256Hex(manifest2Raw),
+      epochChainComplete: true,
+      epochChain: [
+        {
+          generation: f.stmt.currentGeneration,
+          manifestSha256: sha256Hex(manifest2Raw),
+          issued: '2030-01-01T11:00:00Z',
+        },
+      ],
+    },
+    f.kp.privateKey,
+  );
+  const cross = await inspectProvenanceWeb(
+    { authorityRaw: JSON.stringify(crossStmt), manifestRaw: manifest2Raw, bundleRaw: bundle2Raw },
+    hexKeys,
+    f.nowIso,
+  );
+  assert.equal(check(cross, 'authority-manifest').ok, false);
+  assert.equal(cross.verdict, 'invalid');
+
+  const susp = signAuthorityStatement(
+    {
+      schema: 3,
+      spec: 'OS-1.0-rc8',
+      keyId: f.kp.keyId,
+      epoch: 1,
+      state: 'suspended',
+      issued: '2030-01-01T11:00:00Z',
+      validUntil: '2030-01-03T11:00:00Z',
+      epochChainComplete: true,
+      epochChain: [],
+      suspensionReason: 'Epoch 1 boundary suspension',
+    },
+    f.kp.privateKey,
+  );
+  const suspResult = await inspectProvenanceWeb(
+    { authorityRaw: JSON.stringify(susp), manifestRaw: f.manifestRaw },
+    hexKeys,
+    '2030-01-01T12:00:00Z',
+  );
+  assert.equal(check(suspResult, 'authority').state, 'suspended');
+  assert.match(check(suspResult, 'manifest-digest').error, /[Ss]uspended/);
+  assert.equal(suspResult.verdict, 'invalid');
+
+  const reg = makeRegularChain();
+  const regHexKeys = { [reg.kp.keyId]: reg.kp.publicKeyRaw.toString('hex') };
+  const equivocation = await inspectProvenanceWeb(
+    {
+      authorityRaw: reg.authorityRaw,
+      manifestRaw: reg.manifest2Raw,
+      checkpoint: { generation: reg.g2, manifestSha256: '0'.repeat(64), issued: '2030-01-01T13:00:00Z' },
+    },
+    regHexKeys,
+    '2030-01-01T15:00:00Z',
+  );
+  assert.equal(check(equivocation, 'chain').ok, false);
+  assert.match(check(equivocation, 'chain').error, /equivocation/);
+  assert.equal(equivocation.verdict, 'invalid');
 });
