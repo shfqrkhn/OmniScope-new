@@ -15,16 +15,18 @@ function validState(state) {
     !!state &&
     typeof state === 'object' &&
     !Array.isArray(state) &&
-    Number.isInteger(state.intervalDays) &&
+    Number.isSafeInteger(state.intervalDays) &&
     state.intervalDays >= 0 &&
-    Number.isInteger(state.reps) &&
+    state.intervalDays <= MAX_INTERVAL_DAYS &&
+    Number.isSafeInteger(state.reps) &&
     state.reps >= 0
   );
 }
 
 /**
- * Validate a review state {intervalDays, reps} (non-negative
- * integers). Caller-owned state; nothing is persisted here.
+ * Validate a review state {intervalDays, reps}: safe integers with
+ * intervalDays within the 365-day ladder cap. Caller-owned state;
+ * nothing is persisted here.
  *
  * @param {unknown} state
  * @returns {{ok: true} | {error: 'INVALID'}}
@@ -66,7 +68,9 @@ export function dueAt(state, lastIso) {
   if (!validState(state)) return INVALID;
   const lastMs = parseUtcSec(lastIso);
   if (lastMs === null) return INVALID;
-  return new Date(lastMs + state.intervalDays * 86400000).toISOString().replace('.000Z', 'Z');
+  const due = new Date(lastMs + state.intervalDays * 86400000);
+  if (!Number.isFinite(due.getTime()) || due.getUTCFullYear() > 9999) return INVALID;
+  return due.toISOString().replace('.000Z', 'Z');
 }
 
 /**
