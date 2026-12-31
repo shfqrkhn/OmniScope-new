@@ -72,8 +72,10 @@ export function validateQuestionBank(questions) {
  * @returns {string[] | {error: 'INVALID'}}
  */
 export function shuffleOptions(options, seed) {
-  if (!Array.isArray(options) || options.some((o) => !isNonBlankString(o)) || !validSeed(seed)) return INVALID;
-  return shuffledWith(options, mulberry32(seed));
+  if (!Array.isArray(options) || !validSeed(seed)) return INVALID;
+  const copy = [...options];
+  if (copy.some((o) => !isNonBlankString(o))) return INVALID;
+  return shuffledWith(copy, mulberry32(seed));
 }
 
 /**
