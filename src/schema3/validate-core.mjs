@@ -1,5 +1,5 @@
 import { selectBriefing, selectForecasts } from '../domain/selection.mjs';
-import { parseStrictJson } from './jcs.mjs';
+import { canonicalizeJcs, parseStrictJson } from './jcs.mjs';
 
 const utf8Encoder = new TextEncoder();
 
@@ -762,6 +762,92 @@ export function validateSnapshotCore(manifestRaw, bundleRaw, actualBundleHash) {
   }
 
   return { ok: true, manifest, bundle, bundleSha256: actualBundleHash };
+}
+
+/**
+ * Cross-generation continuity between two validated snapshots (qqz A-L1):
+ * reused Report/Assessment ids must carry identical bytes, every prior
+ * revision must survive under the same id, revisions must not regress, and a
+ * chain with any still-in-time report must not silently disappear. Shared by
+ * the public sync state machine and the Private import path so neither can
+ * accept a generation the other would reject. Timestamps here use NaN for
+ * invalid values (comparisons then fail closed), matching the original
+ * sync-core parseUtcSec contract.
+ */
+export function verifyCrossGenChains(prevManifest, prevBundle, nextManifest, nextBundle) {
+  const ms = (v) => parseUtcSec(v) ?? Number.NaN;
+  const prevReportsById = new Map(prevBundle.reports.map((r) => [r.id, r]));
+  const nextReportsById = new Map(nextBundle.reports.map((r) => [r.id, r]));
+  const prevAsmtsById = new Map(prevBundle.assessments.map((a) => [a.id, a]));
+  const nextAsmtsById = new Map(nextBundle.assessments.map((a) => [a.id, a]));
+
+  for (const [id, rNext] of nextReportsById) {
+    const rPrev = prevReportsById.get(id);
+    if (rPrev && canonicalizeJcs(rPrev) !== canonicalizeJcs(rNext)) {
+      return { ok: false, error: `Mutated bytes under reused Report.id: ${id}` };
+    }
+  }
+  for (const [id, aNext] of nextAsmtsById) {
+    const aPrev = prevAsmtsById.get(id);
+    if (aPrev && canonicalizeJcs(aPrev) !== canonicalizeJcs(aNext)) {
+      return { ok: false, error: `Mutated bytes under reused Assessment.id: ${id}` };
+    }
+  }
+
+  const prevChains = new Map();
+  for (const r of prevBundle.reports) {
+    const k = `${r.eventId}\0${r.originId}`;
+    let m = prevChains.get(k);
+    if (!m) {
+      m = new Map();
+      prevChains.set(k, m);
+    }
+    m.set(r.revision, r);
+  }
+  const nextChains = new Map();
+  for (const r of nextBundle.reports) {
+    const k = `${r.eventId}\0${r.originId}`;
+    let m = nextChains.get(k);
+    if (!m) {
+      m = new Map();
+      nextChains.set(k, m);
+    }
+    m.set(r.revision, r);
+  }
+
+  const nextIssuedMs = ms(nextManifest.issued);
+  const nextSourceById = new Map(nextManifest.sources.map((s) => [s.id, s]));
+
+  for (const [chainKey, prevRevMap] of prevChains) {
+    const prevMaxRev = Math.max(...prevRevMap.keys());
+    const nextRevMap = nextChains.get(chainKey);
+
+    const anyStillInTime = [...prevRevMap.values()].some((r) => {
+      const src = nextSourceById.get(r.sourceId) || prevManifest.sources.find((s) => s.id === r.sourceId);
+      const cutoff = Math.min(ms(r.expires), ms(src.reviewDue), ms(r.retrieved) + src.maxAgeSec * 1000);
+      return nextIssuedMs < cutoff;
+    });
+
+    if (!nextRevMap) {
+      if (anyStillInTime) {
+        return { ok: false, error: `Active chain disappeared without withdrawal/expiry: ${chainKey}` };
+      }
+      continue;
+    }
+
+    const nextMaxRev = Math.max(...nextRevMap.keys());
+    if (nextMaxRev < prevMaxRev) {
+      return { ok: false, error: `Revision regression/truncation detected on ${chainKey}` };
+    }
+    for (const [rev, prevRec] of prevRevMap) {
+      const nextRecAtRev = nextRevMap.get(rev);
+      if (!nextRecAtRev || nextRecAtRev.id !== prevRec.id) {
+        return { ok: false, error: `Prior revision ${rev} missing or renumbered on ${chainKey}` };
+      }
+    }
+  }
+
+  return { ok: true };
 }
 
 /**

@@ -42,10 +42,15 @@ import {
   sha256HexWeb,
   validateSnapshotWeb,
   verifyAuthorityWebCrypto,
+  verifyCrossGenChains,
 } from '/schema3/web-verify.mjs';
 
 const STORAGE_KEY = 'omniscope_private_v1';
 const IMPORT_FLOOR_KEY = 'omniscope_private_import_floor_v1';
+// Raw pair of the last accepted snapshot (qqz A-L1), hash-bound to the floor
+// checkpoint so the next import can enforce cross-generation continuity.
+// Public data only; kept separate from the 4096-byte-capped floor record.
+const IMPORT_PRIOR_KEY = 'omniscope_private_import_prior_v1';
 // Off until the P5 real-device audit passes: nothing private is written and export is disabled.
 // Records saved earlier are still read, and Erase removes them. The import floor (public epoch and
 // time, no personal data) is still written because it rejects replayed snapshots.
@@ -158,6 +163,31 @@ function loadImportFloor() {
 function saveImportFloor(floor) {
   try {
     globalThis.localStorage?.setItem(IMPORT_FLOOR_KEY, JSON.stringify(floor));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function loadImportPrior() {
+  try {
+    const raw = globalThis.localStorage?.getItem(IMPORT_PRIOR_KEY);
+    if (!raw) return null;
+    const parsed = parseStrictJson(raw, 1_048_576);
+    if (!parsed.ok || !parsed.value || typeof parsed.value !== 'object' || Array.isArray(parsed.value)) {
+      return { corrupt: true };
+    }
+    const { manifestRaw, bundleRaw } = parsed.value;
+    if (typeof manifestRaw !== 'string' || typeof bundleRaw !== 'string') return { corrupt: true };
+    return { manifestRaw, bundleRaw };
+  } catch {
+    return { corrupt: true };
+  }
+}
+
+function saveImportPrior(manifestRaw, bundleRaw) {
+  try {
+    globalThis.localStorage?.setItem(IMPORT_PRIOR_KEY, JSON.stringify({ manifestRaw, bundleRaw }));
     return true;
   } catch {
     return false;
@@ -1685,6 +1715,27 @@ els.snapshotFile.addEventListener('change', async () => {
     });
     if (!chainCheck.ok) throw new Error(chainCheck.error);
 
+    // qqz A-L1: enforce cross-generation continuity against the last accepted
+    // snapshot, hash-bound to the persisted checkpoint, before advancing the
+    // floor. Legacy floors without a stored prior raw skip this once.
+    const priorStored = floor.checkpoint ? loadImportPrior() : null;
+    if (priorStored?.corrupt) {
+      throw new Error('Stored prior snapshot is unreadable; refusing cross-generation import');
+    }
+    if (priorStored && 'manifestRaw' in priorStored) {
+      if ((await sha256HexWeb(priorStored.manifestRaw)) !== floor.checkpoint.manifestSha256) {
+        throw new Error(
+          'Stored prior snapshot does not match persisted import checkpoint; refusing cross-generation import',
+        );
+      }
+      const priorSnap = await validateSnapshotWeb(priorStored.manifestRaw, priorStored.bundleRaw);
+      if (!priorSnap.ok || priorSnap.manifest.generation !== floor.checkpoint.generation) {
+        throw new Error('Stored prior snapshot failed validation; refusing cross-generation import');
+      }
+      const crossGen = verifyCrossGenChains(priorSnap.manifest, priorSnap.bundle, snap.manifest, snap.bundle);
+      if (!crossGen.ok) throw new Error(crossGen.error);
+    }
+
     const savedFloor = saveImportFloor({
       localEpochFloor: auth.epoch,
       lastAuthorityIssued: auth.issued,
@@ -1699,6 +1750,10 @@ els.snapshotFile.addEventListener('change', async () => {
     if (!savedFloor) {
       els.snapshotStatus.textContent =
         'Replay floor could not be persisted; imported snapshot accepted for this session only.';
+    } else {
+      // Anchor the next import's cross-generation check to this snapshot.
+      // Best-effort: quota failure just makes the next import skip once.
+      saveImportPrior(manifestRaw, bundleRaw);
     }
     importedManifest = snap.manifest;
     importedBundle = snap.bundle;

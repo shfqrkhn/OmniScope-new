@@ -2,7 +2,7 @@
  * Browser-portable OS-1.0-rc8 Schema 3 client sync state machine (zero Node-only deps).
  * Shared identically by Node sync-state.mjs and browser web-sync.mjs.
  */
-import { canonicalizeJcs } from '../schema3/jcs.mjs';
+import { verifyCrossGenChains } from '../schema3/validate-core.mjs';
 
 const UTC_SEC_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
 
@@ -121,85 +121,6 @@ export function openOffline(state, _nowIso) {
     manifest: state.currentManifest,
     bundle: state.currentBundle,
   };
-}
-
-function verifyCrossGenChains(prevManifest, prevBundle, nextManifest, nextBundle) {
-  const prevReportsById = new Map(prevBundle.reports.map((r) => [r.id, r]));
-  const nextReportsById = new Map(nextBundle.reports.map((r) => [r.id, r]));
-  const prevAsmtsById = new Map(prevBundle.assessments.map((a) => [a.id, a]));
-  const nextAsmtsById = new Map(nextBundle.assessments.map((a) => [a.id, a]));
-
-  for (const [id, rNext] of nextReportsById) {
-    const rPrev = prevReportsById.get(id);
-    if (rPrev && canonicalizeJcs(rPrev) !== canonicalizeJcs(rNext)) {
-      return { ok: false, error: `Mutated bytes under reused Report.id: ${id}` };
-    }
-  }
-  for (const [id, aNext] of nextAsmtsById) {
-    const aPrev = prevAsmtsById.get(id);
-    if (aPrev && canonicalizeJcs(aPrev) !== canonicalizeJcs(aNext)) {
-      return { ok: false, error: `Mutated bytes under reused Assessment.id: ${id}` };
-    }
-  }
-
-  const prevChains = new Map();
-  for (const r of prevBundle.reports) {
-    const k = `${r.eventId}\0${r.originId}`;
-    let m = prevChains.get(k);
-    if (!m) {
-      m = new Map();
-      prevChains.set(k, m);
-    }
-    m.set(r.revision, r);
-  }
-  const nextChains = new Map();
-  for (const r of nextBundle.reports) {
-    const k = `${r.eventId}\0${r.originId}`;
-    let m = nextChains.get(k);
-    if (!m) {
-      m = new Map();
-      nextChains.set(k, m);
-    }
-    m.set(r.revision, r);
-  }
-
-  const nextIssuedMs = parseUtcSec(nextManifest.issued);
-  const nextSourceById = new Map(nextManifest.sources.map((s) => [s.id, s]));
-
-  for (const [chainKey, prevRevMap] of prevChains) {
-    const prevMaxRev = Math.max(...prevRevMap.keys());
-    const nextRevMap = nextChains.get(chainKey);
-
-    const anyStillInTime = [...prevRevMap.values()].some((r) => {
-      const src = nextSourceById.get(r.sourceId) || prevManifest.sources.find((s) => s.id === r.sourceId);
-      const cutoff = Math.min(
-        parseUtcSec(r.expires),
-        parseUtcSec(src.reviewDue),
-        parseUtcSec(r.retrieved) + src.maxAgeSec * 1000,
-      );
-      return nextIssuedMs < cutoff;
-    });
-
-    if (!nextRevMap) {
-      if (anyStillInTime) {
-        return { ok: false, error: `Active chain disappeared without withdrawal/expiry: ${chainKey}` };
-      }
-      continue;
-    }
-
-    const nextMaxRev = Math.max(...nextRevMap.keys());
-    if (nextMaxRev < prevMaxRev) {
-      return { ok: false, error: `Revision regression/truncation detected on ${chainKey}` };
-    }
-    for (const [rev, prevRec] of prevRevMap) {
-      const nextRecAtRev = nextRevMap.get(rev);
-      if (!nextRecAtRev || nextRecAtRev.id !== prevRec.id) {
-        return { ok: false, error: `Prior revision ${rev} missing or renumbered on ${chainKey}` };
-      }
-    }
-  }
-
-  return { ok: true };
 }
 
 /**

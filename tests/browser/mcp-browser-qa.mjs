@@ -231,6 +231,18 @@ async function runEngineSuite(engineName, browserType, viewport, { publicOrigin,
     );
     assert.ok((await privPage.locator('#private-place-list .card').count()) >= 1);
 
+    // qqz A-L1: a successful import persists the raw snapshot pair so the
+    // NEXT import can enforce cross-generation chain continuity locally.
+    const priorRawStored = await privPage.evaluate(() =>
+      globalThis.localStorage?.getItem('omniscope_private_import_prior_v1'),
+    );
+    assert.ok(priorRawStored, 'Prior raw snapshot pair must be persisted after a verified import');
+    const priorPair = JSON.parse(priorRawStored);
+    assert.equal(typeof priorPair.manifestRaw, 'string');
+    assert.ok(priorPair.manifestRaw.length > 0);
+    assert.equal(typeof priorPair.bundleRaw, 'string');
+    assert.ok(priorPair.bundleRaw.length > 0);
+
     // qqz C1: pagehide (bfcache freeze) must drop the imported snapshot
     // from memory and DOM, not merely clear panel inputs.
     await privPage.evaluate(() => globalThis.dispatchEvent(new Event('pagehide')));
