@@ -38,6 +38,7 @@ import { parseStrictJson } from '/schema3/jcs.mjs';
 import { inspectProvenanceWeb } from '/schema3/provenance-web.mjs';
 import {
   checkSnapshotChain,
+  crossGenApplies,
   projectSnapshot,
   sha256HexWeb,
   validateSnapshotWeb,
@@ -108,21 +109,34 @@ const isUtcSecStr = (v) => {
 };
 
 function loadImportFloor() {
-  const fresh = { localEpochFloor: 0, lastAuthorityIssued: null, checkpoint: null, suspension: null };
+  const fresh = { localEpochFloor: 0, lastAuthorityIssued: null, checkpoint: null, suspension: null, corrupt: false };
   try {
     const raw = globalThis.localStorage?.getItem(IMPORT_FLOOR_KEY);
     if (!raw) return fresh;
     const parsed = parseStrictJson(raw, 4096);
-    if (!parsed.ok || !parsed.value || typeof parsed.value !== 'object' || Array.isArray(parsed.value)) return fresh;
+    // qqz V3: a present-but-corrupt floor must fail closed at import time.
+    // Absent optional fields stay tolerated (legacy shapes); present fields
+    // with invalid values mark the record corrupt instead of being silently
+    // clamped to weaker replay/continuity checks.
+    if (!parsed.ok || !parsed.value || typeof parsed.value !== 'object' || Array.isArray(parsed.value)) {
+      return { ...fresh, corrupt: true };
+    }
     const v = parsed.value;
     const floor = {
       localEpochFloor: Number.isInteger(v.localEpochFloor) && v.localEpochFloor >= 0 ? v.localEpochFloor : 0,
       lastAuthorityIssued: isUtcSecStr(v.lastAuthorityIssued) ? v.lastAuthorityIssued : null,
       checkpoint: null,
       suspension: null,
+      corrupt: false,
     };
+    if ('localEpochFloor' in v && !(Number.isInteger(v.localEpochFloor) && v.localEpochFloor >= 0)) {
+      floor.corrupt = true;
+    }
+    if ('lastAuthorityIssued' in v && v.lastAuthorityIssued !== null && !isUtcSecStr(v.lastAuthorityIssued)) {
+      floor.corrupt = true;
+    }
     const cp = v.checkpoint;
-    if (
+    const cpValid =
       cp &&
       typeof cp === 'object' &&
       !Array.isArray(cp) &&
@@ -130,10 +144,13 @@ function loadImportFloor() {
       /^[0-9a-f]{32}$/.test(cp.generation) &&
       typeof cp.manifestSha256 === 'string' &&
       /^[0-9a-f]{64}$/.test(cp.manifestSha256) &&
-      isUtcSecStr(cp.issued)
-    ) {
+      isUtcSecStr(cp.issued);
+    if (cpValid) {
       floor.checkpoint = { generation: cp.generation, manifestSha256: cp.manifestSha256, issued: cp.issued };
       if (Number.isInteger(cp.epoch) && cp.epoch >= 0) floor.checkpoint.epoch = cp.epoch;
+      else if ('epoch' in cp) floor.corrupt = true;
+    } else if ('checkpoint' in v && v.checkpoint !== null) {
+      floor.corrupt = true;
     }
     // Legacy checkpoints may lack epoch: undefined stays undefined here (the
     // chain checker treats it as same-epoch); save paths stamp the pre-bump
@@ -153,10 +170,12 @@ function loadImportFloor() {
         suspendedEpoch: s.suspendedEpoch,
         suspendedAtEpochBoundary: s.suspendedAtEpochBoundary,
       };
+    } else if ('suspension' in v && v.suspension !== null) {
+      floor.corrupt = true;
     }
     return floor;
   } catch {
-    return fresh;
+    return { ...fresh, corrupt: true };
   }
 }
 
@@ -173,7 +192,10 @@ function loadImportPrior() {
   try {
     const raw = globalThis.localStorage?.getItem(IMPORT_PRIOR_KEY);
     if (!raw) return null;
-    const parsed = parseStrictJson(raw, 1_048_576);
+    // Cap must cover the worst-case re-escaped stored pair: accepted inputs
+    // reach 64 KB manifest + 512 KB bundle, and wrapping re-escapes quotes
+    // (qqz P2-5 probed 1,152,033 stored bytes at the extremes).
+    const parsed = parseStrictJson(raw, 4_194_304);
     if (!parsed.ok || !parsed.value || typeof parsed.value !== 'object' || Array.isArray(parsed.value)) {
       return { corrupt: true };
     }
@@ -578,6 +600,7 @@ document.getElementById('btn-pause-yes').addEventListener('click', () => {
 });
 
 document.getElementById('btn-pause-no').addEventListener('click', () => {
+  syncLatestFromStorage();
   state.offerPauseChoice = false;
   renderAll();
 });
@@ -595,6 +618,7 @@ els.chkAdaptation.addEventListener('change', () => {
 });
 
 els.undoBtn.addEventListener('click', () => {
+  syncLatestFromStorage();
   state = undoLastSessionAction(state);
   if (persistState()) {
     setStatus('Reverted last session action.');
@@ -726,12 +750,17 @@ function clearTransientInputs() {
 // A repeated erase can write identical bytes, which emits no storage event.
 const eraseSignal = 'omniscope_private_erase_signal';
 const eraseChannel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('omniscope-private-erase') : null;
-eraseChannel?.addEventListener('message', (event) => {
-  if (event.data !== 'erase') return;
+// Shared remote-erase reset (qqz P1-4): BroadcastChannel and the storage
+// fallback must both drop in-memory state, not only transient inputs.
+function applyRemoteErase() {
   clearTransientInputs();
   state = loadInitialPersisted();
   atomicStore.replaceAtomic({ preferences: state.preferences, practice: state.practice });
   renderAll();
+}
+eraseChannel?.addEventListener('message', (event) => {
+  if (event.data !== 'erase') return;
+  applyRemoteErase();
 });
 globalThis.addEventListener('pagehide', clearTransientInputs);
 
@@ -761,7 +790,14 @@ document.getElementById('btn-erase').addEventListener('click', () => {
     }
     setStatus('All local private preferences and practice records erased.');
   } else if (!removed) {
-    setStatus("Saved records could NOT be removed. Clear this site's data in your browser.", true);
+    // qqz V8b: with persistence off, nothing new was saved this session —
+    // only pre-existing saved records may remain, so say exactly that.
+    setStatus(
+      PERSIST_PRIVATE
+        ? "Saved records could NOT be removed. Clear this site's data in your browser."
+        : "Session erased. Previously saved records could not be removed because browser storage is blocked; clear this site's data in your browser.",
+      true,
+    );
   }
   renderAll();
 });
@@ -784,7 +820,7 @@ els.savedAreaSelect.addEventListener('change', () => {
 
 globalThis.addEventListener?.('storage', (ev) => {
   if (ev.key === eraseSignal && ev.newValue === 'erase') {
-    clearTransientInputs();
+    applyRemoteErase();
     return;
   }
   if (ev.key !== STORAGE_KEY && ev.key !== null) return;
@@ -1663,6 +1699,11 @@ els.snapshotFile.addEventListener('change', async () => {
 
     // Enforce monotonic epoch & issued replay floor locally in Private workspace.
     const floor = loadImportFloor();
+    if (floor.corrupt) {
+      throw new Error(
+        'Persisted import floor is corrupt; refusing import (clear this site data to reset the replay floor)',
+      );
+    }
     if (auth.epoch < floor.localEpochFloor) {
       throw new Error('Imported snapshot epoch precedes persisted local epoch floor (replay rejected)');
     }
@@ -1685,8 +1726,11 @@ els.snapshotFile.addEventListener('change', async () => {
         },
       });
       if (!savedFloor) {
-        els.snapshotStatus.textContent =
-          'Replay/suspension floor could not be persisted; this suspension may replay in a later session.';
+        // Carry the persistence warning in the thrown message so the catch
+        // block's status line cannot overwrite it (qqz P1-2).
+        throw new Error(
+          'Replay/suspension floor could not be persisted; this suspension may replay in a later session. Imported AuthorityStatement is suspended',
+        );
       }
       throw new Error('Imported AuthorityStatement is suspended');
     }
@@ -1718,7 +1762,15 @@ els.snapshotFile.addEventListener('change', async () => {
     // qqz A-L1: enforce cross-generation continuity against the last accepted
     // snapshot, hash-bound to the persisted checkpoint, before advancing the
     // floor. Legacy floors without a stored prior raw skip this once.
-    const priorStored = floor.checkpoint ? loadImportPrior() : null;
+    // qqz P1-1: skip entirely on epoch advance / initial / purge, where a
+    // fresh chain set legitimately replaces the old one.
+    const priorStored = crossGenApplies({
+      checkpoint: floor.checkpoint,
+      authorityEpoch: auth.epoch,
+      manifestMode: snap.manifest.mode,
+    })
+      ? loadImportPrior()
+      : null;
     if (priorStored?.corrupt) {
       throw new Error('Stored prior snapshot is unreadable; refusing cross-generation import');
     }
@@ -1747,13 +1799,20 @@ els.snapshotFile.addEventListener('change', async () => {
       },
       suspension: null,
     });
+    // Compose persistence warnings into the single status assignment below
+    // (qqz P1-2: a separate earlier write was overwritten by the success
+    // line). Prior-store failure drops the stale prior (qqz P1-3) so the
+    // next import skips continuity once instead of refusing forever on a
+    // checkpoint-hash mismatch.
+    let persistWarning = '';
     if (!savedFloor) {
-      els.snapshotStatus.textContent =
-        'Replay floor could not be persisted; imported snapshot accepted for this session only.';
-    } else {
-      // Anchor the next import's cross-generation check to this snapshot.
-      // Best-effort: quota failure just makes the next import skip once.
-      saveImportPrior(manifestRaw, bundleRaw);
+      persistWarning = ' Replay floor could not be persisted; imported snapshot accepted for this session only.';
+    } else if (!saveImportPrior(manifestRaw, bundleRaw)) {
+      try {
+        globalThis.localStorage?.removeItem(IMPORT_PRIOR_KEY);
+      } catch {}
+      persistWarning =
+        ' Prior snapshot could not be persisted; cross-generation continuity will skip once on the next import.';
     }
     importedManifest = snap.manifest;
     importedBundle = snap.bundle;
@@ -1767,7 +1826,7 @@ els.snapshotFile.addEventListener('change', async () => {
     if (Array.isArray(importedBundle.lessons) && importedBundle.lessons.length > 0) {
       lessons = importedBundle.lessons;
     }
-    els.snapshotStatus.textContent = `Verified imported snapshot, issued ${when(snap.manifest.issued)}.`;
+    els.snapshotStatus.textContent = `Verified imported snapshot, issued ${when(snap.manifest.issued)}.${persistWarning}`;
     setStatus('Imported public snapshot verified locally via its Ed25519 signature and the full format check.');
     renderAll();
   } catch (err) {

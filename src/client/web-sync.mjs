@@ -3,9 +3,9 @@
  * Zero Node-only imports; runs identically in modern browsers and Node >= 26.15.1.
  */
 import { sha256HexWeb, validateSnapshotWeb, verifyAuthorityWebCrypto } from '../schema3/web-verify.mjs';
-import { applyVerifiedRefresh, migrateLegacyCache, openOffline } from './sync-core.mjs';
+import { applyVerifiedRefresh, migrateLegacyCache, openOffline, storageFailureMessage } from './sync-core.mjs';
 
-export { migrateLegacyCache, openOffline };
+export { migrateLegacyCache, openOffline, storageFailureMessage };
 
 export async function applyRefreshWeb(prevState, input) {
   if (input.transportError || !input.authorityRaw) {

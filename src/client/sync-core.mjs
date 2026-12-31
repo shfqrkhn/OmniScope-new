@@ -107,6 +107,17 @@ export function createClientState() {
 }
 
 /**
+ * Human-readable persistence failure (qqz V8a): quota exhaustion and
+ * blocked/unavailable storage are different operational problems and must
+ * not be mislabeled as each other in status surfaces.
+ */
+export function storageFailureMessage(err) {
+  return err?.name === 'QuotaExceededError'
+    ? 'Browser storage quota exceeded; sync state not persisted'
+    : 'Browser storage unavailable (blocked); sync state not persisted';
+}
+
+/**
  * Compatible shell rollback preserves persisted epoch floor, lastAuthorityIssued, pending, and private schema 1.
  */
 export function rollbackShell(persistedState, targetShellSchema) {

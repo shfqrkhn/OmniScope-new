@@ -7,7 +7,7 @@
  *   + deterministic P1/RC8 projection (projectSnapshot).
  */
 
-import { applyRefreshWeb, migrateLegacyCache, openOffline } from './client/web-sync.mjs';
+import { applyRefreshWeb, migrateLegacyCache, openOffline, storageFailureMessage } from './client/web-sync.mjs';
 import { CLOCK_MODE, FIXTURE_CLOCK_ISO, PINNED_KEYS } from './pinned-key.mjs';
 import { parseStrictJson } from './schema3/jcs.mjs';
 import { projectSnapshot, verifyAuthorityWebCrypto } from './schema3/web-verify.mjs';
@@ -194,11 +194,11 @@ function saveSyncState(candidate, verifiedFrom = null) {
   try {
     globalThis.localStorage?.setItem(SYNC_STORAGE_KEY, JSON.stringify(candidate));
     return { ok: true, superseded: false, state: candidate };
-  } catch {
+  } catch (err) {
     return {
       ok: false,
       superseded: false,
-      error: 'Browser storage quota exceeded; sync state not persisted',
+      error: storageFailureMessage(err),
       state: candidate,
     };
   }
@@ -221,7 +221,12 @@ const DATE_FORMAT = new Intl.DateTimeFormat(undefined, {
   minute: '2-digit',
   timeZoneName: 'short',
 });
-const when = (iso) => DATE_FORMAT.format(new Date(iso));
+// Guarded (qqz V1 defense-in-depth): a malformed cached timestamp must
+// render as unknown instead of throwing RangeError and wedging the page.
+const when = (iso) => {
+  const d = new Date(iso);
+  return Number.isFinite(d.getTime()) ? DATE_FORMAT.format(d) : 'unknown date';
+};
 let sourceLabels = new Map();
 const sourceName = (id) => sourceLabels.get(id) ?? 'Unlisted source';
 
@@ -700,6 +705,14 @@ els.exportBtn.addEventListener('click', () => {
 
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('sw.js').catch(() => {});
+  // qqz V7: surface incomplete precaches instead of silently losing offline.
+  navigator.serviceWorker.addEventListener('message', (event) => {
+    if (event.data?.type === 'sw-precache-incomplete') {
+      const failed = Array.isArray(event.data.failed) ? event.data.failed.length : 0;
+      els.status.className = 'banner banner--warn';
+      els.status.textContent = `Offline shell incomplete: ${failed} asset(s) failed to cache (offline reload may be unavailable).`;
+    }
+  });
 }
 
 loadBriefing();

@@ -31,6 +31,17 @@ test('qqz C2: digest is deterministic and changes with any shell-asset content',
   assert.match(computeSwDigest(a), /^[0-9a-f]{64}$/);
 });
 
+test('convergence D3: SW precache settles per-asset and notifies clients; activate only purges own caches; runtime puts are allowlisted and awaited', () => {
+  const swText = readFileSync(new URL('../../src/public/sw.js', import.meta.url), 'utf8');
+  assert.match(swText, /Promise\.allSettled/, 'precache must settle per asset, not all-or-nothing addAll');
+  assert.match(swText, /sw-precache-incomplete/, 'precache failures must notify clients');
+  assert.match(swText, /k\.startsWith\('omniscope-public-'\)/, 'activate must only delete own-prefix caches');
+  assert.match(swText, /SHELL_ASSET_SET\.has\(relPath\)/, 'runtime cache puts must be allowlisted to shell assets');
+  assert.match(swText, /event\.waitUntil\(caches\.open\(CACHE_NAME\)/, 'runtime puts must be awaited via waitUntil');
+  const appText = readFileSync(new URL('../../src/public/app.mjs', import.meta.url), 'utf8');
+  assert.match(appText, /sw-precache-incomplete/, 'public app must surface precache-incomplete notices');
+});
+
 test('qqz C2: shared shell list matches the SHELL_ASSETS declared in sw.js', () => {
   const swText = readFileSync(new URL('../../src/public/sw.js', import.meta.url), 'utf8');
   assert.deepEqual(swShellListFromSource(swText), SW_SHELL_ASSETS);

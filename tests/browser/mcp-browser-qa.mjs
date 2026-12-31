@@ -279,6 +279,68 @@ async function runEngineSuite(engineName, browserType, viewport, { publicOrigin,
     );
     report.checks.push({ label: `${engineName}-private-snapshot-handoff-replay-and-tamper-reject`, ok: true });
 
+    // qqz V3: a present-but-corrupt persisted import floor must refuse the
+    // import instead of silently clamping the replay/continuity checks away.
+    await privPage.evaluate(() => {
+      globalThis.localStorage.setItem(
+        'omniscope_private_import_floor_v1',
+        JSON.stringify({ localEpochFloor: 5, lastAuthorityIssued: 'corrupt', checkpoint: { generation: 'x' } }),
+      );
+    });
+    await privPage.setInputFiles('#snapshot-file', snapshotPath);
+    await privPage.waitForFunction(() =>
+      (document.getElementById('snapshot-status')?.textContent || '').includes('import floor is corrupt'),
+    );
+    await privPage.evaluate(() => globalThis.localStorage.removeItem('omniscope_private_import_floor_v1'));
+
+    // qqz P1-2: when the floor cannot be persisted (quota), the warning must
+    // survive alongside the verified-snapshot message, not be overwritten.
+    await privPage.evaluate(() => {
+      const orig = Storage.prototype.setItem;
+      globalThis.__floorSetItemOrig = orig;
+      Storage.prototype.setItem = function (k, v) {
+        if (k === 'omniscope_private_import_floor_v1') throw new DOMException('quota', 'QuotaExceededError');
+        return orig.call(this, k, v);
+      };
+    });
+    const quotaFloorPath = join(tmpDir, `${engineName}-quota-floor.json`);
+    writeFileSync(quotaFloorPath, snapshotBytes, 'utf8');
+    await privPage.setInputFiles('#snapshot-file', quotaFloorPath);
+    await privPage.waitForFunction(() =>
+      (document.getElementById('snapshot-status')?.textContent || '').includes('could not be persisted'),
+    );
+    assert.match(await privPage.locator('#snapshot-status').innerText(), /Verified imported snapshot/);
+    await privPage.evaluate(() => {
+      Storage.prototype.setItem = globalThis.__floorSetItemOrig;
+      globalThis.localStorage.removeItem('omniscope_private_import_floor_v1');
+    });
+
+    // qqz P1-3: when the prior-snapshot store fails (quota), the stale prior
+    // must be dropped (next import skips once) and the user warned — never
+    // left in place to poison every later import.
+    await privPage.evaluate(() => {
+      const orig = Storage.prototype.setItem;
+      globalThis.__priorSetItemOrig = orig;
+      Storage.prototype.setItem = function (k, v) {
+        if (k === 'omniscope_private_import_prior_v1') throw new DOMException('quota', 'QuotaExceededError');
+        return orig.call(this, k, v);
+      };
+    });
+    const quotaPriorPath = join(tmpDir, `${engineName}-quota-prior.json`);
+    writeFileSync(quotaPriorPath, snapshotBytes, 'utf8');
+    await privPage.setInputFiles('#snapshot-file', quotaPriorPath);
+    await privPage.waitForFunction(() =>
+      (document.getElementById('snapshot-status')?.textContent || '').includes('Prior snapshot could not be persisted'),
+    );
+    assert.equal(
+      await privPage.evaluate(() => globalThis.localStorage?.getItem('omniscope_private_import_prior_v1')),
+      null,
+      'Stale prior snapshot must be dropped when its replacement cannot be stored',
+    );
+    await privPage.evaluate(() => {
+      Storage.prototype.setItem = globalThis.__priorSetItemOrig;
+    });
+
     // G0: export is off; records saved earlier stay readable and are never rewritten.
     await privPage.click('[data-tab="backup"]');
     assert.equal(await privPage.locator('#btn-export-backup').isDisabled(), true);
@@ -304,6 +366,15 @@ async function runEngineSuite(engineName, browserType, viewport, { publicOrigin,
     await privPage.click('#btn-rate-ready');
     assert.match(await summary(), /3\/12/, 'Session changes must accumulate without saving');
     assert.equal(await stored(), earlier, 'Earlier records must not be rewritten');
+    // qqz P1-4: the storage-event erase fallback (no BroadcastChannel
+    // delivery) must fully reset in-memory state, like the broadcast path.
+    await privPage.evaluate(() => {
+      globalThis.localStorage.removeItem('omniscope_private_v1');
+      globalThis.dispatchEvent(
+        new StorageEvent('storage', { key: 'omniscope_private_erase_signal', newValue: 'erase' }),
+      );
+    });
+    assert.match(await summary(), /0\/12/, 'Storage-event erase fallback must reset session state');
     await privPage.click('#btn-erase');
     assert.equal(await stored(), null, 'Erase must remove earlier records');
     assert.match(await summary(), /0\/12/);

@@ -29,13 +29,24 @@ const SHELL_ASSETS = [
   'vendor/maplibre-gl-worker.mjs',
   'vendor/maplibre-gl.css',
 ];
+const SHELL_ASSET_SET = new Set(SHELL_ASSETS);
 const SCOPE_PATH = new URL(self.registration.scope).pathname;
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
       .open(CACHE_NAME)
-      .then((cache) => cache.addAll(SHELL_ASSETS))
+      .then(async (cache) => {
+        // Per-asset precache (qqz V7): one missing asset must not abort the
+        // whole install silently. Failures are reported to open clients so
+        // the page can warn that offline mode is incomplete.
+        const results = await Promise.allSettled(SHELL_ASSETS.map((asset) => cache.add(asset)));
+        const failed = SHELL_ASSETS.filter((_, i) => results[i].status === 'rejected');
+        if (failed.length > 0) {
+          const clients = await self.clients.matchAll({ type: 'window' });
+          for (const client of clients) client.postMessage({ type: 'sw-precache-incomplete', failed });
+        }
+      })
       .then(() => self.skipWaiting()),
   );
 });
@@ -44,7 +55,13 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))))
+      // Only purge this app's own cache generations (qqz P2-2): never wipe
+      // unrelated same-origin caches.
+      .then((keys) =>
+        Promise.all(
+          keys.filter((k) => k.startsWith('omniscope-public-') && k !== CACHE_NAME).map((k) => caches.delete(k)),
+        ),
+      )
       .then(() => self.clients.claim()),
   );
 });
@@ -64,9 +81,12 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(
     fetch(req)
       .then((res) => {
-        if (res.status === 200) {
+        // Runtime caching is allowlisted to the precached shell set (plus
+        // the scope root) and awaited via waitUntil (qqz P2-2): arbitrary
+        // same-origin 200s must not poison the offline cache.
+        if (res.status === 200 && (SHELL_ASSET_SET.has(relPath) || relPath === '')) {
           const copy = res.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
+          event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.put(req, copy)));
         }
         return res;
       })

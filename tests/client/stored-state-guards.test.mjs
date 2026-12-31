@@ -3,7 +3,7 @@
 // requiresTrustedBaseline instead of flowing into offline display.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createClientState, migrateLegacyCache } from '../../src/client/sync-core.mjs';
+import { createClientState, migrateLegacyCache, storageFailureMessage } from '../../src/client/sync-core.mjs';
 
 const validCache = () => ({
   ...createClientState(),
@@ -91,4 +91,11 @@ test('A4: malformed cached manifest/bundle shapes quarantine', () => {
     const res = migrateLegacyCache({ ...validCache(), ...patch });
     assert.equal(res.quarantined, true, JSON.stringify(patch));
   }
+});
+
+test('qqz V8a: storage failure message distinguishes quota from blocked storage', () => {
+  assert.match(storageFailureMessage({ name: 'QuotaExceededError' }), /quota exceeded/i);
+  assert.match(storageFailureMessage({ name: 'SecurityError' }), /unavailable.*blocked/i);
+  assert.match(storageFailureMessage(new Error('boom')), /unavailable.*blocked/i);
+  assert.match(storageFailureMessage(undefined), /unavailable.*blocked/i);
 });
