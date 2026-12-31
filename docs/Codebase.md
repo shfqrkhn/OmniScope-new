@@ -45,6 +45,7 @@ Focused suites: `npm run test:p1` (selection), `test:p2` (schema3+client+publish
 |---|---|---|
 | `src/domain/selection.mjs` | Pure deterministic World/Place/Disputed selector (P1 oracle) plus additive P2 `selectForecasts` lane (current-window confirmed forecasts returning representative report ids) over the shared `prepareSelection` core; revision resolution before filters; no I/O, time, storage, or randomness | `tests/domain/selection.test.mjs` |
 | `src/domain/decision-rank.mjs` | Pure pairwise ranking for Decision options (P3): deterministic pair schedule + win-tally ranking (wins desc, input order ties); shipped to the private site only (`domain/decision-rank.mjs`), backing the private ranking panel | `tests/domain/decision-rank.test.mjs`, `tests/browser/ranking-panel.mjs` |
+| `src/domain/exam-quiz.mjs` | Pure exam-objective quiz mechanics (P4 core): caller-supplied bank validation, mulberry32 seeded option shuffle, objective grading; no question content sourced or stored; not shipped to dist until the private UI slice wires it | `tests/domain/exam-quiz.test.mjs` |
 | `src/schema3/jcs.mjs` | RFC 8785 JCS canonicalization + strict JSON parse (dup-key/control rejection, caps) | `tests/schema3/` |
 | `src/schema3/authority.mjs` | Ed25519 keygen/sign/verify for `AuthorityStatement`; freshness + skew guard post-signature | `tests/schema3/` |
 | `src/schema3/web-verify.mjs` | Browser Web Crypto verifier (must match Node signer byte-for-byte) | `tests/schema3/` + hygiene crypto control |
