@@ -177,6 +177,29 @@ test('P9 extremes near DBL_MAX stay finite in average and scaling (hostile-pass 
   });
 });
 
+test('P9 average stays exact on ordinary paths and finite at DBL_MAX (re-trio regression)', () => {
+  const plain = (values) => values.map((value, i) => ({ label: `p${i}`, value }));
+  assert.equal(summarizeSeries(plain([1, 1, 3])).average, 1.6666666666666667);
+  assert.equal(summarizeSeries(plain([5e-324, 5e-324])).average, 5e-324);
+  assert.equal(
+    summarizeSeries(plain([Number.MAX_VALUE, Number.MAX_VALUE, Number.MAX_VALUE])).average,
+    Number.MAX_VALUE,
+  );
+  assert.equal(summarizeSeries(plain([1e308, 1e308])).average, 1e308);
+  const span3 = [
+    { label: 'a', value: -1e308 },
+    { label: 'b', value: 0 },
+    { label: 'c', value: 1e308 },
+  ];
+  assert.deepEqual(scaleSeries(span3, 600, 240, 24), {
+    coords: [
+      { x: 24, y: 216 },
+      { x: 300, y: 120 },
+      { x: 576, y: 24 },
+    ],
+  });
+});
+
 test('P9 operations are pure and deterministic', () => {
   const points = FOUR.map((p) => ({ ...p }));
   const before = JSON.stringify(points);

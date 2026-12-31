@@ -81,15 +81,19 @@ export function summarizeSeries(points) {
   for (const point of points) {
     if (point.value < min.value) min = point;
     if (point.value > max.value) max = point;
-    sum += point.value / points.length;
+    sum += point.value;
   }
+  const scale = Math.max(Math.abs(min.value), Math.abs(max.value));
+  const average = Number.isFinite(sum)
+    ? sum / points.length
+    : (points.reduce((acc, point) => acc + point.value / scale, 0) / points.length) * scale;
   return {
     count: points.length,
     minLabel: min.label,
     minValue: min.value,
     maxLabel: max.label,
     maxValue: max.value,
-    average: sum,
+    average,
     firstValue: points[0].value,
     lastValue: points[points.length - 1].value,
     range: max.value - min.value,
