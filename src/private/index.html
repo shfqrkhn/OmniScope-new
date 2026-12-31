@@ -193,6 +193,49 @@
         <p id="chart-summary" class="meta" role="status" aria-live="polite"></p>
         <div id="chart-output"></div>
       </div>
+
+      <div class="card">
+        <h3>Unit conversion (session only)</h3>
+        <p class="meta">Enter a quantity and two units, and convert it locally. Nothing is uploaded or saved.</p>
+        <label for="unit-value">Quantity</label>
+        <input id="unit-value" type="text" inputmode="decimal" autocomplete="off" spellcheck="false">
+        <label for="unit-from">From unit</label>
+        <select id="unit-from">
+          <optgroup label="Length">
+            <option value="mm">mm</option><option value="cm">cm</option><option value="m" selected>m</option><option value="km">km</option><option value="in">in</option><option value="ft">ft</option><option value="yd">yd</option><option value="mi">mi</option>
+          </optgroup>
+          <optgroup label="Mass">
+            <option value="mg">mg</option><option value="g">g</option><option value="kg">kg</option><option value="t">t</option><option value="oz">oz</option><option value="lb">lb</option>
+          </optgroup>
+          <optgroup label="Volume">
+            <option value="ml">ml</option><option value="l">l</option><option value="m3">m3</option><option value="floz">floz</option><option value="gal">gal</option>
+          </optgroup>
+          <optgroup label="Temperature">
+            <option value="c">c</option><option value="f">f</option><option value="k">k</option>
+          </optgroup>
+        </select>
+        <label for="unit-to">To unit</label>
+        <select id="unit-to">
+          <optgroup label="Length">
+            <option value="mm">mm</option><option value="cm" selected>cm</option><option value="m">m</option><option value="km">km</option><option value="in">in</option><option value="ft">ft</option><option value="yd">yd</option><option value="mi">mi</option>
+          </optgroup>
+          <optgroup label="Mass">
+            <option value="mg">mg</option><option value="g">g</option><option value="kg">kg</option><option value="t">t</option><option value="oz">oz</option><option value="lb">lb</option>
+          </optgroup>
+          <optgroup label="Volume">
+            <option value="ml">ml</option><option value="l">l</option><option value="m3">m3</option><option value="floz">floz</option><option value="gal">gal</option>
+          </optgroup>
+          <optgroup label="Temperature">
+            <option value="c">c</option><option value="f">f</option><option value="k">k</option>
+          </optgroup>
+        </select>
+        <div class="btn-row">
+          <button id="btn-unit-convert" type="button">Convert units</button>
+        </div>
+        <p id="unit-summary" class="meta" role="status" aria-live="polite"></p>
+        <label for="unit-output">Converted quantity</label>
+        <input id="unit-output" type="text" readonly>
+      </div>
     </section>
 
     <section id="view-place" aria-labelledby="h-place" hidden>

@@ -14,6 +14,7 @@ import { gradeQuiz, prepareQuiz } from '/domain/exam-quiz.mjs';
 import { sentenceChunks, tokenizePassage, wordChoiceGame } from '/domain/read-aloud.mjs';
 import { dueAt, isDueAt, nextReview, validateReviewState } from '/domain/review-schedule.mjs';
 import { convertText } from '/domain/text-convert.mjs';
+import { convertUnit } from '/domain/unit-convert.mjs';
 import { commitStagedRestore, encryptPrivateExport, stageEncryptedRestore } from '/lib/crypto-backup.mjs';
 import { BUNDLED_LESSONS } from '/lib/lessons.mjs';
 import {
@@ -259,6 +260,12 @@ const els = {
   btnChart: /** @type {HTMLButtonElement} */ (document.getElementById('btn-chart')),
   chartSummary: document.getElementById('chart-summary'),
   chartOutput: document.getElementById('chart-output'),
+  unitValue: /** @type {HTMLInputElement} */ (document.getElementById('unit-value')),
+  unitFrom: /** @type {HTMLSelectElement} */ (document.getElementById('unit-from')),
+  unitTo: /** @type {HTMLSelectElement} */ (document.getElementById('unit-to')),
+  btnUnitConvert: /** @type {HTMLButtonElement} */ (document.getElementById('btn-unit-convert')),
+  unitSummary: document.getElementById('unit-summary'),
+  unitOutput: /** @type {HTMLInputElement} */ (document.getElementById('unit-output')),
   btnRankStart: /** @type {HTMLButtonElement} */ (document.getElementById('btn-rank-start')),
   btnRankA: /** @type {HTMLButtonElement} */ (document.getElementById('btn-rank-a')),
   btnRankB: /** @type {HTMLButtonElement} */ (document.getElementById('btn-rank-b')),
@@ -558,6 +565,11 @@ function clearTransientInputs() {
   els.chartInput.value = '';
   els.chartSummary.textContent = '';
   els.chartOutput.replaceChildren();
+  els.unitValue.value = '';
+  els.unitFrom.value = 'm';
+  els.unitTo.value = 'cm';
+  els.unitSummary.textContent = '';
+  els.unitOutput.value = '';
   try {
     globalThis.speechSynthesis?.cancel();
   } catch {
@@ -1078,6 +1090,21 @@ els.btnChart.addEventListener('click', () => {
   svg.appendChild(polyline);
   els.chartOutput.appendChild(svg);
   els.chartSummary.textContent = `Points: ${summary.count} · Min ${summary.minLabel} ${summary.minValue} · Max ${summary.maxLabel} ${summary.maxValue} · Average ${summary.average}.`;
+});
+
+els.btnUnitConvert.addEventListener('click', () => {
+  const raw = els.unitValue.value.trim();
+  const quantity = raw.length === 0 ? Number.NaN : Number(raw);
+  const from = els.unitFrom.value;
+  const to = els.unitTo.value;
+  const result = convertUnit(quantity, from, to);
+  if ('error' in result) {
+    els.unitOutput.value = '';
+    els.unitSummary.textContent = 'Conversion unavailable for this quantity and units.';
+    return;
+  }
+  els.unitOutput.value = String(result.value);
+  els.unitSummary.textContent = `Converted: ${quantity} ${from} = ${result.value} ${to}.`;
 });
 
 els.btnInspectProvenance.addEventListener('click', async () => {
