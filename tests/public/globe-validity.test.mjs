@@ -153,6 +153,19 @@ for (const name of ['countries', 'provinces', 'areas']) {
   });
 }
 
+test('every shipped label point lies inside its country (exterior minus holes)', () => {
+  const read = (name) =>
+    JSON.parse(readFileSync(new URL(`../../src/public/globe/${name}.json`, import.meta.url), 'utf8'));
+  const countries = read('countries').features;
+  for (const label of read('labels').features) {
+    const pt = label.geometry.coordinates;
+    const home = countries.find((c) =>
+      c.geometry.coordinates.some(([ext, ...holes]) => pointInRing(pt, ext) && !holes.some((h) => pointInRing(pt, h))),
+    );
+    assert.ok(home, `label ${label.properties.name} at ${pt} is outside every country`);
+  }
+});
+
 test('required drawn areas CA, GB, CA_QC, CA_ON are present with geometry', () => {
   const fc = JSON.parse(readFileSync(new URL('../../src/public/globe/areas.json', import.meta.url), 'utf8'));
   const ids = fc.features.map((f) => f.properties.areaId).sort();

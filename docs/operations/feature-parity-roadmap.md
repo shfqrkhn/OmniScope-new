@@ -78,7 +78,7 @@ Dispositions: `absorb` = build inside OmniScope invariants via §12 packet gates
 | IntelInsight | Provenance inspection | absorb (Phase 1) | Source/citation inspector extends evidence spine |
 | ChartChomp | Readable charts (no uploads) | absorb (Phase 2) | Local-data charts fit invariants |
 | PromptPantry | Prompt templates | link-out | Text library; no spine fit |
-| SourceSifter | Discovery with disposition | absorb (Phase 0 process) | Publisher-side intake method adopted as process; no product packet |
+| SourceSifter | Discovery with disposition | process note (not an absorb) | Publisher-side intake method used as process only; disposition labels reserve `absorb` for §12-gated packets (§35 definition), so this authorizes no capability claim |
 | GaugeGoblin | Unit conversion | absorb (Phase 2) | Trivial local computation |
 | ChatterChips | AAC board | reject | Platform accessibility surface, OS-owned |
 | GrumbleGoose | Complaint-roadmap help | link-out | Government process content |

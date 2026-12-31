@@ -331,8 +331,10 @@ function country50Feature(name) {
 }
 const shape = (geometry, properties = {}) => ({ type: 'Feature', properties, geometry });
 
-// Largest-part label point, guaranteed inside the exterior and outside its
-// holes (grid search fallback when the centroid lands in a bay/hole).
+// Largest-part label point inside the exterior and outside its holes
+// (grid search fallback when the centroid lands in a bay/hole). Returns null
+// when no interior point is found — callers must fail loud, never ship an
+// ocean/hole label.
 function labelPointFor(geometry) {
   let best = null;
   for (const rings of geometry.coordinates) {
@@ -360,7 +362,7 @@ function labelPointFor(geometry) {
       if (pointInRing(pt, ext) && !insideSomeHole(pt)) return { area: best.area, at: pt };
     }
   }
-  return best;
+  return null;
 }
 const areas = [];
 for (const f of feature(topology, topology.objects.countries).features) {
@@ -385,7 +387,7 @@ for (const f of feature(topology, topology.objects.countries).features) {
     if (f.properties.name === name) areas.push(shape(geometry, { areaId }));
   }
   const best = labelPointFor(geometry);
-  if (!best) continue;
+  if (!best) throw new Error(`No interior label point for country: ${f.properties.name}`);
   const rank = best.area > 600 ? 1 : best.area > 60 ? 2 : 3;
   labels.push({
     type: 'Feature',
@@ -396,6 +398,7 @@ for (const f of feature(topology, topology.objects.countries).features) {
 
 const provinces = [];
 const droppedProvinces = [];
+const partialProvinces = [];
 for (const f of await naturalEarth('ne_50m_admin_1_states_provinces')) {
   const { geometry, droppedExteriors, droppedPolygons, droppedHoles } = multiPolygon(f.geometry, 0.04);
   const requiredProvince = Object.values(PROVINCE_AREAS).includes(f.properties.iso_3166_2);
@@ -412,7 +415,7 @@ for (const f of await naturalEarth('ne_50m_admin_1_states_provinces')) {
     continue;
   }
   if (droppedExteriors > 0 || droppedPolygons > 0 || droppedHoles > 0) {
-    droppedProvinces.push(f.properties.name ?? f.properties.iso_3166_2);
+    partialProvinces.push(f.properties.name ?? f.properties.iso_3166_2);
   }
   provinces.push(shape(geometry));
   for (const [areaId, code] of Object.entries(PROVINCE_AREAS)) {
@@ -443,5 +446,8 @@ console.log(
   `Wrote ${countries.length} countries, ${labels.length} labels, ${provinces.length} provinces, ${cities.length} cities, ${areas.length} areas`,
 );
 if (droppedProvinces.length > 0) {
-  console.log(`Dropped invalid province exteriors (decorative layer only): ${droppedProvinces.join(', ')}`);
+  console.log(`Skipped invalid provinces entirely (decorative layer only): ${droppedProvinces.join(', ')}`);
+}
+if (partialProvinces.length > 0) {
+  console.log(`Kept provinces with dropped polygons/holes (decorative layer only): ${partialProvinces.join(', ')}`);
 }
