@@ -236,6 +236,27 @@
         <label for="unit-output">Converted quantity</label>
         <input id="unit-output" type="text" readonly>
       </div>
+
+      <div class="card">
+        <h3>Codec transforms (session only)</h3>
+        <p class="meta">Paste text, pick an encoding operation, and transform it locally. Nothing is uploaded or saved.</p>
+        <label for="codec-input">Text to transform</label>
+        <textarea id="codec-input" rows="4" autocomplete="off" spellcheck="false"></textarea>
+        <label for="codec-op">Operation</label>
+        <select id="codec-op">
+          <option value="base64-encode">Base64 encode</option>
+          <option value="base64-decode">Base64 decode</option>
+          <option value="hex-encode">Hex encode</option>
+          <option value="hex-decode">Hex decode</option>
+          <option value="rot13">ROT13</option>
+        </select>
+        <div class="btn-row">
+          <button id="btn-codec" type="button">Transform</button>
+        </div>
+        <p id="codec-summary" class="meta" role="status" aria-live="polite"></p>
+        <label for="codec-output">Transformed text</label>
+        <textarea id="codec-output" rows="4" readonly></textarea>
+      </div>
     </section>
 
     <section id="view-place" aria-labelledby="h-place" hidden>

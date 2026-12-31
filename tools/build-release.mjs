@@ -154,6 +154,7 @@ export function buildDualOriginRelease({ isLive = false, distDir = resolve(ROOT,
   cpSync(resolve(ROOT, 'src/domain/text-convert.mjs'), resolve(privOut, 'domain/text-convert.mjs'));
   cpSync(resolve(ROOT, 'src/domain/chart-series.mjs'), resolve(privOut, 'domain/chart-series.mjs'));
   cpSync(resolve(ROOT, 'src/domain/unit-convert.mjs'), resolve(privOut, 'domain/unit-convert.mjs'));
+  cpSync(resolve(ROOT, 'src/domain/text-codec.mjs'), resolve(privOut, 'domain/text-codec.mjs'));
   for (const f of ['jcs.mjs', 'validate-core.mjs', 'web-verify.mjs', 'provenance-web.mjs']) {
     cpSync(resolve(ROOT, 'src/schema3', f), resolve(privOut, 'schema3', f));
   }

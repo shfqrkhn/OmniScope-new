@@ -13,6 +13,7 @@ import { pairwiseSchedule, rankOptions } from '/domain/decision-rank.mjs';
 import { gradeQuiz, prepareQuiz } from '/domain/exam-quiz.mjs';
 import { sentenceChunks, tokenizePassage, wordChoiceGame } from '/domain/read-aloud.mjs';
 import { dueAt, isDueAt, nextReview, validateReviewState } from '/domain/review-schedule.mjs';
+import { codecTransform } from '/domain/text-codec.mjs';
 import { convertText } from '/domain/text-convert.mjs';
 import { convertUnit } from '/domain/unit-convert.mjs';
 import { commitStagedRestore, encryptPrivateExport, stageEncryptedRestore } from '/lib/crypto-backup.mjs';
@@ -266,6 +267,11 @@ const els = {
   btnUnitConvert: /** @type {HTMLButtonElement} */ (document.getElementById('btn-unit-convert')),
   unitSummary: document.getElementById('unit-summary'),
   unitOutput: /** @type {HTMLInputElement} */ (document.getElementById('unit-output')),
+  codecInput: /** @type {HTMLTextAreaElement} */ (document.getElementById('codec-input')),
+  codecOp: /** @type {HTMLSelectElement} */ (document.getElementById('codec-op')),
+  btnCodec: /** @type {HTMLButtonElement} */ (document.getElementById('btn-codec')),
+  codecSummary: document.getElementById('codec-summary'),
+  codecOutput: /** @type {HTMLTextAreaElement} */ (document.getElementById('codec-output')),
   btnRankStart: /** @type {HTMLButtonElement} */ (document.getElementById('btn-rank-start')),
   btnRankA: /** @type {HTMLButtonElement} */ (document.getElementById('btn-rank-a')),
   btnRankB: /** @type {HTMLButtonElement} */ (document.getElementById('btn-rank-b')),
@@ -570,6 +576,10 @@ function clearTransientInputs() {
   els.unitTo.value = 'cm';
   els.unitSummary.textContent = '';
   els.unitOutput.value = '';
+  els.codecInput.value = '';
+  els.codecOp.value = 'base64-encode';
+  els.codecSummary.textContent = '';
+  els.codecOutput.value = '';
   try {
     globalThis.speechSynthesis?.cancel();
   } catch {
@@ -1105,6 +1115,18 @@ els.btnUnitConvert.addEventListener('click', () => {
   }
   els.unitOutput.value = String(result.value);
   els.unitSummary.textContent = `Converted: ${quantity} ${from} = ${result.value} ${to}.`;
+});
+
+els.btnCodec.addEventListener('click', () => {
+  const op = els.codecOp.value;
+  const result = codecTransform(els.codecInput.value, op);
+  if ('error' in result) {
+    els.codecOutput.value = '';
+    els.codecSummary.textContent = 'Codec unavailable for this text and operation.';
+    return;
+  }
+  els.codecOutput.value = result.text;
+  els.codecSummary.textContent = `Done: ${op}.`;
 });
 
 els.btnInspectProvenance.addEventListener('click', async () => {
