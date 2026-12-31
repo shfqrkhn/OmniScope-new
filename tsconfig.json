@@ -1,0 +1,23 @@
+{
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    "target": "esnext",
+    "module": "nodenext",
+    "lib": ["esnext", "dom", "dom.iterable"],
+    "types": ["node"],
+    "strict": false,
+    "skipLibCheck": true,
+    "paths": {
+      "/vendor/maplibre-gl.mjs": ["./node_modules/maplibre-gl/dist/maplibre-gl.d.ts"],
+      "/lib/storage.mjs": ["./src/client/storage.mjs"],
+      "/lib/*": ["./src/private/*"],
+      "/schema3/*": ["./src/schema3/*"],
+      "/client/*": ["./src/client/*"],
+      "/domain/*": ["./src/domain/*"],
+      "/pinned-key.mjs": ["./src/public/pinned-key.mjs"]
+    }
+  },
+  "include": ["src/**/*.mjs", "publisher/**/*.mjs", "tools/**/*.mjs"]
+}

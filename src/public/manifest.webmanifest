@@ -1,0 +1,8 @@
+{
+  "name": "OmniScope Briefing",
+  "short_name": "OmniScope",
+  "start_url": "/index.html",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#111827"
+}

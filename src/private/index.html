@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="require-trusted-types-for 'script'; trusted-types 'none'; default-src 'none'; script-src 'self'; style-src 'self'; img-src 'none'; font-src 'none'; media-src 'none'; connect-src 'none'; object-src 'none'; child-src 'none'; frame-src 'none'; worker-src 'none'; form-action 'none'; base-uri 'none'">
+  <title>OmniScope — Private Workspace (Offline Alpha)</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <button id="btn-skip" class="skip-link" type="button">Skip to main content</button>
+  <header>
+    <div>
+      <h1>OmniScope Private</h1>
+      <p class="meta">Offline network-denied workspace · Separate origin · Local data only</p>
+    </div>
+    <button id="btn-undo" type="button" disabled><svg class="icon" data-icon="undo-2"></svg>Undo</button>
+  </header>
+
+  <main id="main-content" tabindex="-1">
+    <div id="status-live" class="banner" role="status" aria-live="polite">
+      Network lockdown active. Zero outbound connections permitted.
+    </div>
+
+    <p id="saving-off" class="banner banner--warn">
+      Saving is off until a privacy check on a real phone is done. What you do here lasts until you close or reload
+      this page. Records saved by an earlier version are still shown, and Erase removes them.
+    </p>
+
+    <div id="absence-banner" class="banner" hidden>
+      Welcome back. Returning after 14+ days starts fresh with zero overdue debt.
+    </div>
+
+    <div id="pause-banner" class="banner banner--warn" hidden>
+      <p>You skipped two sessions while adaptation is on. Would you like to pause practice prompts?</p>
+      <div class="btn-row">
+        <button id="btn-pause-yes" type="button" class="btn-primary">Pause prompts</button>
+        <button id="btn-pause-no" type="button">Keep going</button>
+      </div>
+    </div>
+
+    <section id="view-practice" aria-labelledby="h-practice">
+      <h2 id="h-practice">Practice — French</h2>
+      <div class="card">
+        <label for="level-filter">Level filter</label>
+        <select id="level-filter">
+          <option value="all">All levels</option>
+          <option value="beginner">Beginner</option>
+          <option value="intermediate">Intermediate</option>
+          <option value="advanced">Advanced</option>
+        </select>
+
+        <label for="lesson-select">Lesson</label>
+        <select id="lesson-select"></select>
+        <p id="lesson-prompt" class="prompt-text" lang="fr"></p>
+        <p id="lesson-meta" class="meta"></p>
+
+        <label for="draft-input">Private recall draft (never saved or exported)</label>
+        <textarea id="draft-input" rows="3" autocomplete="off" spellcheck="false"></textarea>
+
+        <div class="btn-row">
+          <button id="btn-reveal" type="button">Reveal model answer</button>
+          <button id="btn-rate-repeat" type="button">Done: Repeat</button>
+          <button id="btn-rate-ready" type="button" class="btn-primary">Done: Ready</button>
+          <button id="btn-skip-lesson" type="button">Skip</button>
+        </div>
+
+        <div id="model-box" class="verbatim" hidden></div>
+      </div>
+
+      <div class="card">
+        <h3>Local practice settings</h3>
+        <label class="check-row">
+          <input id="chk-adaptation" type="checkbox">
+          <span>Enable optional local adaptation (off by default)</span>
+        </label>
+        <p id="practice-summary" class="meta"></p>
+        <div id="practice-history"></div>
+        <div class="btn-row">
+          <button id="btn-erase" type="button">Erase all private data</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="view-place" aria-labelledby="h-place" hidden>
+      <h2 id="h-place">Saved Place &amp; Verified Snapshot</h2>
+      <div class="card">
+        <label for="saved-area-select">Saved Place (stays on this device)</label>
+        <select id="saved-area-select">
+          <option value="">None (unset)</option>
+          <option value="W">World (world)</option>
+          <option value="CA">Canada (country)</option>
+          <option value="CA_QC">Quebec (subdivision)</option>
+          <option value="CA_QC_MTL">Montreal (municipality)</option>
+          <option value="CA_QC_QBC">Quebec City (municipality)</option>
+          <option value="CA_ON">Ontario (subdivision)</option>
+          <option value="CA_ON_OTT">Ottawa (municipality)</option>
+          <option value="CA_ON_TOR">Toronto (municipality)</option>
+          <option value="GB">United Kingdom (country)</option>
+        </select>
+        <p id="saved-area-status" class="meta"></p>
+      </div>
+
+      <div class="card">
+        <h3>Import verified public snapshot</h3>
+        <p class="meta">Load a file exported from OmniScope Public. Ed25519 signature and SHA-256 hashes are re-verified locally before display.</p>
+        <label for="snapshot-file">Verified snapshot JSON file</label>
+        <input id="snapshot-file" type="file" accept=".json,application/json">
+        <div id="snapshot-status" class="meta"></div>
+        <div id="private-place-list"></div>
+        <div id="private-place-context"></div>
+      </div>
+    </section>
+
+    <section id="view-backup" aria-labelledby="h-backup" hidden>
+      <h2 id="h-backup">Encrypted Backup &amp; Staged Restore</h2>
+      <div class="card">
+        <p class="meta">Uses Web Crypto PBKDF2-SHA-256 (600,000 iterations) + AES-256-GCM. Only local preferences and practice history are exported (never drafts). Export is off for now; an existing backup can still be read into this session.</p>
+        <p>Downloaded backups remain on your device after you erase data here. Delete those files separately.</p>
+        <label for="backup-passphrase">Passphrase (minimum 8 characters)</label>
+        <input id="backup-passphrase" type="password" autocomplete="new-password">
+
+        <div class="btn-row">
+          <button id="btn-export-backup" type="button" class="btn-primary" disabled>Export encrypted backup</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Restore from encrypted backup</h3>
+        <label for="restore-file">Encrypted backup file (.json)</label>
+        <input id="restore-file" type="file" accept=".json,application/json">
+        <div class="btn-row">
+          <button id="btn-stage-restore" type="button">Stage restore preview</button>
+        </div>
+        <div id="restore-preview" class="banner" hidden>
+          <p id="restore-preview-text"></p>
+          <div id="restore-notices" class="meta"></div>
+          <div class="btn-row">
+            <button id="btn-commit-restore" type="button" class="btn-primary">Commit restore</button>
+            <button id="btn-cancel-restore" type="button">Cancel</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <nav class="bottom-nav" aria-label="Private sections">
+    <button type="button" data-tab="practice" aria-pressed="true"><svg class="icon" data-icon="graduation-cap"></svg>Practice</button>
+    <button type="button" data-tab="place" aria-pressed="false"><svg class="icon" data-icon="map-pin"></svg>Saved Place</button>
+    <button type="button" data-tab="backup" aria-pressed="false"><svg class="icon" data-icon="lock"></svg>Backup</button>
+  </nav>
+
+  <script type="module" src="/app.mjs"></script>
+</body>
+</html>

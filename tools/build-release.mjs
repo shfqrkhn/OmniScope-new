@@ -1,0 +1,175 @@
+/**
+ * Builds two completely separate static deployment directories under dist/:
+ *   - dist/public-site/   (stateless public PWA + verified public snapshot + uniform headers)
+ *   - dist/private-site/  (network-denied private workspace + strict CSP edge headers)
+ *
+ * Usage:
+ *   node tools/build-release.mjs           # bundles committed synthetic fixture
+ *   node tools/build-release.mjs --live    # bundles local .live/ snapshot
+ */
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { auditPrivateDocumentHtml, buildPrivateWorkspaceHeaders } from '../src/privacy/isolation-policy.mjs';
+import { inlineIcons } from './icons.mjs';
+
+const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
+
+function toNetlifyHeaders(headerObj) {
+  const lines = ['/*'];
+  for (const [k, v] of Object.entries(headerObj)) {
+    lines.push(`  ${k}: ${v}`);
+  }
+  return `${lines.join('\n')}\n`;
+}
+
+function toVercelJson(headerObj) {
+  return `${JSON.stringify(
+    {
+      cleanUrls: false,
+      headers: [
+        {
+          source: '/(.*)',
+          headers: Object.entries(headerObj).map(([key, value]) => ({ key, value })),
+        },
+      ],
+    },
+    null,
+    2,
+  )}\n`;
+}
+
+export function buildDualOriginRelease({ isLive = false, distDir = resolve(ROOT, 'dist') } = {}) {
+  const dataRoot = isLive ? resolve(ROOT, '.live') : resolve(ROOT, 'src/public');
+  if (!existsSync(resolve(dataRoot, 'public/authority.json'))) {
+    throw new Error(`Missing authority.json under ${dataRoot}/public/`);
+  }
+
+  const pubOut = resolve(distDir, 'public-site');
+  const privOut = resolve(distDir, 'private-site');
+  rmSync(pubOut, { recursive: true, force: true });
+  rmSync(privOut, { recursive: true, force: true });
+  mkdirSync(resolve(pubOut, 'domain'), { recursive: true });
+  mkdirSync(resolve(pubOut, 'schema3'), { recursive: true });
+  mkdirSync(resolve(pubOut, 'client'), { recursive: true });
+  mkdirSync(resolve(pubOut, 'globe'), { recursive: true });
+  mkdirSync(resolve(pubOut, 'vendor'), { recursive: true });
+  mkdirSync(resolve(privOut, 'lib'), { recursive: true });
+  mkdirSync(resolve(privOut, 'vendor'), { recursive: true });
+  mkdirSync(resolve(privOut, 'domain'), { recursive: true });
+  mkdirSync(resolve(privOut, 'schema3'), { recursive: true });
+
+  // 1. Copy Public site files (index.html gets its Lucide icons inlined, H8)
+  for (const f of ['styles.css', 'app.mjs', 'sw.js', 'manifest.webmanifest']) {
+    cpSync(resolve(ROOT, 'src/public', f), resolve(pubOut, f));
+  }
+  writeFileSync(
+    resolve(pubOut, 'index.html'),
+    inlineIcons(readFileSync(resolve(ROOT, 'src/public/index.html'), 'utf8')),
+    'utf8',
+  );
+  cpSync(resolve(ROOT, 'node_modules/lucide-static/LICENSE'), resolve(pubOut, 'vendor/lucide-static.LICENSE.txt'));
+  for (const f of ['globe.mjs', 'countries.json', 'labels.json', 'areas.json', 'cities.json', 'provinces.json']) {
+    cpSync(resolve(ROOT, 'src/public/globe', f), resolve(pubOut, 'globe', f));
+  }
+  for (const f of ['maplibre-gl.mjs', 'maplibre-gl-worker.mjs', 'maplibre-gl.css']) {
+    cpSync(resolve(ROOT, 'node_modules/maplibre-gl/dist', f), resolve(pubOut, 'vendor', f));
+  }
+  cpSync(resolve(ROOT, 'node_modules/maplibre-gl/LICENSE.txt'), resolve(pubOut, 'vendor/maplibre-gl.LICENSE.txt'));
+  cpSync(resolve(dataRoot, 'pinned-key.mjs'), resolve(pubOut, 'pinned-key.mjs'));
+  cpSync(resolve(dataRoot, 'public'), resolve(pubOut, 'public'), { recursive: true });
+  cpSync(resolve(ROOT, 'src/domain/selection.mjs'), resolve(pubOut, 'domain/selection.mjs'));
+  for (const f of ['jcs.mjs', 'validate-core.mjs', 'web-verify.mjs']) {
+    cpSync(resolve(ROOT, 'src/schema3', f), resolve(pubOut, 'schema3', f));
+  }
+  for (const f of ['sync-core.mjs', 'web-sync.mjs']) {
+    cpSync(resolve(ROOT, 'src/client', f), resolve(pubOut, 'client', f));
+  }
+
+  const publicHeaders = {
+    'Content-Security-Policy': [
+      "default-src 'none'",
+      "script-src 'self'",
+      "style-src 'self'",
+      "connect-src 'self'",
+      "manifest-src 'self'",
+      "worker-src 'self'",
+      "require-trusted-types-for 'script'",
+      'trusted-types default',
+      "img-src 'none'",
+      "font-src 'none'",
+      "media-src 'none'",
+      "object-src 'none'",
+      "frame-ancestors 'none'",
+      "base-uri 'none'",
+      "form-action 'none'",
+    ].join('; '),
+    'Referrer-Policy': 'no-referrer',
+    'X-Content-Type-Options': 'nosniff',
+    'Accept-Ranges': 'none',
+    'Cache-Control': 'public, max-age=60',
+  };
+  const publicNetlify = `${toNetlifyHeaders(publicHeaders)}\n/public/authority.json\n  Cache-Control: no-store\n\n/public/current.json\n  Cache-Control: no-store\n`;
+  const publicVercel = `${JSON.stringify(
+    {
+      outputDirectory: '.',
+      cleanUrls: false,
+      headers: [
+        {
+          source: '/(.*)',
+          headers: Object.entries(publicHeaders).map(([key, value]) => ({ key, value })),
+        },
+        {
+          source: '/public/(authority|current)\\.json',
+          headers: [{ key: 'Cache-Control', value: 'no-store' }],
+        },
+      ],
+    },
+    null,
+    2,
+  )}\n`;
+  writeFileSync(resolve(pubOut, '_headers'), publicNetlify, 'utf8');
+  writeFileSync(resolve(pubOut, 'vercel.json'), publicVercel, 'utf8');
+
+  // 2. Copy Private site files (index.html gets its Lucide icons inlined, H8)
+  for (const f of ['styles.css', 'app.mjs', 'runtime-lockdown.mjs']) {
+    cpSync(resolve(ROOT, 'src/private', f), resolve(privOut, f));
+  }
+  writeFileSync(
+    resolve(privOut, 'index.html'),
+    inlineIcons(readFileSync(resolve(ROOT, 'src/private/index.html'), 'utf8')),
+    'utf8',
+  );
+  cpSync(resolve(ROOT, 'node_modules/lucide-static/LICENSE'), resolve(privOut, 'vendor/lucide-static.LICENSE.txt'));
+  for (const f of ['practice.mjs', 'lessons.mjs', 'crypto-backup.mjs']) {
+    cpSync(resolve(ROOT, 'src/private', f), resolve(privOut, 'lib', f));
+  }
+  cpSync(resolve(ROOT, 'src/client/storage.mjs'), resolve(privOut, 'lib/storage.mjs'));
+  cpSync(resolve(ROOT, 'src/domain/selection.mjs'), resolve(privOut, 'domain/selection.mjs'));
+  for (const f of ['jcs.mjs', 'validate-core.mjs', 'web-verify.mjs']) {
+    cpSync(resolve(ROOT, 'src/schema3', f), resolve(privOut, 'schema3', f));
+  }
+  cpSync(resolve(dataRoot, 'pinned-key.mjs'), resolve(privOut, 'pinned-key.mjs'));
+
+  const privateHeaders = {
+    ...buildPrivateWorkspaceHeaders(),
+    'Cache-Control': 'no-store',
+  };
+  writeFileSync(resolve(privOut, '_headers'), toNetlifyHeaders(privateHeaders), 'utf8');
+  writeFileSync(resolve(privOut, 'vercel.json'), toVercelJson(privateHeaders), 'utf8');
+
+  // 3. Static gate verification on built output
+  const privHtml = readFileSync(resolve(privOut, 'index.html'), 'utf8');
+  const audit = auditPrivateDocumentHtml(privHtml);
+  if (!audit.ok) {
+    throw new Error(`Built private index.html failed audit: ${audit.violations.join(', ')}`);
+  }
+
+  return { ok: true, mode: isLive ? 'live' : 'fixture', pubOut, privOut };
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const isLive = process.argv.includes('--live');
+  const res = buildDualOriginRelease({ isLive });
+  console.log(`Built dual-origin static release (${res.mode}):\n  Public:  ${res.pubOut}\n  Private: ${res.privOut}`);
+}

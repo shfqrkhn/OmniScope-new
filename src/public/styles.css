@@ -1,0 +1,420 @@
+@layer reset, base, components, layout, utilities;
+
+@layer reset {
+  :root {
+    color-scheme: dark;
+    --bg: #07090d;
+    --surface: #12161e;
+    --raised: #1b212c;
+    --text: #e8ecf3;
+    --muted: #a6b0c0;
+    --border: #323b4a;
+    --accent: #f5c518;
+    --accent-text: #10131a;
+    --warn-bg: #2e2509;
+    --warn-border: #f5c518;
+    --focus: #7cc4ff;
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+
+  html {
+    overflow-y: scroll;
+    scrollbar-gutter: stable;
+  }
+
+  html,
+  body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    line-height: 1.5;
+    overflow-x: clip;
+  }
+}
+
+@layer base {
+  .skip-link {
+    position: absolute;
+    left: -9999px;
+  }
+  .skip-link:focus {
+    position: static;
+    display: inline-block;
+    padding: 0.75rem 1rem;
+    background: var(--accent);
+    color: var(--accent-text);
+  }
+
+  h1 {
+    font-size: 1.25rem;
+    margin: 0;
+  }
+  h2 {
+    scroll-margin-top: 0.75rem;
+    font-size: 1.125rem;
+    margin: 1.25rem 0 0.5rem;
+  }
+  h3 {
+    font-size: 1rem;
+    margin: 0.75rem 0 0.25rem;
+  }
+
+  h1,
+  h2,
+  h3,
+  p,
+  li,
+  summary,
+  .card,
+  .meta,
+  .banner,
+  .verbatim {
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+
+  main {
+    min-height: calc(100svh - 9rem);
+    container-type: inline-size;
+    container-name: app;
+  }
+
+  #world-list {
+    min-height: 100svh;
+  }
+}
+
+@layer components {
+  .badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.375rem;
+    margin: 0.375rem 0;
+  }
+
+  .badge {
+    display: inline-block;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    padding: 0.125rem 0.5rem;
+    border-radius: 4px;
+    border: 1px solid var(--border);
+    background: var(--raised);
+    color: var(--text);
+
+    &--high {
+      background: var(--warn-bg);
+      border-color: var(--warn-border);
+    }
+  }
+
+  .banner {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--accent);
+    padding: 0.75rem;
+    margin: 0.75rem 0;
+    min-height: 5.5rem;
+    font-size: 0.9375rem;
+
+    &--warn {
+      background: var(--warn-bg);
+      border-left-color: var(--warn-border);
+    }
+  }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 0.875rem;
+    margin: 0.75rem 0;
+  }
+
+  .meta {
+    color: var(--muted);
+    font-size: 0.875rem;
+    margin: 0.25rem 0;
+  }
+
+  .verbatim {
+    white-space: pre-wrap;
+    background: var(--raised);
+    border: 1px solid var(--border);
+    padding: 0.75rem;
+    font-size: 0.9375rem;
+    max-width: 100%;
+  }
+
+  summary {
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    padding: 0.5rem 0;
+    cursor: pointer;
+    font-weight: 600;
+  }
+
+  button,
+  select,
+  input {
+    min-height: 44px;
+    min-width: 44px;
+    max-width: 100%;
+    padding: 0.5rem 0.875rem;
+    font: inherit;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--raised);
+    color: var(--text);
+  }
+
+  button {
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+
+    &[aria-pressed="true"],
+    &.btn-primary {
+      background: var(--accent);
+      color: var(--accent-text);
+      border-color: var(--accent);
+    }
+  }
+
+  .icon {
+    width: 1.125rem;
+    height: 1.125rem;
+    flex: none;
+    pointer-events: none;
+  }
+}
+
+@layer layout {
+  header,
+  main,
+  footer,
+  nav {
+    max-width: 44rem;
+    margin: 0 auto;
+    padding: 0.75rem 1rem;
+  }
+
+  header {
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .header-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
+  .bottom-nav {
+    /* Reserve the actual height of wrapped navigation at enlarged text sizes. */
+    position: sticky;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    z-index: 10;
+    background: var(--bg);
+    border-top: 1px solid var(--border);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    justify-content: space-between;
+
+    & button {
+      flex: 1 1 6rem;
+    }
+  }
+
+  /* Narrow content column: tighten cards instead of shrinking the whole page. */
+  @container app (max-width: 25rem) {
+    .card {
+      padding: 0.625rem;
+    }
+    .banner {
+      padding: 0.625rem;
+      min-height: 0;
+    }
+  }
+
+  #globe-stage {
+    position: relative;
+    height: 58svh;
+    min-height: 18rem;
+    background: radial-gradient(circle at 50% 50%, #16233a 0%, var(--bg) 68%);
+    border-bottom: 1px solid var(--border);
+    overflow: hidden;
+    scroll-margin-top: 0;
+
+    &[data-state="unavailable"] {
+      height: auto;
+      min-height: 0;
+
+      & > :not(.globe-note) {
+        display: none;
+      }
+      & .globe-note {
+        position: static;
+        padding: 0.75rem 1rem;
+      }
+    }
+  }
+  .globe-controls {
+    position: absolute;
+    top: 0.75rem;
+    right: 0.75rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+
+    & button {
+      width: 44px;
+      padding: 0;
+      border-radius: 999px;
+      background: rgb(18 22 30 / 85%);
+      font-size: 1.125rem;
+    }
+  }
+  .globe-legend,
+  .globe-note,
+  .globe-credit {
+    position: absolute;
+    margin: 0;
+    font-size: 0.75rem;
+    color: var(--muted);
+    pointer-events: none;
+  }
+  .globe-legend {
+    top: 0.75rem;
+    left: 0.75rem;
+    list-style: none;
+    padding: 0.375rem 0.625rem;
+    border-radius: 8px;
+    background: rgb(18 22 30 / 85%);
+
+    & li::before {
+      content: "";
+      display: inline-block;
+      width: 0.625rem;
+      height: 0.625rem;
+      border-radius: 50%;
+      margin-right: 0.375rem;
+    }
+  }
+  .key-confirmed::before {
+    background: #ff6b4a;
+  }
+  .key-disputed::before {
+    background: #f5c518;
+  }
+  .key-forecast::before {
+    background: #4fc3f7;
+  }
+  .globe-note {
+    bottom: 0.375rem;
+    left: 0.75rem;
+    max-width: 70%;
+  }
+  .globe-credit {
+    bottom: 0.375rem;
+    right: 0.75rem;
+  }
+
+  @media (min-width: 60rem) {
+    body {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(22rem, 30rem);
+      grid-template-rows: auto 1fr auto;
+      min-height: 100svh;
+    }
+    #globe-stage {
+      grid-column: 1;
+      grid-row: 1 / -1;
+      position: sticky;
+      top: 0;
+      height: 100svh;
+      border-bottom: 0;
+      border-right: 1px solid var(--border);
+    }
+    header,
+    main,
+    .bottom-nav {
+      grid-column: 2;
+      width: 100%;
+    }
+  }
+}
+
+@layer utilities {
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--focus);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    * {
+      animation: none !important;
+      transition: none !important;
+      scroll-behavior: auto !important;
+    }
+  }
+
+  @media (forced-colors: active) {
+    .card,
+    .banner,
+    button,
+    select {
+      border: 1px solid CanvasText;
+    }
+    :focus-visible {
+      outline: 3px solid Highlight;
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    @view-transition {
+      navigation: auto;
+    }
+    ::view-transition-old(root) {
+      animation: vt-fade 0.18s ease both;
+    }
+    ::view-transition-new(root) {
+      animation: vt-fade 0.18s ease reverse both;
+    }
+    @keyframes vt-fade {
+      from {
+        opacity: 0;
+      }
+    }
+  }
+}
+
+/* Unlayered on purpose: unlayered author styles beat layered ones, and this must
+   beat MapLibre's own unlayered `.maplibregl-map` positioning for its container. */
+#globe-map {
+  position: absolute;
+  inset: 0;
+}

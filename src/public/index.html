@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OmniScope — Selected World Developments (Alpha)</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <!-- MapLibre CSS loads with the deferred globe (globe.mjs injects it at start)
+       so it never render-blocks the briefing's first paint. -->
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="modulepreload" href="/app.mjs">
+  <link rel="modulepreload" href="/pinned-key.mjs">
+  <link rel="modulepreload" href="/client/web-sync.mjs">
+  <link rel="modulepreload" href="/client/sync-core.mjs">
+  <link rel="modulepreload" href="/schema3/web-verify.mjs">
+  <link rel="modulepreload" href="/schema3/validate-core.mjs">
+  <link rel="modulepreload" href="/schema3/jcs.mjs">
+  <link rel="modulepreload" href="/domain/selection.mjs">
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <header>
+    <div>
+      <h1>OmniScope</h1>
+      <p class="meta">Selected developments · Stateless public briefing</p>
+    </div>
+    <div class="header-actions">
+      <button id="btn-refresh" type="button"><svg class="icon" data-icon="refresh-cw"></svg>Refresh</button>
+      <button id="btn-export-bundle" type="button" class="btn-primary"><svg class="icon" data-icon="download"></svg>Export verified bundle</button>
+    </div>
+  </header>
+
+  <section id="globe-stage" aria-label="3D globe">
+    <div id="globe-map"></div>
+    <div class="globe-controls">
+      <button id="btn-zoom-in" type="button" aria-label="Zoom in"><svg class="icon" data-icon="plus"></svg></button>
+      <button id="btn-zoom-out" type="button" aria-label="Zoom out"><svg class="icon" data-icon="minus"></svg></button>
+      <button id="btn-whole-world" type="button" aria-label="Show whole world"><svg class="icon" data-icon="earth"></svg></button>
+    </div>
+    <ul class="globe-legend" aria-label="Marker colours">
+      <li class="key-confirmed">Confirmed</li>
+      <li class="key-disputed">Disputed</li>
+      <li class="key-forecast">Forecast</li>
+    </ul>
+    <p id="globe-note" class="globe-note" role="status" aria-live="polite"></p>
+    <p class="globe-credit">Map: Natural Earth</p>
+  </section>
+
+  <main id="main-content" tabindex="-1">
+    <div id="status-live" class="banner" role="status" aria-live="polite">
+      Loading verified static briefing…
+    </div>
+    <section id="view-world" aria-labelledby="h-world">
+      <h2 id="h-world">World</h2>
+      <div id="world-list"></div>
+      <h3>Disputed signals</h3>
+      <div id="disputed-list"></div>
+      <h3>Forecasts &amp; outlooks</h3>
+      <div id="forecast-list"></div>
+    </section>
+
+    <section id="view-place" aria-labelledby="h-place" hidden>
+      <h2 id="h-place">Place (in-memory explore)</h2>
+      <p class="meta">Exploring a place here never saves data or sends location requests.</p>
+      <label for="area-select">Area</label>
+      <select id="area-select"></select>
+      <button id="btn-return-now" type="button">Return to Now</button>
+      <div id="place-list"></div>
+      <div id="place-context"></div>
+    </section>
+
+    <section id="view-sources" aria-labelledby="h-sources" hidden>
+      <h2 id="h-sources">Sources &amp; coverage</h2>
+      <p class="meta">Citations are non-interactive text in alpha. No user tracking or third-party requests.</p>
+      <div id="coverage-list"></div>
+      <div id="sources-list"></div>
+    </section>
+  </main>
+
+  <nav class="bottom-nav" aria-label="Primary">
+    <button type="button" data-tab="world" aria-pressed="true"><svg class="icon" data-icon="globe"></svg>World</button>
+    <button type="button" data-tab="place" aria-pressed="false"><svg class="icon" data-icon="map-pin"></svg>Place</button>
+    <button type="button" data-tab="sources" aria-pressed="false"><svg class="icon" data-icon="library"></svg>Sources</button>
+  </nav>
+
+  <script type="module" src="/app.mjs"></script>
+</body>
+</html>

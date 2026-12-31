@@ -1,0 +1,40 @@
+name: OmniScope CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (verified via GitHub API git/ref 2026-12-30)
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4 (verified via GitHub API git/ref 2026-12-30)
+        with:
+          node-version: '26.15.1'
+      - name: Install dependencies (exact pins; runtime set is maplibre-gl + lucide-static)
+        run: npm ci
+      - name: Typecheck (TypeScript checkJs over project sources)
+        run: npm run typecheck
+      - name: Anti-vibe-debt gate (Biome + Knip)
+        run: npx biome check --diagnostic-level=error . && npx knip
+      # Build BEFORE any artifact-bound test runs so run records bind to this dist/.
+      - name: Build dual-origin static release
+        run: npm run build:release
+      - name: Reproducible-build check (two builds byte-identical)
+        run: npm run verify:reproducible
+      - name: Unit, schema 3, property, privacy & loopback tests
+        run: npm test
+      - name: Core mutation gate (>=85% Stryker)
+        run: npm run test:mutation
+      - name: Release hygiene / provenance / negative controls
+        run: npm run verify:release-hygiene
+      - name: Install Playwright Chromium & WebKit binaries
+        run: npx playwright install chromium webkit
+      - name: Multi-engine browser QA (Chromium + WebKit + axe-core + offline + R08 + P4 suspension)
+        run: npm run test:browser
+      - name: Lighthouse CWV/INP + 5-viewport + pseudo-l10n + pixelmatch + chaos QA
+        run: npm run test:lighthouse
+      - name: Bound release receipt (all runs must match HEAD commit + dist artifact)
+        run: npm run verify:receipt

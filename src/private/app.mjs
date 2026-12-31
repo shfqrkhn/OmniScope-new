@@ -1,0 +1,736 @@
+/**
+ * P5/P6 Offline Private Workspace Controller (OS-1.0-rc8).
+ * Locks down all outbound network primitives immediately on boot before running UI logic.
+ * Zero network calls, zero draft persistence, staged encrypted backup/restore.
+ */
+import { lockDownPrivateNetwork } from './runtime-lockdown.mjs';
+
+lockDownPrivateNetwork(globalThis);
+
+import { commitStagedRestore, encryptPrivateExport, stageEncryptedRestore } from '/lib/crypto-backup.mjs';
+import { BUNDLED_LESSONS } from '/lib/lessons.mjs';
+import {
+  checkLongAbsence,
+  createPrivateState,
+  erasePrivateData,
+  recordPracticeAction,
+  sanitizeStoredPrivateState,
+  toggleAdaptation,
+  undoLastSessionAction,
+} from '/lib/practice.mjs';
+import { createAtomicStore } from '/lib/storage.mjs';
+import { CLOCK_MODE, FIXTURE_CLOCK_ISO, PINNED_KEYS } from '/pinned-key.mjs';
+import { parseStrictJson } from '/schema3/jcs.mjs';
+import {
+  checkSnapshotChain,
+  projectSnapshot,
+  sha256HexWeb,
+  validateSnapshotWeb,
+  verifyAuthorityWebCrypto,
+} from '/schema3/web-verify.mjs';
+
+const STORAGE_KEY = 'omniscope_private_v1';
+const IMPORT_FLOOR_KEY = 'omniscope_private_import_floor_v1';
+// Off until the P5 real-device audit passes: nothing private is written and export is disabled.
+// Records saved earlier are still read, and Erase removes them. The import floor (public epoch and
+// time, no personal data) is still written because it rejects replayed snapshots.
+const PERSIST_PRIVATE = false;
+const sessionNote = PERSIST_PRIVATE ? '' : ' This lasts until you close this page; it is not saved.';
+
+let lessons = [...BUNDLED_LESSONS];
+let importedManifest = null;
+let importedBundle = null;
+let importedClockIso = null;
+let stagedRestore = null;
+let restoreVersion = 0;
+function invalidateRestore() {
+  restoreVersion++;
+  stagedRestore = null;
+  els.restorePreview.hidden = true;
+  els.restorePreviewText.textContent = '';
+  els.restoreNotices.textContent = '';
+}
+
+const UTC_SEC_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
+const isUtcSecStr = (v) => {
+  if (typeof v !== 'string' || !UTC_SEC_RE.test(v)) return false;
+  const ms = Date.parse(v);
+  return Number.isFinite(ms) && new Date(ms).toISOString().replace('.000Z', 'Z') === v;
+};
+
+function loadImportFloor() {
+  const fresh = { localEpochFloor: 0, lastAuthorityIssued: null, checkpoint: null, suspension: null };
+  try {
+    const raw = globalThis.localStorage?.getItem(IMPORT_FLOOR_KEY);
+    if (!raw) return fresh;
+    const parsed = parseStrictJson(raw, 4096);
+    if (!parsed.ok || !parsed.value || typeof parsed.value !== 'object' || Array.isArray(parsed.value)) return fresh;
+    const v = parsed.value;
+    const floor = {
+      localEpochFloor: Number.isInteger(v.localEpochFloor) && v.localEpochFloor >= 0 ? v.localEpochFloor : 0,
+      lastAuthorityIssued: isUtcSecStr(v.lastAuthorityIssued) ? v.lastAuthorityIssued : null,
+      checkpoint: null,
+      suspension: null,
+    };
+    const cp = v.checkpoint;
+    if (
+      cp &&
+      typeof cp === 'object' &&
+      !Array.isArray(cp) &&
+      typeof cp.generation === 'string' &&
+      /^[0-9a-f]{32}$/.test(cp.generation) &&
+      typeof cp.manifestSha256 === 'string' &&
+      /^[0-9a-f]{64}$/.test(cp.manifestSha256) &&
+      isUtcSecStr(cp.issued)
+    ) {
+      floor.checkpoint = { generation: cp.generation, manifestSha256: cp.manifestSha256, issued: cp.issued };
+      if (Number.isInteger(cp.epoch) && cp.epoch >= 0) floor.checkpoint.epoch = cp.epoch;
+    }
+    // Legacy checkpoints may lack epoch: undefined stays undefined here (the
+    // chain checker treats it as same-epoch); save paths stamp the pre-bump
+    // floor epoch so a later inference can never inflate it (pass-2r).
+    const s = v.suspension;
+    if (
+      s &&
+      typeof s === 'object' &&
+      !Array.isArray(s) &&
+      isUtcSecStr(s.suspendedAt) &&
+      Number.isInteger(s.suspendedEpoch) &&
+      s.suspendedEpoch >= 0 &&
+      typeof s.suspendedAtEpochBoundary === 'boolean'
+    ) {
+      floor.suspension = {
+        suspendedAt: s.suspendedAt,
+        suspendedEpoch: s.suspendedEpoch,
+        suspendedAtEpochBoundary: s.suspendedAtEpochBoundary,
+      };
+    }
+    return floor;
+  } catch {
+    return fresh;
+  }
+}
+
+function saveImportFloor(floor) {
+  try {
+    globalThis.localStorage?.setItem(IMPORT_FLOOR_KEY, JSON.stringify(floor));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function loadInitialPersisted() {
+  const fresh = createPrivateState();
+  try {
+    const raw = globalThis.localStorage?.getItem(STORAGE_KEY);
+    if (!raw) return fresh;
+    const parsed = parseStrictJson(raw, 131_072);
+    if (!parsed.ok || !parsed.value || typeof parsed.value !== 'object') return fresh;
+    return sanitizeStoredPrivateState(parsed.value);
+  } catch {
+    return fresh;
+  }
+}
+
+let state = loadInitialPersisted();
+const atomicStore = createAtomicStore({
+  preferences: state.preferences,
+  practice: state.practice,
+});
+
+function syncLatestFromStorage() {
+  if (!PERSIST_PRIVATE) return; // stored records are older than this session's changes
+  const latest = loadInitialPersisted();
+  const prevUndo = state.sessionUndo;
+  const prevOffer = state.offerPauseChoice;
+  state = {
+    preferences: latest.preferences,
+    practice: latest.practice,
+    offerPauseChoice: prevOffer,
+    sessionUndo: prevUndo,
+  };
+  atomicStore.replaceAtomic({ preferences: state.preferences, practice: state.practice });
+}
+
+function persistState() {
+  const prevPersisted = atomicStore.get();
+  const committed = atomicStore.replaceAtomic({
+    preferences: state.preferences,
+    practice: state.practice,
+  });
+  if (!committed.ok) {
+    state = { ...state, preferences: prevPersisted.preferences, practice: prevPersisted.practice };
+    setStatus(committed.error, true);
+    return false;
+  }
+  if (!PERSIST_PRIVATE) return true;
+  try {
+    globalThis.localStorage?.setItem(STORAGE_KEY, JSON.stringify(atomicStore.get()));
+  } catch {
+    atomicStore.replaceAtomic(prevPersisted);
+    state = { ...state, preferences: prevPersisted.preferences, practice: prevPersisted.practice };
+    setStatus('Browser storage quota exceeded; change was NOT saved.', true);
+    return false;
+  }
+  return true;
+}
+
+const els = {
+  status: document.getElementById('status-live'),
+  absenceBanner: document.getElementById('absence-banner'),
+  pauseBanner: document.getElementById('pause-banner'),
+  undoBtn: /** @type {HTMLButtonElement} */ (document.getElementById('btn-undo')),
+  skipBtn: document.getElementById('btn-skip'),
+  levelFilter: /** @type {HTMLSelectElement} */ (document.getElementById('level-filter')),
+  lessonSelect: /** @type {HTMLSelectElement} */ (document.getElementById('lesson-select')),
+  lessonPrompt: document.getElementById('lesson-prompt'),
+  lessonMeta: document.getElementById('lesson-meta'),
+  draftInput: /** @type {HTMLTextAreaElement} */ (document.getElementById('draft-input')),
+  modelBox: document.getElementById('model-box'),
+  chkAdaptation: /** @type {HTMLInputElement} */ (document.getElementById('chk-adaptation')),
+  practiceSummary: document.getElementById('practice-summary'),
+  practiceHistory: document.getElementById('practice-history'),
+  savedAreaSelect: /** @type {HTMLSelectElement} */ (document.getElementById('saved-area-select')),
+  savedAreaStatus: document.getElementById('saved-area-status'),
+  snapshotFile: /** @type {HTMLInputElement} */ (document.getElementById('snapshot-file')),
+  snapshotStatus: document.getElementById('snapshot-status'),
+  privatePlaceList: document.getElementById('private-place-list'),
+  privatePlaceContext: document.getElementById('private-place-context'),
+  passphrase: /** @type {HTMLInputElement} */ (document.getElementById('backup-passphrase')),
+  restoreFile: /** @type {HTMLInputElement} */ (document.getElementById('restore-file')),
+  restorePreview: document.getElementById('restore-preview'),
+  restorePreviewText: document.getElementById('restore-preview-text'),
+  restoreNotices: document.getElementById('restore-notices'),
+};
+
+function setStatus(message, warn = false) {
+  els.status.className = warn ? 'banner banner--warn' : 'banner';
+  els.status.textContent = message;
+}
+
+function nowUtcSec() {
+  return new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
+}
+
+function textEl(tag, text, className) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  node.textContent = text;
+  return node;
+}
+
+function renderLessons() {
+  const filter = els.levelFilter?.value || 'all';
+  const visible = filter === 'all' ? lessons : lessons.filter((l) => l.level === filter);
+  const pool = visible.length > 0 ? visible : lessons;
+  const currentId = els.lessonSelect.value || state.preferences.lessonId || pool[0].id;
+  els.lessonSelect.replaceChildren(
+    ...pool.map((l) => {
+      const opt = document.createElement('option');
+      opt.value = l.id;
+      opt.textContent = `${lessonName(l.id)} (${l.level})`;
+      if (l.id === currentId) opt.selected = true;
+      return opt;
+    }),
+  );
+  const active = pool.find((l) => l.id === els.lessonSelect.value) || pool[0];
+  els.lessonPrompt.textContent = active.prompt;
+  els.lessonMeta.textContent = `Level: ${active.level} · ${active.credit}`;
+  els.modelBox.textContent = `Model answer: ${active.model}`;
+  els.modelBox.hidden = true;
+}
+
+const DATE_FORMAT = new Intl.DateTimeFormat(undefined, {
+  year: 'numeric',
+  month: 'short',
+  day: 'numeric',
+  hour: 'numeric',
+  minute: '2-digit',
+  timeZoneName: 'short',
+});
+const when = (iso) => {
+  const ms = Date.parse(iso);
+  return Number.isFinite(ms) ? DATE_FORMAT.format(new Date(ms)) : String(iso ?? '');
+};
+
+function lessonName(id) {
+  const at = lessons.findIndex((l) => l.id === id);
+  return at < 0 ? 'Earlier lesson' : `Lesson ${at + 1}`;
+}
+
+const areaName = (id) =>
+  [...els.savedAreaSelect.options].find((o) => o.value === id)?.textContent ?? 'an area not in this list';
+
+function renderPracticeHistory() {
+  if (!els.practiceHistory) return;
+  if (!state.practice.length) {
+    els.practiceHistory.replaceChildren(textEl('p', 'No completed lessons recorded yet.', 'meta'));
+    return;
+  }
+  const ul = document.createElement('ul');
+  for (const row of [...state.practice].reverse()) {
+    ul.appendChild(textEl('li', `${lessonName(row.lessonId)} — ${row.rating} (${when(row.last)})`, 'meta'));
+  }
+  els.practiceHistory.replaceChildren(ul);
+}
+
+function renderPrivatePlace() {
+  els.privatePlaceContext.replaceChildren();
+  const saved = state.preferences.savedAreaId || '';
+  els.savedAreaSelect.value = saved;
+  els.savedAreaStatus.textContent = saved ? `Selected: ${areaName(saved)} (never transmitted)` : 'No saved Place set.';
+
+  if (!importedBundle || !importedManifest) {
+    els.privatePlaceList.replaceChildren(textEl('p', 'No verified public snapshot imported in this session.', 'meta'));
+    return;
+  }
+  if (!saved) {
+    els.privatePlaceList.replaceChildren(
+      textEl('p', 'Select a Saved Place above to filter the imported snapshot locally.', 'meta'),
+    );
+    return;
+  }
+  const evalClock =
+    importedClockIso || (CLOCK_MODE === 'fixture' && FIXTURE_CLOCK_ISO ? FIXTURE_CLOCK_ISO : nowUtcSec());
+  const proj = projectSnapshot(importedManifest, importedBundle, evalClock, saved);
+  if (!proj.ok || proj.unknownTime) {
+    els.privatePlaceList.replaceChildren(textEl('p', 'Imported snapshot cannot be projected at current time.', 'meta'));
+    return;
+  }
+  const bestByEvent = new Map();
+  for (const r of importedBundle.reports) {
+    const cur = bestByEvent.get(r.eventId);
+    if (!cur || r.revision > cur.revision || (r.revision === cur.revision && r.impact > cur.impact)) {
+      bestByEvent.set(r.eventId, r);
+    }
+  }
+  const card = (r) => {
+    const art = document.createElement('article');
+    art.className = 'card';
+    const source = importedManifest.sources.find((s) => s.id === r.sourceId)?.label ?? 'Unlisted source';
+    art.appendChild(textEl('h3', r.title));
+    art.appendChild(textEl('p', `Published: ${when(r.published)} · Source: ${source}`, 'meta'));
+    art.appendChild(textEl('p', r.summary));
+    return art;
+  };
+  const matched = proj.place.map((evId) => bestByEvent.get(evId)).filter(Boolean);
+  els.privatePlaceList.replaceChildren(
+    ...(matched.length
+      ? matched.map(card)
+      : [textEl('p', 'No confirmed observations match your Saved Place in this verified snapshot.', 'meta')]),
+  );
+  const wider = proj.context.map((evId) => bestByEvent.get(evId)).filter(Boolean);
+  els.privatePlaceContext.replaceChildren(
+    ...(wider.length
+      ? [
+          textEl('h3', 'Notices for a wider area'),
+          textEl('p', 'Issued for a region that contains this place. They may not affect it.', 'meta'),
+          ...wider.map(card),
+        ]
+      : []),
+  );
+}
+
+function renderAll() {
+  els.undoBtn.disabled = !state.sessionUndo;
+  els.chkAdaptation.checked = Boolean(state.preferences.adaptation);
+  els.pauseBanner.hidden = !state.offerPauseChoice;
+  els.absenceBanner.hidden = !checkLongAbsence(state, nowUtcSec());
+  els.practiceSummary.textContent = `Completed lessons: ${state.practice.length}/${lessons.length} · Adaptation: ${state.preferences.adaptation ? 'ON' : 'OFF'} · Paused: ${state.preferences.paused ? 'Yes' : 'No'}`;
+  renderLessons();
+  renderPracticeHistory();
+  renderPrivatePlace();
+}
+
+els.levelFilter?.addEventListener('change', () => {
+  els.draftInput.value = '';
+  renderLessons();
+});
+
+els.skipBtn.addEventListener('click', () => {
+  document.getElementById('main-content').focus();
+});
+
+document.querySelectorAll('[data-tab]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const tab = btn.getAttribute('data-tab');
+    const applyTab = () => {
+      document.querySelectorAll('[data-tab]').forEach((b) => {
+        b.setAttribute('aria-pressed', String(b === btn));
+      });
+      document.getElementById('view-practice').hidden = tab !== 'practice';
+      document.getElementById('view-place').hidden = tab !== 'place';
+      document.getElementById('view-backup').hidden = tab !== 'backup';
+      const heading = document.querySelector(`#view-${tab} h2`);
+      const bottomNav = document.querySelector('.bottom-nav');
+      const visibleBottom = bottomNav?.getBoundingClientRect().top ?? window.innerHeight;
+      const headingBounds = heading?.getBoundingClientRect();
+      if (headingBounds && (headingBounds.top < 0 || headingBounds.bottom > visibleBottom)) {
+        heading.scrollIntoView({ block: 'start' });
+      }
+    };
+    const reduceMotion = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (!reduceMotion && document.startViewTransition) document.startViewTransition(applyTab);
+    else applyTab();
+  });
+});
+
+els.lessonSelect.addEventListener('change', () => {
+  els.draftInput.value = '';
+  renderLessons();
+});
+
+document.getElementById('btn-reveal').addEventListener('click', () => {
+  els.modelBox.hidden = false;
+});
+
+function finishLesson(rating) {
+  const lessonId = els.lessonSelect.value;
+  // Draft text is deliberately discarded and never passed to persistence.
+  els.draftInput.value = '';
+  syncLatestFromStorage();
+  state = recordPracticeAction(state, { type: 'done', lessonId, rating, nowIso: nowUtcSec() });
+  if (persistState()) {
+    setStatus(`Self-rating (${rating}) recorded for ${lessonName(lessonId)}. Draft cleared.${sessionNote}`);
+  }
+  renderAll();
+}
+
+document.getElementById('btn-rate-repeat').addEventListener('click', () => finishLesson('repeat'));
+document.getElementById('btn-rate-ready').addEventListener('click', () => finishLesson('ready'));
+
+document.getElementById('btn-skip-lesson').addEventListener('click', () => {
+  els.draftInput.value = '';
+  syncLatestFromStorage();
+  state = recordPracticeAction(state, { type: 'skip', lessonId: els.lessonSelect.value });
+  if (persistState()) {
+    setStatus('Lesson skipped.');
+  }
+  renderAll();
+});
+
+document.getElementById('btn-pause-yes').addEventListener('click', () => {
+  syncLatestFromStorage();
+  state = recordPracticeAction(state, { type: 'pause' });
+  if (persistState()) {
+    setStatus(`Practice prompts paused.${sessionNote}`);
+  }
+  renderAll();
+});
+
+document.getElementById('btn-pause-no').addEventListener('click', () => {
+  state.offerPauseChoice = false;
+  renderAll();
+});
+
+els.chkAdaptation.addEventListener('change', () => {
+  const enabled = els.chkAdaptation.checked;
+  syncLatestFromStorage();
+  state = toggleAdaptation(state, enabled);
+  if (persistState()) {
+    setStatus(
+      `${enabled ? 'Local adaptation enabled.' : 'Local adaptation disabled and skip counter reset.'}${sessionNote}`,
+    );
+  }
+  renderAll();
+});
+
+els.undoBtn.addEventListener('click', () => {
+  state = undoLastSessionAction(state);
+  if (persistState()) {
+    setStatus('Reverted last session action.');
+  }
+  renderAll();
+});
+
+function clearTransientInputs() {
+  els.draftInput.value = '';
+  els.passphrase.value = '';
+  els.restoreFile.value = '';
+  invalidateRestore();
+}
+
+// A repeated erase can write identical bytes, which emits no storage event.
+const eraseSignal = 'omniscope_private_erase_signal';
+const eraseChannel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('omniscope-private-erase') : null;
+eraseChannel?.addEventListener('message', (event) => {
+  if (event.data !== 'erase') return;
+  clearTransientInputs();
+  state = loadInitialPersisted();
+  atomicStore.replaceAtomic({ preferences: state.preferences, practice: state.practice });
+  renderAll();
+});
+globalThis.addEventListener('pagehide', clearTransientInputs);
+
+document.getElementById('btn-erase').addEventListener('click', () => {
+  clearTransientInputs();
+  state = erasePrivateData();
+  let removed = true;
+  if (!PERSIST_PRIVATE) {
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      removed = false;
+    }
+  }
+  if (persistState() && removed) {
+    eraseChannel?.postMessage('erase');
+    // Local-file WebKit may share storage without delivering BroadcastChannel messages.
+    if (location.protocol === 'file:' || !eraseChannel) {
+      try {
+        localStorage.setItem(eraseSignal, 'erase');
+        localStorage.removeItem(eraseSignal);
+      } catch {
+        setStatus('Local data erased. Close other tabs to clear any remaining drafts.', true);
+        renderAll();
+        return;
+      }
+    }
+    setStatus('All local private preferences and practice records erased.');
+  } else if (!removed) {
+    setStatus("Saved records could NOT be removed. Clear this site's data in your browser.", true);
+  }
+  renderAll();
+});
+
+els.savedAreaSelect.addEventListener('change', () => {
+  const val = els.savedAreaSelect.value;
+  syncLatestFromStorage();
+  state.sessionUndo = {
+    preferences: { ...state.preferences },
+    practice: state.practice.map((r) => ({ ...r })),
+    offerPauseChoice: Boolean(state.offerPauseChoice),
+  };
+  if (val) state.preferences.savedAreaId = val;
+  else delete state.preferences.savedAreaId;
+  if (persistState()) {
+    setStatus(`${val ? `Saved Place set to ${val}.` : 'Saved Place cleared.'}${sessionNote}`);
+  }
+  renderAll();
+});
+
+globalThis.addEventListener?.('storage', (ev) => {
+  if (ev.key === eraseSignal && ev.newValue === 'erase') {
+    clearTransientInputs();
+    return;
+  }
+  if (ev.key !== STORAGE_KEY && ev.key !== null) return;
+  if (ev.newValue === null) clearTransientInputs();
+  else invalidateRestore();
+  state = loadInitialPersisted();
+  atomicStore.replaceAtomic({ preferences: state.preferences, practice: state.practice });
+  renderAll();
+});
+
+els.snapshotFile.addEventListener('change', async () => {
+  const file = els.snapshotFile.files?.[0];
+  if (!file) return;
+  try {
+    const raw = await file.text();
+    const parsed = parseStrictJson(raw, 640_000);
+    if (!parsed.ok) throw new Error(parsed.error);
+    const { authorityRaw, manifestRaw, bundleRaw } = parsed.value;
+    // NEVER trust a user-supplied clock inside the imported file; use the shell's own clock only.
+    const evalClock = CLOCK_MODE === 'fixture' && FIXTURE_CLOCK_ISO ? FIXTURE_CLOCK_ISO : nowUtcSec();
+    const authRes = await verifyAuthorityWebCrypto(authorityRaw, PINNED_KEYS, evalClock, {
+      expectedSpec: 'OS-1.0-rc8',
+    });
+    if (!authRes.ok) throw new Error(authRes.error);
+    const auth = authRes.statement;
+
+    // Enforce monotonic epoch & issued replay floor locally in Private workspace.
+    const floor = loadImportFloor();
+    if (auth.epoch < floor.localEpochFloor) {
+      throw new Error('Imported snapshot epoch precedes persisted local epoch floor (replay rejected)');
+    }
+    if (floor.lastAuthorityIssued !== null && Date.parse(auth.issued) < Date.parse(floor.lastAuthorityIssued)) {
+      throw new Error('Imported snapshot precedes persisted lastAuthorityIssued floor (replay rejected)');
+    }
+    if (auth.state !== 'active') {
+      const savedFloor = saveImportFloor({
+        localEpochFloor: auth.epoch,
+        lastAuthorityIssued: auth.issued,
+        // Stamp a legacy checkpoint with the PRE-bump floor epoch (never the
+        // suspended epoch) so epoch-advance continuity still skips correctly.
+        checkpoint: floor.checkpoint
+          ? { ...floor.checkpoint, epoch: floor.checkpoint.epoch ?? floor.localEpochFloor }
+          : floor.checkpoint,
+        suspension: {
+          suspendedAt: auth.issued,
+          suspendedEpoch: auth.epoch,
+          suspendedAtEpochBoundary: auth.epochChain.length === 0,
+        },
+      });
+      if (!savedFloor) {
+        els.snapshotStatus.textContent =
+          'Replay/suspension floor could not be persisted; this suspension may replay in a later session.';
+      }
+      throw new Error('Imported AuthorityStatement is suspended');
+    }
+    if ((await sha256HexWeb(manifestRaw)) !== auth.currentManifestSha256) {
+      throw new Error('Manifest SHA-256 mismatch');
+    }
+    const snap = await validateSnapshotWeb(manifestRaw, bundleRaw);
+    if (!snap.ok) throw new Error(snap.error);
+    if (
+      snap.manifest.spec !== 'OS-1.0-rc8' ||
+      snap.manifest.generation !== auth.currentGeneration ||
+      snap.manifest.epoch !== auth.epoch
+    ) {
+      throw new Error('Manifest spec/generation/epoch mismatch against AuthorityStatement');
+    }
+    const chainTip = auth.epochChain[auth.epochChain.length - 1];
+    if (chainTip.issued !== snap.manifest.issued) {
+      throw new Error('Manifest.issued does not match authenticated epochChain tip');
+    }
+    const chainCheck = checkSnapshotChain({
+      manifest: snap.manifest,
+      authority: auth,
+      manifestSha256: auth.currentManifestSha256,
+      checkpoint: floor.checkpoint,
+      suspension: floor.suspension,
+    });
+    if (!chainCheck.ok) throw new Error(chainCheck.error);
+
+    const savedFloor = saveImportFloor({
+      localEpochFloor: auth.epoch,
+      lastAuthorityIssued: auth.issued,
+      checkpoint: {
+        generation: snap.manifest.generation,
+        manifestSha256: auth.currentManifestSha256,
+        issued: snap.manifest.issued,
+        epoch: auth.epoch,
+      },
+      suspension: null,
+    });
+    if (!savedFloor) {
+      els.snapshotStatus.textContent =
+        'Replay floor could not be persisted; imported snapshot accepted for this session only.';
+    }
+    importedManifest = snap.manifest;
+    importedBundle = snap.bundle;
+    importedClockIso = evalClock;
+    if (Array.isArray(importedBundle.lessons) && importedBundle.lessons.length > 0) {
+      lessons = importedBundle.lessons;
+    }
+    els.snapshotStatus.textContent = `Verified imported snapshot, issued ${when(snap.manifest.issued)}.`;
+    setStatus('Imported public snapshot verified locally via its Ed25519 signature and the full format check.');
+    renderAll();
+  } catch (err) {
+    importedManifest = null;
+    importedBundle = null;
+    importedClockIso = null;
+    els.snapshotStatus.textContent = `Rejected snapshot: ${err.message}`;
+    setStatus(`Snapshot import rejected: ${err.message}`, true);
+    renderPrivatePlace();
+  }
+});
+
+/** @type {HTMLButtonElement} */ (document.getElementById('btn-export-backup')).disabled = !PERSIST_PRIVATE;
+document.getElementById('saving-off').hidden = PERSIST_PRIVATE;
+document.getElementById('btn-export-backup').addEventListener('click', async () => {
+  if (!PERSIST_PRIVATE) {
+    setStatus('Encrypted backup export is disabled until the P5 real-device audit passes.', true);
+    return;
+  }
+  try {
+    const envelope = await encryptPrivateExport(
+      {
+        schema: 1,
+        spec: 'OS-1.0-rc8',
+        exported: nowUtcSec(),
+        preferences: state.preferences,
+        practice: state.practice,
+      },
+      els.passphrase.value,
+    );
+
+    const blob = new Blob([envelope], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'omniscope-private-backup.json';
+    link.click();
+    URL.revokeObjectURL(url);
+    setStatus('Encrypted backup generated locally.');
+  } catch (err) {
+    setStatus(`Export failed: ${err.message}`, true);
+  }
+});
+
+els.restoreFile.addEventListener('change', invalidateRestore);
+els.passphrase.addEventListener('input', invalidateRestore);
+document.getElementById('btn-stage-restore').addEventListener('click', async () => {
+  invalidateRestore();
+  const version = restoreVersion;
+  const file = els.restoreFile.files?.[0];
+  if (!file) {
+    setStatus('Select an encrypted backup file first.', true);
+    return;
+  }
+  try {
+    const raw = await file.text();
+    if (version !== restoreVersion) return;
+    const validAreas = new Set([...els.savedAreaSelect.options].map((o) => o.value).filter(Boolean));
+    const validLessons = new Set(lessons.map((l) => l.id));
+    const res = await stageEncryptedRestore(raw, els.passphrase.value, {
+      validAreaIds: validAreas,
+      validLessonIds: validLessons,
+    });
+    if (version !== restoreVersion) return;
+    if (!res.ok) {
+      stagedRestore = null;
+      els.restorePreview.hidden = true;
+      setStatus(`Restore rejected: ${res.error}`, true);
+      return;
+    }
+    stagedRestore = res;
+    els.restorePreviewText.textContent = `Preview (not yet committed): exported ${when(res.preview.exported)} · ${res.preview.practiceCount} practice records · Saved Place: ${res.preview.savedAreaId ? areaName(res.preview.savedAreaId) : 'none'} · Adaptation: ${res.preview.adaptation ? 'ON' : 'OFF'}`;
+    els.restoreNotices.textContent = res.notices.join(' ');
+    els.restorePreview.hidden = false;
+    setStatus('Backup decrypted and staged. Review preview before committing.');
+  } catch (err) {
+    if (version !== restoreVersion) return;
+    stagedRestore = null;
+    els.restorePreview.hidden = true;
+    setStatus(`Restore failed: ${err.message}`, true);
+  }
+});
+
+document.getElementById('btn-commit-restore').addEventListener('click', () => {
+  if (!stagedRestore) return;
+  const prevPersisted = atomicStore.get();
+  const committed = commitStagedRestore(atomicStore, stagedRestore);
+  if (!committed.ok) {
+    setStatus(`Commit failed: ${committed.error}`, true);
+    return;
+  }
+  const latest = atomicStore.get();
+  try {
+    if (PERSIST_PRIVATE) globalThis.localStorage?.setItem(STORAGE_KEY, JSON.stringify(latest));
+  } catch {
+    atomicStore.replaceAtomic(prevPersisted);
+    setStatus('Browser storage quota exceeded; restore was NOT committed.', true);
+    renderAll();
+    return;
+  }
+  state = {
+    preferences: latest.preferences,
+    practice: latest.practice,
+    offerPauseChoice: false,
+    sessionUndo: null,
+  };
+  invalidateRestore();
+  setStatus(
+    PERSIST_PRIVATE ? 'Encrypted backup restored atomically.' : 'Backup loaded for this session only; it is not saved.',
+  );
+  renderAll();
+});
+
+document.getElementById('btn-cancel-restore').addEventListener('click', () => {
+  invalidateRestore();
+  setStatus('Staged restore cancelled; live data unchanged.');
+});
+
+renderAll();

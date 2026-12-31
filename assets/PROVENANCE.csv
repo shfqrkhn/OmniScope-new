@@ -1,0 +1,42 @@
+assetPath,creatorOrTool,sourceUrl,licenceSpdx,commercialRightsVerified,attributionText,aiAssistedFlag,sha256
+dist/private-site/_headers,OmniScope cleanroom,internal,MIT,true,Generated edge config from tools/build-release.mjs,true,af429612a7bc9bc3b2eea604eaf9c557282841959127d928fb529a3a86503d8d
+dist/private-site/vercel.json,OmniScope cleanroom,internal,MIT,true,Generated edge config from tools/build-release.mjs,true,f1382c326f48ba906a32a6c4d8570fc69303819bb3535d9b621d2c5d306549b1
+dist/public-site/_headers,OmniScope cleanroom,internal,MIT,true,Generated edge config from tools/build-release.mjs,true,99da99ff8c0b6e4751dabb7133d6d7fe844db535c8b9ad878673468daecb30fc
+dist/public-site/vercel.json,OmniScope cleanroom,internal,MIT,true,Generated edge config from tools/build-release.mjs,true,bcb7c10891166f53715c9a4d404d1bd5781ee550e5bdffa6158e395be2bcf990
+node_modules/lucide-static/LICENSE,Lucide Icons and Contributors,https://github.com/lucide-icons/lucide,ISC,true,Copyright Lucide Icons and Contributors,false,b495047bd93a9b06913511076f504daba17d5bbeb3e0650f3bb53a4220329c57
+node_modules/maplibre-gl/LICENSE.txt,MapLibre contributors,https://github.com/maplibre/maplibre-gl-js,BSD-3-Clause,true,Copyright MapLibre contributors,false,ee5fc05a0677eaf69601d2c7db0d9ecd6cc27c3abc1d0733bc9ed34707cf8ef2
+node_modules/maplibre-gl/dist/maplibre-gl-worker.mjs,MapLibre contributors,https://github.com/maplibre/maplibre-gl-js,BSD-3-Clause,true,Copyright MapLibre contributors,false,14531afed0d916ee11ae33d6be255a0ed815e705f4215cf7bf742c871290f850
+node_modules/maplibre-gl/dist/maplibre-gl.css,MapLibre contributors,https://github.com/maplibre/maplibre-gl-js,BSD-3-Clause,true,Copyright MapLibre contributors,false,6ab12996c35314b14b2d5fdb0a151bc40c20a94a3b8ef02128c8e82202ce6cf2
+node_modules/maplibre-gl/dist/maplibre-gl.mjs,MapLibre contributors,https://github.com/maplibre/maplibre-gl-js,BSD-3-Clause,true,Copyright MapLibre contributors,false,69aabd76b8f12c0ea23ad7baa1aa2450bf03779260c27cec184c17db25468dbc
+src/client/storage.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,beb46bc1aece5e90a8b388ee22dc3be07b0533c71574e31ce7d32782df401549
+src/client/sync-core.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,cd64e5975fc22eb9fcab688f5a0b15ad9ae8e675a048cb0d3cd2abb458d441cf
+src/client/web-sync.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,c368dd27d9994b51f66a175fe794605fd42261b97f3fda536911d48ea94debb7
+src/domain/selection.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,abbae235dedd95d68e4db09dd998dec0518cc356bc05c0d3cccfec42c4b06476
+src/private/app.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,33355987002e00f2b9e6803803fbaa12733f804cb65b503cc7857918a6887b54
+src/private/crypto-backup.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,24e8e3481cd4dd7964132a971c65825dc62c589577dd2194e7dbd6df6e19cd88
+src/private/index.html,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,54c8eef1b0357c0a0172f4b7e39b6f54063f7d936a2652a7fd0f876060ae339b
+src/private/lessons.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,423da507ccd8d10db8791bf02717cbfccdeaeed4b5ff530176beac78d02ca02e
+src/private/practice.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,3692e477b80207554e422f8eab7ea06578dc0f07ac9e8e04f5169982b66b95da
+src/private/runtime-lockdown.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,0ea2769b17479f8cfc8ac1f9f868e5c72d89ecb3239e1577fa9f70d0569e685d
+src/private/styles.css,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,83fd645b3cebde874e0e30d7ec36ab556155406582a80723194eb48f17af6500
+src/public/app.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,8027100dd7cd29abcb9149d2e330dd8481cc34c9ff2767987a425f97151c29cb
+src/public/globe/areas.json,Natural Earth via world-atlas 2.0.2,https://github.com/topojson/world-atlas,ISC,true,Made with Natural Earth (public domain),false,a21e1e4828a1b49af3c4cb80312acfc3d25dc1272dcf2965d3a72ed6b78e4c7f
+src/public/globe/cities.json,Natural Earth via world-atlas 2.0.2,https://github.com/topojson/world-atlas,ISC,true,Made with Natural Earth (public domain),false,90f45bdcb71b38de93ed1db0c2b71339a9bf4d6a8c536664746506da7f7a734f
+src/public/globe/countries.json,Natural Earth via world-atlas 2.0.2,https://github.com/topojson/world-atlas,ISC,true,Made with Natural Earth (public domain),false,df602105460dca6d32fdf879a7c5ada62264c143245b576bdcda0b67b3cfdef4
+src/public/globe/globe.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,59f0d128dafd3612b46f9ce55d229eee5184dc69da00c8a24da8cddc1df4ae4c
+src/public/globe/labels.json,Natural Earth via world-atlas 2.0.2,https://github.com/topojson/world-atlas,ISC,true,Made with Natural Earth (public domain),false,6f66b8423ba55e65d105e11a047b76ba2e22653333f26490b65f564166c78b64
+src/public/globe/provinces.json,Natural Earth via world-atlas 2.0.2,https://github.com/topojson/world-atlas,ISC,true,Made with Natural Earth (public domain),false,1c9c59a2d8f5e2c244e3ea910ba305fd437f56c775e81954ba24b2038619e18a
+src/public/index.html,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,7dbffb6dee4457098b89ae1f30e622edeb9fb4e0e4f295182538030531ef30cb
+src/public/manifest.webmanifest,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,2036d6fe680f5041cfe25cdc5a86fe4c3a15c7bdcdc8621a279b5013c14ab9ad
+src/public/pinned-key.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,01c22f47692ac4e54e3e13ffffc7c1eba0a8b59057464183f4a2c1b613787b10
+src/public/public/authority.json,OmniScope cleanroom,internal,MIT,true,OmniScope synthetic fixture envelope (non-production),true,e4e85a10c42a679b1b4be68926c06b236a6f33b94f21327608b06b08ebd47d03
+src/public/public/bundles/00000000000000000000000000000001.json,OmniScope cleanroom,internal,MIT,true,OmniScope synthetic fixture envelope (non-production),true,ecfecac73d54f138ae74300ea67989baccbf45b1fb53ddac9fa3a40a64811328
+src/public/public/bundles/00000000000000000000000000000002.json,OmniScope cleanroom,internal,MIT,true,OmniScope synthetic fixture envelope (non-production),true,f94c351c6f071a5ad78615d78f529e59f954d857ce52ea11ed8341fea630ba02
+src/public/public/current.json,OmniScope cleanroom,internal,MIT,true,OmniScope synthetic fixture envelope (non-production),true,951adee4516af6edf371d6d8d194b9c277418530acfbcc4394b14bd031b0232e
+src/public/public/manifests/00000000000000000000000000000001.json,OmniScope cleanroom,internal,MIT,true,OmniScope synthetic fixture envelope (non-production),true,5fb697831378b3ed08491c9f0fd7d3c5bc969725698166df9200b09fda59e74b
+src/public/public/manifests/00000000000000000000000000000002.json,OmniScope cleanroom,internal,MIT,true,OmniScope synthetic fixture envelope (non-production),true,951adee4516af6edf371d6d8d194b9c277418530acfbcc4394b14bd031b0232e
+src/public/styles.css,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,6c44f046ade606920eb11c8aa7d7d95426859d811bcd15dfdb2851b4bb52cade
+src/public/sw.js,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,3b1f1af0088537bd843150a609cd4ad61532c2ce0d2265fd456ada1165b5b015
+src/schema3/jcs.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,eb111e95ae199ca78b7e2e9e045727700d109ea4d32cbb438f899274fbefe3fe
+src/schema3/validate-core.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,aa3975bac7fb250cf89c23afe600c31f3aea7b5a38dd02ebe9f979786be94c7d
+src/schema3/web-verify.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,6900af170070d17e7c85de4cc017faacecb06c2aaa29b429489ca4795060a97d
