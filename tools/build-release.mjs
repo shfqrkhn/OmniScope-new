@@ -157,6 +157,7 @@ export function buildDualOriginRelease({ isLive = false, distDir = resolve(ROOT,
   cpSync(resolve(ROOT, 'src/domain/text-codec.mjs'), resolve(privOut, 'domain/text-codec.mjs'));
   cpSync(resolve(ROOT, 'src/domain/ear-drills.mjs'), resolve(privOut, 'domain/ear-drills.mjs'));
   cpSync(resolve(ROOT, 'src/domain/tournament.mjs'), resolve(privOut, 'domain/tournament.mjs'));
+  cpSync(resolve(ROOT, 'src/domain/lights-out.mjs'), resolve(privOut, 'domain/lights-out.mjs'));
   for (const f of ['jcs.mjs', 'validate-core.mjs', 'web-verify.mjs', 'provenance-web.mjs']) {
     cpSync(resolve(ROOT, 'src/schema3', f), resolve(privOut, 'schema3', f));
   }

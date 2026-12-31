@@ -12,6 +12,7 @@ import { answerStudyCheck, startStudy } from '/domain/concept-checks.mjs';
 import { pairwiseSchedule, rankOptions } from '/domain/decision-rank.mjs';
 import { answerInterval, intervalQuestion } from '/domain/ear-drills.mjs';
 import { gradeQuiz, prepareQuiz } from '/domain/exam-quiz.mjs';
+import { createLightsOut, isSolved, pressLight } from '/domain/lights-out.mjs';
 import { sentenceChunks, tokenizePassage, wordChoiceGame } from '/domain/read-aloud.mjs';
 import { dueAt, isDueAt, nextReview, validateReviewState } from '/domain/review-schedule.mjs';
 import { codecTransform } from '/domain/text-codec.mjs';
@@ -69,6 +70,10 @@ let earQuestion = null;
 let earSeed = 100;
 let earAudioCtx = null;
 let bracketState = null;
+let lightsBoard = null;
+let lightsSize = 3;
+let lightsMoves = 0;
+let lightsSeed = 100;
 let importedAuthorityRaw = null;
 let importedManifestRaw = null;
 let importedBundleRaw = null;
@@ -288,6 +293,9 @@ const els = {
   bracketSummary: document.getElementById('bracket-summary'),
   bracketChampion: document.getElementById('bracket-champion'),
   bracketMatches: document.getElementById('bracket-matches'),
+  btnLightsNew: /** @type {HTMLButtonElement} */ (document.getElementById('btn-lights-new')),
+  lightsSummary: document.getElementById('lights-summary'),
+  lightsBoard: document.getElementById('lights-board'),
   btnRankStart: /** @type {HTMLButtonElement} */ (document.getElementById('btn-rank-start')),
   btnRankA: /** @type {HTMLButtonElement} */ (document.getElementById('btn-rank-a')),
   btnRankB: /** @type {HTMLButtonElement} */ (document.getElementById('btn-rank-b')),
@@ -606,6 +614,12 @@ function clearTransientInputs() {
   els.bracketSummary.textContent = '';
   els.bracketChampion.textContent = '';
   els.bracketMatches.replaceChildren();
+  lightsBoard = null;
+  lightsSize = 3;
+  lightsMoves = 0;
+  lightsSeed = 100;
+  els.lightsSummary.textContent = '';
+  els.lightsBoard.replaceChildren();
   try {
     globalThis.speechSynthesis?.cancel();
   } catch {
@@ -1281,6 +1295,59 @@ els.btnBracketBuild.addEventListener('click', () => {
   els.bracketSummary.textContent = `Bracket size ${built.size} · ${built.rounds} rounds · ${built.entrants.length} entrants.`;
   els.bracketChampion.textContent = '';
   renderBracket();
+});
+
+function renderLights() {
+  els.lightsBoard.replaceChildren();
+  if (lightsBoard === null) return;
+  for (let row = 0; row < lightsSize; row++) {
+    const rowEl = document.createElement('div');
+    rowEl.className = 'btn-row';
+    for (let col = 0; col < lightsSize; col++) {
+      const index = row * lightsSize + col;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.dataset.cell = String(index);
+      btn.setAttribute('aria-pressed', String(lightsBoard[index]));
+      btn.textContent = lightsBoard[index] ? 'On' : 'Off';
+      btn.addEventListener('click', () => {
+        if (lightsBoard === null) return;
+        const pressed = pressLight(lightsBoard, lightsSize, index);
+        if ('error' in pressed) {
+          els.lightsSummary.textContent = 'Lights Out unavailable in this browser.';
+          return;
+        }
+        lightsBoard = pressed.board;
+        lightsMoves++;
+        const solved = isSolved(lightsBoard, lightsSize);
+        els.lightsSummary.textContent =
+          'error' in solved
+            ? 'Lights Out unavailable in this browser.'
+            : solved.solved
+              ? `Solved in ${lightsMoves} presses.`
+              : `Moves: ${lightsMoves}.`;
+        renderLights();
+      });
+      rowEl.appendChild(btn);
+    }
+    els.lightsBoard.appendChild(rowEl);
+  }
+}
+
+els.btnLightsNew.addEventListener('click', () => {
+  const created = createLightsOut(lightsSeed);
+  lightsSeed++;
+  if ('error' in created) {
+    lightsBoard = null;
+    els.lightsSummary.textContent = 'Lights Out unavailable in this browser.';
+    renderLights();
+    return;
+  }
+  lightsBoard = created.board;
+  lightsSize = created.size;
+  lightsMoves = 0;
+  els.lightsSummary.textContent = 'Moves: 0.';
+  renderLights();
 });
 
 els.btnInspectProvenance.addEventListener('click', async () => {
