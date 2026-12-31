@@ -28,6 +28,11 @@ test('P6 invalid states and grades are rejected', () => {
   assert.deepEqual(nextReview({ intervalDays: 1, reps: 1.5 }, 'good'), INVALID);
   assert.deepEqual(nextReview(null, 'good'), INVALID);
   assert.deepEqual(validateReviewState({ intervalDays: 1 }), INVALID);
+  assert.deepEqual(nextReview({ intervalDays: 1, reps: Number.MAX_SAFE_INTEGER }, 'good'), INVALID);
+  assert.deepEqual(nextReview({ intervalDays: 1, reps: Number.MAX_SAFE_INTEGER }, 'again'), {
+    intervalDays: 0,
+    reps: 0,
+  });
   assert.deepEqual(validateReviewState({ intervalDays: 366, reps: 0 }), INVALID);
   assert.deepEqual(nextReview({ intervalDays: 366, reps: 0 }, 'good'), INVALID);
   assert.deepEqual(dueAt({ intervalDays: 365, reps: 1 }, '9999-12-31T00:00:00Z'), INVALID);

@@ -50,6 +50,7 @@ export function nextReview(state, grade) {
   if (!validState(state) || !GRADES.has(grade)) return INVALID;
   if (grade === 'again') return { intervalDays: 0, reps: 0 };
   const reps = state.reps + 1;
+  if (!Number.isSafeInteger(reps)) return INVALID;
   if (state.reps === 0) return { intervalDays: grade === 'easy' ? 2 : 1, reps };
   const multiplier = grade === 'hard' ? 1.2 : grade === 'good' ? 1.5 : 2;
   const grown = Math.max(1, Math.round(state.intervalDays * multiplier));
