@@ -23,6 +23,15 @@ test('P3 schedule rejects invalid option lists', () => {
   assert.deepEqual(pairwiseSchedule('abc'), INVALID);
   assert.deepEqual(pairwiseSchedule(['a', 1]), INVALID);
   assert.deepEqual(pairwiseSchedule(Array.from({ length: 13 }, (_, i) => `opt${i}`)), INVALID);
+  const twelve = pairwiseSchedule(Array.from({ length: 12 }, (_, i) => `opt${i}`));
+  assert.equal(twelve.pairs.length, 66);
+  assert.equal(
+    rankOptions(
+      Array.from({ length: 12 }, (_, i) => `opt${i}`),
+      [],
+    ).ranked.length,
+    12,
+  );
 });
 
 test('P3 ranking orders by wins then input order, cycles resolve to input order', () => {
