@@ -7,6 +7,7 @@ import { lockDownPrivateNetwork } from './runtime-lockdown.mjs';
 
 lockDownPrivateNetwork(globalThis);
 
+import { parseSeriesCsv, scaleSeries, summarizeSeries } from '/domain/chart-series.mjs';
 import { answerStudyCheck, startStudy } from '/domain/concept-checks.mjs';
 import { pairwiseSchedule, rankOptions } from '/domain/decision-rank.mjs';
 import { gradeQuiz, prepareQuiz } from '/domain/exam-quiz.mjs';
@@ -254,6 +255,10 @@ const els = {
   btnConvert: /** @type {HTMLButtonElement} */ (document.getElementById('btn-convert')),
   convertSummary: document.getElementById('convert-summary'),
   convertOutput: /** @type {HTMLTextAreaElement} */ (document.getElementById('convert-output')),
+  chartInput: /** @type {HTMLTextAreaElement} */ (document.getElementById('chart-input')),
+  btnChart: /** @type {HTMLButtonElement} */ (document.getElementById('btn-chart')),
+  chartSummary: document.getElementById('chart-summary'),
+  chartOutput: document.getElementById('chart-output'),
   btnRankStart: /** @type {HTMLButtonElement} */ (document.getElementById('btn-rank-start')),
   btnRankA: /** @type {HTMLButtonElement} */ (document.getElementById('btn-rank-a')),
   btnRankB: /** @type {HTMLButtonElement} */ (document.getElementById('btn-rank-b')),
@@ -550,6 +555,9 @@ function clearTransientInputs() {
   els.convertOp.value = 'upper';
   els.convertSummary.textContent = '';
   els.convertOutput.value = '';
+  els.chartInput.value = '';
+  els.chartSummary.textContent = '';
+  els.chartOutput.replaceChildren();
   try {
     globalThis.speechSynthesis?.cancel();
   } catch {
@@ -1042,6 +1050,34 @@ els.btnConvert.addEventListener('click', () => {
   }
   els.convertOutput.value = result.text;
   els.convertSummary.textContent = `Done: ${op}.`;
+});
+
+els.btnChart.addEventListener('click', () => {
+  els.chartOutput.replaceChildren();
+  const parsed = parseSeriesCsv(els.chartInput.value);
+  if ('error' in parsed) {
+    els.chartSummary.textContent = 'Chart unavailable for this series.';
+    return;
+  }
+  const summary = summarizeSeries(parsed.points);
+  const scaled = scaleSeries(parsed.points, 600, 240, 24);
+  if ('error' in summary || 'error' in scaled) {
+    els.chartSummary.textContent = 'Chart unavailable for this series.';
+    return;
+  }
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('width', '600');
+  svg.setAttribute('height', '240');
+  svg.setAttribute('viewBox', '0 0 600 240');
+  svg.setAttribute('role', 'img');
+  svg.setAttribute('aria-label', 'Series chart');
+  const polyline = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+  polyline.setAttribute('fill', 'none');
+  polyline.setAttribute('stroke', 'currentColor');
+  polyline.setAttribute('points', scaled.coords.map((coord) => `${coord.x},${coord.y}`).join(' '));
+  svg.appendChild(polyline);
+  els.chartOutput.appendChild(svg);
+  els.chartSummary.textContent = `Points: ${summary.count} · Min ${summary.minLabel} ${summary.minValue} · Max ${summary.maxLabel} ${summary.maxValue} · Average ${summary.average}.`;
 });
 
 els.btnInspectProvenance.addEventListener('click', async () => {

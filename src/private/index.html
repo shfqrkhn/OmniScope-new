@@ -181,6 +181,18 @@
         <label for="convert-output">Converted text</label>
         <textarea id="convert-output" rows="4" readonly></textarea>
       </div>
+
+      <div class="card">
+        <h3>Series chart (session only)</h3>
+        <p class="meta">Paste two-column CSV (one <code>label,value</code> pair per line) and chart it locally. Nothing is uploaded or saved.</p>
+        <label for="chart-input">Series CSV</label>
+        <textarea id="chart-input" rows="4" autocomplete="off" spellcheck="false"></textarea>
+        <div class="btn-row">
+          <button id="btn-chart" type="button">Chart series</button>
+        </div>
+        <p id="chart-summary" class="meta" role="status" aria-live="polite"></p>
+        <div id="chart-output"></div>
+      </div>
     </section>
 
     <section id="view-place" aria-labelledby="h-place" hidden>

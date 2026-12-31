@@ -140,6 +140,7 @@ export function createAlphaServers({
     ['/domain/review-schedule.mjs', resolve(rootDir, 'src/domain/review-schedule.mjs')],
     ['/domain/read-aloud.mjs', resolve(rootDir, 'src/domain/read-aloud.mjs')],
     ['/domain/text-convert.mjs', resolve(rootDir, 'src/domain/text-convert.mjs')],
+    ['/domain/chart-series.mjs', resolve(rootDir, 'src/domain/chart-series.mjs')],
     ['/schema3/jcs.mjs', resolve(rootDir, 'src/schema3/jcs.mjs')],
     ['/schema3/validate-core.mjs', resolve(rootDir, 'src/schema3/validate-core.mjs')],
     ['/schema3/web-verify.mjs', resolve(rootDir, 'src/schema3/web-verify.mjs')],
