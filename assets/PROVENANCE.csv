@@ -15,7 +15,7 @@ src/domain/chart-series.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope orig
 src/domain/code-break.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,5276171440e5670bc97f27ba31a94d3ca193fa544a936596743dfb12503f3c41
 src/domain/concept-checks.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,d49ed07c39758cae4c6e3d5a5d97eff2df326203772493997138878b3d6bd8d8
 src/domain/decision-rank.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,5913b41f58d07f985ffc9965e5bf5dc3d7b46b27de49dfd9f785453441bd8bf1
-src/domain/drawing.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,c78161333af7946b2d1bdc9d56168eaf8e502be1b78b2ce801d9ca6fd2834a46
+src/domain/drawing.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,30f187fef371c4c85530a6ffcaa55f2e638352744e13a8291208002390c2223f
 src/domain/ear-drills.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,0e5b784fdb0ce8c2f35febc4ddbea88acb628eb492d30145b47112f58a8f3a66
 src/domain/exam-quiz.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,d386082c0ccbb38eefa49f13684abb8c7728a6d51fdd070303c6fa4392bf7a4b
 src/domain/lights-out.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,5165674641f1b43cd4a365f90734a9f9d6397002a989416ab9e3096ac42b674d
@@ -24,7 +24,7 @@ src/domain/review-schedule.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope o
 src/domain/selection.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,2d23b05b7d8dfe690397863373b31bb0ce1c1d781248ed6ee20478544d6d7e8e
 src/domain/text-codec.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,6b59542021fe45996ae68b3aef98163f3d016a3f6025f7976a088bfb5b2cdeb9
 src/domain/text-convert.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,5cc1439f209cef5e0c04a46cb405c314efbde78ffebc2d8340a3f8ee07b880d9
-src/domain/tournament.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,97aa5f0c5aabad3320ea3b0d1a811a6fa2305d055bb3401c2d03bf19388b5cd3
+src/domain/tournament.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,a6ffd0e7e0cfff9098dfe194ba6db8c1c9a38cc2a7001563aa09159640b6cc52
 src/domain/unit-convert.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,849042e57cd872785d75d2e5687a26d13845a2f1aef9d7dcca92f5f4b7f201c9
 src/private/app.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,36928e4a355fb449fcb1e8498e56616f62defd5131d17cd0dae4b3d137e44a09
 src/private/crypto-backup.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,24e8e3481cd4dd7964132a971c65825dc62c589577dd2194e7dbd6df6e19cd88

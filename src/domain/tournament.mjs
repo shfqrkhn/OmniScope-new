@@ -123,6 +123,29 @@ function isValidBracket(bracket) {
       }
     }
   }
+  // Recompute expected occupants: round-1 slots from standard seeding,
+  // later rounds from stored winners propagated forward. Round-1 byes
+  // must be preset to the present entrant.
+  let current = seedOrder(size).map((seed) => (seed <= entrants.length ? entrants[seed - 1] : null));
+  let position = 0;
+  for (let round = 1; round <= bracket.rounds; round++) {
+    const next = [];
+    for (let i = 0; i < current.length; i += 2) {
+      const match = bracket.matches[position++];
+      if (match.entrants[0] !== current[i] || match.entrants[1] !== current[i + 1]) return false;
+      if (round === 1) {
+        const preset =
+          current[i] !== null && current[i + 1] === null
+            ? current[i]
+            : current[i] === null && current[i + 1] !== null
+              ? current[i + 1]
+              : null;
+        if (preset !== null && match.winner !== preset) return false;
+      }
+      next.push(match.winner);
+    }
+    current = next;
+  }
   const final = bracket.matches[bracket.matches.length - 1];
   if (bracket.champion !== final.winner) return false;
   return true;

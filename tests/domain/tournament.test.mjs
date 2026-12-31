@@ -75,6 +75,40 @@ test('P13 invalid entrants are rejected', () => {
   assert.equal(buildBracket(Array.from({ length: 64 }, (_, i) => `e${i}`)).size, 64);
 });
 
+test('P13qqz hand-crafted impossible brackets are rejected', () => {
+  const base = buildBracket(['A', 'B', 'C', 'D']);
+  const impossible = {
+    ...base,
+    matches: base.matches.map((m) =>
+      m.id === 'r1m1'
+        ? { ...m, entrants: ['A', 'B'], winner: 'A' }
+        : m.id === 'r2m1'
+          ? { ...m, entrants: ['B', null] }
+          : m,
+    ),
+  };
+  assert.deepEqual(recordResult(impossible, 'r1m2', 'C'), INVALID);
+  const byeTruncated = buildBracket(['A', 'B', 'C']);
+  const byeTampered = {
+    ...byeTruncated,
+    matches: byeTruncated.matches.map((m) => (m.id === 'r1m1' ? { ...m, winner: null } : m)),
+  };
+  assert.deepEqual(recordResult(byeTampered, 'r1m2', 'B'), INVALID);
+  const wrongPairing = {
+    ...base,
+    matches: base.matches.map((m) =>
+      m.id === 'r1m1' ? { ...m, entrants: ['A', 'B'] } : m.id === 'r1m2' ? { ...m, entrants: ['D', 'C'] } : m,
+    ),
+  };
+  assert.deepEqual(recordResult(wrongPairing, 'r1m1', 'A'), INVALID);
+  const advanced = recordResult(base, 'r1m1', 'D');
+  const tamperedAdvance = {
+    ...advanced,
+    matches: advanced.matches.map((m) => (m.id === 'r2m1' ? { ...m, entrants: ['A', null] } : m)),
+  };
+  assert.deepEqual(recordResult(tamperedAdvance, 'r1m2', 'C'), INVALID);
+});
+
 test('P13 invalid results are rejected', () => {
   const bracket = buildBracket(['A', 'B', 'C', 'D']);
   assert.deepEqual(recordResult(bracket, 'r9m9', 'A'), INVALID);

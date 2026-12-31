@@ -188,15 +188,20 @@ export function simplifyStroke(stroke, tolerance) {
     const last = range[1];
     const a = points[first];
     const b = points[last];
-    const dx = b.x - a.x;
-    const dy = b.y - a.y;
-    const chord = Math.hypot(dx, dy);
     let maxDist = -1;
     let maxIndex = -1;
     for (let i = first + 1; i < last; i++) {
       const p = points[i];
-      const dist =
-        chord === 0 ? Math.hypot(p.x - a.x, p.y - a.y) : Math.abs((p.x - a.x) * dy - (p.y - a.y) * dx) / chord;
+      const scale = Math.max(Math.abs(a.x), Math.abs(a.y), Math.abs(b.x), Math.abs(b.y), Math.abs(p.x), Math.abs(p.y));
+      let dist = 0;
+      if (scale > 0) {
+        const rx = p.x / scale - a.x / scale;
+        const ry = p.y / scale - a.y / scale;
+        const dx = b.x / scale - a.x / scale;
+        const dy = b.y / scale - a.y / scale;
+        const chord = Math.hypot(dx, dy);
+        dist = (chord === 0 ? Math.hypot(rx, ry) : Math.abs(rx * dy - ry * dx) / chord) * scale;
+      }
       if (dist > maxDist) {
         maxDist = dist;
         maxIndex = i;

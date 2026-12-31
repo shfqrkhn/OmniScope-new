@@ -84,6 +84,12 @@ test('P15 simplification applies strict-greater Ramer-Douglas-Peucker', () => {
   assert.deepEqual(simplifyStroke(null, 1), INVALID);
 });
 
+test('P15qqz simplification distance is overflow-safe at finite extremes', () => {
+  const spike = { points: [pt(-1e308, 0), pt(0, 1e308), pt(1e308, 0)] };
+  assert.deepEqual(simplifyStroke(spike, 0), spike);
+  assert.deepEqual(simplifyStroke(spike, 1e308), { points: [pt(-1e308, 0), pt(1e308, 0)] });
+});
+
 test('P15 simplification is pure', () => {
   const stroke = { points: [pt(0, 0), pt(1, 2), pt(2, 0), pt(3, 0)] };
   const before = JSON.stringify(stroke);
