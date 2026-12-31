@@ -159,6 +159,24 @@ test('P9 scaling rejects degenerate geometry', () => {
   assert.deepEqual(scaleSeries(two, 100, 50, 50), INVALID);
 });
 
+test('P9 extremes near DBL_MAX stay finite in average and scaling (hostile-pass regression)', () => {
+  const big = [
+    { label: 'a', value: 1e308 },
+    { label: 'b', value: 1e308 },
+  ];
+  assert.equal(summarizeSeries(big).average, 1e308);
+  const span = [
+    { label: 'a', value: -1e308 },
+    { label: 'b', value: 1e308 },
+  ];
+  assert.deepEqual(scaleSeries(span, 600, 240, 24), {
+    coords: [
+      { x: 24, y: 216 },
+      { x: 576, y: 24 },
+    ],
+  });
+});
+
 test('P9 operations are pure and deterministic', () => {
   const points = FOUR.map((p) => ({ ...p }));
   const before = JSON.stringify(points);

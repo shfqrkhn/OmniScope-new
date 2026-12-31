@@ -11,7 +11,7 @@ node_modules/maplibre-gl/dist/maplibre-gl.mjs,MapLibre contributors,https://gith
 src/client/storage.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,beb46bc1aece5e90a8b388ee22dc3be07b0533c71574e31ce7d32782df401549
 src/client/sync-core.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,cd64e5975fc22eb9fcab688f5a0b15ad9ae8e675a048cb0d3cd2abb458d441cf
 src/client/web-sync.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,c368dd27d9994b51f66a175fe794605fd42261b97f3fda536911d48ea94debb7
-src/domain/chart-series.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,0bd04d1fb143ddf4a4b60e6431b783e07a689ac10a37b3ea9124120dab5ca326
+src/domain/chart-series.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,fcceb66dbb3c324ee0973785ef2b8b4b34e306376019244b1759e985800889b4
 src/domain/concept-checks.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,d49ed07c39758cae4c6e3d5a5d97eff2df326203772493997138878b3d6bd8d8
 src/domain/decision-rank.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,5913b41f58d07f985ffc9965e5bf5dc3d7b46b27de49dfd9f785453441bd8bf1
 src/domain/exam-quiz.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,8b791484375f572e3e96b5f6cb386134bd3cc700e90a349f974b956686d5cf60

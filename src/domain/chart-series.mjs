@@ -81,7 +81,7 @@ export function summarizeSeries(points) {
   for (const point of points) {
     if (point.value < min.value) min = point;
     if (point.value > max.value) max = point;
-    sum += point.value;
+    sum += point.value / points.length;
   }
   return {
     count: points.length,
@@ -89,7 +89,7 @@ export function summarizeSeries(points) {
     minValue: min.value,
     maxLabel: max.label,
     maxValue: max.value,
-    average: sum / points.length,
+    average: sum,
     firstValue: points[0].value,
     lastValue: points[points.length - 1].value,
     range: max.value - min.value,
@@ -125,12 +125,12 @@ export function scaleSeries(points, width, height, padding = 0) {
     if (point.value > max) max = point.value;
   }
   const range = max - min;
+  const normalized = (/** @type {number} */ value) =>
+    Number.isFinite(range) ? (value - min) / range : (value / 2 - min / 2) / (max / 2 - min / 2);
   const coords = points.map((point, i) => {
     const x = round2(padding + (i * (width - 2 * padding)) / (points.length - 1));
     const y =
-      range === 0
-        ? round2(height / 2)
-        : round2(height - padding - ((point.value - min) / range) * (height - 2 * padding));
+      range === 0 ? round2(height / 2) : round2(height - padding - normalized(point.value) * (height - 2 * padding));
     return { x, y };
   });
   return { coords };
