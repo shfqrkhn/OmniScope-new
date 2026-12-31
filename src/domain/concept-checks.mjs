@@ -63,7 +63,9 @@ function validSessionShape(session, units) {
     if (session.completed[i] !== units[i].id) return false;
   }
   for (const [unitId, count] of Object.entries(session.attempts)) {
-    if (!units.some((u) => u.id === unitId) || !Number.isInteger(count) || count < 1) return false;
+    const position = units.findIndex((u) => u.id === unitId);
+    if (position === -1 || position > session.index) return false;
+    if (!Number.isInteger(count) || count < 1) return false;
   }
   return true;
 }
@@ -87,7 +89,10 @@ export function answerStudyCheck(units, session, choice) {
     return {
       status: 'active',
       index: session.index,
-      attempts: { ...session.attempts, [unit.id]: (session.attempts[unit.id] ?? 0) + 1 },
+      attempts: {
+        ...session.attempts,
+        [unit.id]: (Object.hasOwn(session.attempts, unit.id) ? session.attempts[unit.id] : 0) + 1,
+      },
       completed: [...session.completed],
     };
   }

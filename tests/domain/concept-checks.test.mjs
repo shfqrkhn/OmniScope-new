@@ -60,6 +60,47 @@ test('P5 session gates advancement on correct checks and counts wrong attempts',
   assert.deepEqual(startStudy([unit('u1', { concept: '' })]), INVALID);
 });
 
+test('P5 prototype-named unit ids keep numeric attempt counts', () => {
+  const us = [unit('toString'), unit('__proto__')];
+  const s0 = startStudy(us);
+  const wrong1 = answerStudyCheck(us, s0, 'no');
+  assert.deepEqual(wrong1, {
+    status: 'active',
+    index: 0,
+    attempts: Object.fromEntries([['toString', 1]]),
+    completed: [],
+  });
+  const advanced = answerStudyCheck(us, wrong1, 'yes');
+  assert.deepEqual(advanced.attempts, Object.fromEntries([['toString', 1]]));
+  const wrong2 = answerStudyCheck(us, advanced, 'no');
+  assert.deepEqual(
+    wrong2.attempts,
+    Object.fromEntries([
+      ['toString', 1],
+      ['__proto__', 1],
+    ]),
+  );
+  const done = answerStudyCheck(us, wrong2, 'yes');
+  assert.equal(done.status, 'complete');
+  assert.deepEqual(done.completed, ['toString', '__proto__']);
+});
+
+test('P5 hand-crafted inconsistent sessions are rejected', () => {
+  const us = units();
+  assert.deepEqual(
+    answerStudyCheck(us, { status: 'active', index: 0, attempts: { u2: 1 }, completed: [] }, 'yes'),
+    INVALID,
+  );
+  assert.deepEqual(
+    answerStudyCheck(us, { status: 'active', index: 1, attempts: {}, completed: ['uX'] }, 'yes'),
+    INVALID,
+  );
+  assert.deepEqual(
+    answerStudyCheck(us, { status: 'active', index: 0, attempts: { u1: 0 }, completed: [] }, 'yes'),
+    INVALID,
+  );
+});
+
 test('P5 session transitions are pure over frozen inputs', () => {
   const frozenUnits = Object.freeze(
     units().map((u) =>
