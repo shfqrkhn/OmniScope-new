@@ -57,6 +57,9 @@ test('P12 grading requires an in-options choice', () => {
   assert.deepEqual(answerInterval(question, 'tritone'), { correct: false });
   assert.deepEqual(answerInterval(question, 'octave'), INVALID);
   assert.deepEqual(answerInterval(question, 42), INVALID);
+  const sparseOptions = ['a', 'c'];
+  sparseOptions.length = 3;
+  assert.deepEqual(answerInterval({ options: sparseOptions, answer: 'a' }, 'a'), INVALID);
   assert.deepEqual(answerInterval(null, 'minor third'), INVALID);
   assert.deepEqual(answerInterval({}, 'minor third'), INVALID);
 });

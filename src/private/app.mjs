@@ -50,6 +50,7 @@ const IMPORT_FLOOR_KEY = 'omniscope_private_import_floor_v1';
 // Records saved earlier are still read, and Erase removes them. The import floor (public epoch and
 // time, no personal data) is still written because it rejects replayed snapshots.
 const PERSIST_PRIVATE = false;
+const MAX_PANEL_JSON_CHARS = 262144;
 const sessionNote = PERSIST_PRIVATE ? '' : ' This lasts until you close this page; it is not saved.';
 
 let lessons = [...BUNDLED_LESSONS];
@@ -860,7 +861,7 @@ els.btnQuizStart.addEventListener('click', () => {
   els.quizResults.replaceChildren();
   let parsed = null;
   try {
-    parsed = JSON.parse(els.quizBank.value);
+    parsed = els.quizBank.value.length > MAX_PANEL_JSON_CHARS ? null : JSON.parse(els.quizBank.value);
   } catch {
     parsed = null;
   }
@@ -948,7 +949,7 @@ els.btnStudyStart.addEventListener('click', () => {
   els.studyResults.replaceChildren();
   let parsed = null;
   try {
-    parsed = JSON.parse(els.studyUnits.value);
+    parsed = els.studyUnits.value.length > MAX_PANEL_JSON_CHARS ? null : JSON.parse(els.studyUnits.value);
   } catch {
     parsed = null;
   }
@@ -1022,7 +1023,7 @@ els.btnReviewDue.addEventListener('click', () => {
   els.reviewSummary.textContent = '';
   let parsed = null;
   try {
-    parsed = JSON.parse(els.reviewItems.value);
+    parsed = els.reviewItems.value.length > MAX_PANEL_JSON_CHARS ? null : JSON.parse(els.reviewItems.value);
   } catch {
     parsed = null;
   }
@@ -1049,6 +1050,7 @@ els.btnReviewDue.addEventListener('click', () => {
   const valid =
     Array.isArray(entries) &&
     entries.length > 0 &&
+    entries.length <= 500 &&
     entries.every(
       (e) =>
         e &&

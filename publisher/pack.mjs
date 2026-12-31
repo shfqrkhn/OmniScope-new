@@ -157,23 +157,28 @@ export function packGeneration(params) {
       if (!d || typeof d !== 'object' || Array.isArray(d)) return false;
       if (Object.keys(d).some((k) => !DECISION_KEYS.has(k))) return false;
       if (typeof d.id !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(d.id) || seenDecisionIds.has(d.id)) return false;
+      if (typeof d.eventId !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(d.eventId)) return false;
       if (!Array.isArray(d.options) || d.options.length < 1 || d.options.length > 3) return false;
-      if (
-        !d.options.every(
-          (o) =>
-            typeof o === 'string' &&
-            o.trim() === o &&
-            o.length >= 1 &&
-            o.length <= 500 &&
-            !/[\u0000-\u001f\u007f-\u009f]/.test(o),
+      for (let i = 0; i < d.options.length; i++) {
+        const o = d.options[i];
+        if (
+          !Object.hasOwn(d.options, i) ||
+          typeof o !== 'string' ||
+          o.trim() !== o ||
+          o.length < 1 ||
+          o.length > 500 ||
+          /[\u0000-\u001f\u007f-\u009f]/.test(o)
         )
-      )
-        return false;
+          return false;
+      }
       const ncMs = strictUtcMs(d.nextCheck);
       const decExpMs = strictUtcMs(d.expires);
       if (!Number.isFinite(ncMs) || !Number.isFinite(decExpMs)) return false;
       if (Date.parse(issued) > ncMs || ncMs > decExpMs) return false;
       if (!Array.isArray(d.evidenceIds) || d.evidenceIds.length === 0) return false;
+      for (let i = 0; i < d.evidenceIds.length; i++) {
+        if (!Object.hasOwn(d.evidenceIds, i)) return false;
+      }
       if (new Set(d.evidenceIds).size !== d.evidenceIds.length) return false;
       const evidenceOk = d.evidenceIds.every((eId) => {
         const ev = byId.get(eId);

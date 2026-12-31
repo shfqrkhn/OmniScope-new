@@ -189,7 +189,7 @@ export async function fetchGovUk(
   const hosts = ['www.gov.uk', 'content-api.publishing.service.gov.uk', 'www.nationalarchives.gov.uk'];
   const reports = [];
   const diagnostics = [];
-  const fetchedDocs = {};
+  const fetchedDocs = Object.create(null);
   const storeDoc = (doc) => {
     if (doc && typeof doc.content_id === 'string') {
       fetchedDocs[doc.content_id] = {
@@ -589,7 +589,7 @@ async function runLiveDryRunLocked({ liveDir = LIVE_DIR, env = process.env } = {
   const signingKey = loadOrCreateSigningKey(liveDir);
 
   const retrieved = nowUtcSec(-2);
-  let issued = monotonicIssued(prevState, liveDir);
+  const issued = monotonicIssued(prevState, liveDir);
   const validUntil = new Date(Date.parse(issued) + 48 * 3600 * 1000).toISOString().replace('.000Z', 'Z');
 
   const [govuk, tsunami, ecccQc, ecccOn] = await Promise.all([

@@ -116,7 +116,14 @@ export function gradeQuiz(items, choices) {
   let correct = 0;
   for (let i = 0; i < items.length; i++) {
     const item = items[i];
-    if (!item || typeof item !== 'object' || !Array.isArray(item.options) || !item.options.includes(item.answer)) {
+    if (!item || typeof item !== 'object' || !Array.isArray(item.options) || typeof item.answer !== 'string') {
+      return INVALID;
+    }
+    let denseOptions = true;
+    for (let i = 0; i < item.options.length; i++) {
+      if (!Object.hasOwn(item.options, i) || typeof item.options[i] !== 'string') denseOptions = false;
+    }
+    if (!denseOptions || !item.options.includes(item.answer)) {
       return INVALID;
     }
     const choice = choices[i];

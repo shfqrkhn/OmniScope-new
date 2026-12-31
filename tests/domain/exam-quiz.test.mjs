@@ -96,6 +96,9 @@ test('P4 grading scores prepared quizzes and rejects bad choices', () => {
   });
   assert.deepEqual(gradeQuiz(prepared.items, ['Paris']), INVALID);
   assert.deepEqual(gradeQuiz(prepared.items, ['Paris', 'Madrid']), INVALID);
+  const sparseOptions = ['A', 'C'];
+  sparseOptions.length = 3;
+  assert.deepEqual(gradeQuiz([{ id: 'q', options: sparseOptions, answer: undefined }], [undefined]), INVALID);
   assert.deepEqual(prepareQuiz([{ id: 'x', prompt: 'p', options: ['a'], answer: 'a' }], 1), INVALID);
   assert.deepEqual(prepareQuiz(bank(), -1), INVALID);
 });

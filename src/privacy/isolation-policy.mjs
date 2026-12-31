@@ -55,7 +55,7 @@ export function auditPrivateDocumentHtml(html) {
 
 function normalizeRequest(req) {
   /** @type {Record<string, string>} */
-  const headers = {};
+  const headers = Object.create(null);
   for (const [k, v] of Object.entries(req.headers || {})) {
     headers[k.toLowerCase()] = String(v);
   }

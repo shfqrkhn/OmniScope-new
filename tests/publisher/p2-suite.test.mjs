@@ -145,6 +145,7 @@ test('NWS reserve normalizer strips mutable replacedAt/replacedBy so immutable i
   assert.equal('replacedBy' in projectNwsImmutableFields(repeat), false);
   assert.equal(hashNwsIssuerRecord(prior), hashNwsIssuerRecord(repeat));
   assert.notEqual(hashNwsIssuerRecord(prior), hashNwsIssuerRecord({ ...prior, description: 'Altered body.' }));
+  assert.notEqual(hashNwsIssuerRecord(JSON.parse('{"__proto__":"x"}')), hashNwsIssuerRecord({}));
 });
 
 test('Publisher packer omits optional new groups with partial coverage (P2-36), enforces 512000 exact byte cap (P2-34), and emits signed suspended AuthorityStatement on mandatory overflow (P2-18, P2-35, P2-48)', () => {
@@ -272,6 +273,48 @@ test('Publisher packer omits optional new groups with partial coverage (P2-36), 
   assert.equal(overflow.suspended, true);
   assert.equal(overflow.authority.state, 'suspended');
   assert.match(overflow.authority.suspensionReason, /overflow/i);
+
+  // Sparse decision arrays are dropped, never left to hard-fail validation.
+  const sparseIds = ['r_1'];
+  sparseIds.length = 2;
+  const sparseEvidence = packGeneration({
+    spec: 'OS-1.0-rc8',
+    epoch: 0,
+    mode: 'initial',
+    generation: genId(1),
+    issued: '2030-01-01T11:00:00Z',
+    validUntil: '2030-01-02T11:00:00Z',
+    areas: baseAreas,
+    sources: baseSources,
+    coverage: baseCov,
+    mandatoryGroups: [mkGroup(1)],
+    optionalGroups: [],
+    lessons: [],
+    links: [],
+    decisions: [
+      {
+        id: 'd_sparse_evidence',
+        eventId: 'e_1',
+        evidenceIds: sparseIds,
+        options: ['A'],
+        nextCheck: '2030-01-01T12:00:00Z',
+        expires: '2030-01-02T08:00:00Z',
+      },
+      {
+        id: 'd_sparse_options',
+        eventId: 'e_1',
+        evidenceIds: ['r_1'],
+        options: new Array(1),
+        nextCheck: '2030-01-01T12:00:00Z',
+        expires: '2030-01-02T08:00:00Z',
+      },
+    ],
+    epochChainPrev: [],
+    epochChainComplete: true,
+    signingKey: kp,
+  });
+  assert.equal(sparseEvidence.ok, true);
+  assert.equal(JSON.parse(sparseEvidence.bundleRaw).decisions.length, 0);
 });
 
 test('Client state machine handles 256-entry epochChain rollover vs fork (P2-66), epoch-boundary suspension recovery (M-1), epoch advance crash (P2-30), and compatible shell rollback (P2-49, P2-60)', () => {

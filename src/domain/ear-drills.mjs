@@ -91,7 +91,10 @@ export function intervalQuestion(seed, baseMidi) {
  */
 export function answerInterval(question, choice) {
   if (question === null || typeof question !== 'object') return INVALID;
-  if (!Array.isArray(question.options) || !question.options.every((o) => typeof o === 'string')) return INVALID;
+  if (!Array.isArray(question.options)) return INVALID;
+  for (let i = 0; i < question.options.length; i++) {
+    if (!Object.hasOwn(question.options, i) || typeof question.options[i] !== 'string') return INVALID;
+  }
   if (typeof question.answer !== 'string' || !question.options.includes(question.answer)) return INVALID;
   if (typeof choice !== 'string' || !question.options.includes(choice)) return INVALID;
   return { correct: choice === question.answer };

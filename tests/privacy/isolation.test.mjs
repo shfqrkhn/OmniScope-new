@@ -64,4 +64,17 @@ test('Two-profile outbound traffic comparator passes identical public traffic an
     { method: 'GET', path: commonTraffic[2].path, headers: { accept: 'application/json', range: 'bytes=0-4095' } },
   ];
   assert.equal(compareOutboundTraffic(commonTraffic, leakyRange).ok, false);
+
+  // Positive leak detector control 3: a __proto__ header must not vanish
+  // during normalization and mask a cross-profile difference.
+  const protoLeak = [
+    commonTraffic[0],
+    commonTraffic[1],
+    {
+      method: 'GET',
+      path: commonTraffic[2].path,
+      headers: { accept: 'application/json', ...JSON.parse('{"__proto__":"secret"}') },
+    },
+  ];
+  assert.equal(compareOutboundTraffic(commonTraffic, protoLeak).ok, false);
 });

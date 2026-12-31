@@ -6,7 +6,7 @@ const MUTABLE_NWS_FIELDS = new Set(['replacedAt', 'replacedBy']);
 
 export function projectNwsImmutableFields(props) {
   if (!props || typeof props !== 'object') return null;
-  const out = {};
+  const out = Object.create(null);
   for (const [k, v] of Object.entries(props)) {
     if (MUTABLE_NWS_FIELDS.has(k)) continue;
     out[k] = v;
