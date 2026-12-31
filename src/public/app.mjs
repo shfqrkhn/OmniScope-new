@@ -98,8 +98,10 @@ const GENERATION_RE = /^[0-9a-f]{32}$/;
 // The globe is decoration over the complete card list (ADR-003): start it
 // after window load settles so its parse cost never blocks first briefing.
 // Assets are uniform SW-precached shell files; fetching is unchanged.
+let globeScheduled = false;
 function scheduleGlobe() {
-  if (globeStarted) return;
+  if (globeStarted || globeScheduled) return;
+  globeScheduled = true;
   const kick = () => {
     globalThis.setTimeout(() => {
       void startGlobe();

@@ -6,7 +6,7 @@ Date: 2026-12-30. Status: accepted direction from the owner, pins proposed.
 
 - The public view includes a true 3D globe (MapLibre GL). The card list stays the complete accessible view.
 - Use the newest qualified technology per aspect. Qualified: exact pin, licence read at source, release at least 14 days old unless a security fix, no runtime network calls, shipped with the app, removable.
-- Order: upgrade, complete the app, then optimize. Performance budgets are not met today and are not claimed.
+- Order: upgrade, complete the app, then optimize. Performance budgets were not met at adoption and were not claimed; headless gate status is measured per freeze in the receipt (device criteria separate).
 
 ## Installed today (qualified under the rule above)
 

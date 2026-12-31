@@ -107,6 +107,36 @@ function simplifyRing(ring, epsilon) {
   return out.length >= 4 ? out : ring;
 }
 
+function hasSelfIntersection(ring) {
+  const segIntersect = (p1, p2, p3, p4) => {
+    const d1 = (p4[0] - p3[0]) * (p1[1] - p3[1]) - (p4[1] - p3[1]) * (p1[0] - p3[0]);
+    const d2 = (p4[0] - p3[0]) * (p2[1] - p3[1]) - (p4[1] - p3[1]) * (p2[0] - p3[0]);
+    const d3 = (p2[0] - p1[0]) * (p3[1] - p1[1]) - (p2[1] - p1[1]) * (p3[0] - p1[0]);
+    const d4 = (p2[0] - p1[0]) * (p4[1] - p1[1]) - (p2[1] - p1[1]) * (p4[0] - p1[0]);
+    return ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0));
+  };
+  for (let i = 0; i < ring.length - 1; i++) {
+    for (let j = i + 2; j < ring.length - 1; j++) {
+      if (i === 0 && j === ring.length - 2) continue;
+      if (segIntersect(ring[i], ring[i + 1], ring[j], ring[j + 1])) return true;
+    }
+  }
+  return false;
+}
+
+// Simplify, then round; if either step created a self-intersection (bowtie),
+// fall back to the rounded original, then the unrounded original. Checked
+// AFTER rounding because 2dp snapping itself can create crossings (pass-2r).
+function finishRing(ring, epsilon) {
+  const unwrapped = unwrap(ring);
+  const roundedSimplified = round(simplifyRing(unwrapped, epsilon));
+  if (!hasSelfIntersection(roundedSimplified)) return roundedSimplified;
+  const roundedOriginal = round(unwrapped);
+  if (!hasSelfIntersection(roundedOriginal)) return roundedOriginal;
+  if (!hasSelfIntersection(unwrapped)) return unwrapped;
+  return null; // source ring itself self-intersects: drop it (validity over decoration)
+}
+
 const topology = JSON.parse(readFileSync(resolve(ROOT, 'node_modules/world-atlas/countries-110m.json'), 'utf8'));
 const countries = [];
 const labels = [];
@@ -114,7 +144,9 @@ const multiPolygon = (geometry, epsilon = 0) => {
   const source = geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates;
   return {
     type: 'MultiPolygon',
-    coordinates: round(source.map((rings) => rings.map((r) => simplifyRing(unwrap(r), epsilon)))),
+    coordinates: source
+      .map((rings) => rings.map((r) => finishRing(r, epsilon)).filter(Boolean))
+      .filter((rings) => rings.length > 0),
   };
 };
 const shape = (geometry, properties = {}) => ({ type: 'Feature', properties, geometry });

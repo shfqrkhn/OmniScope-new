@@ -18,7 +18,7 @@ All Omnevum job families are in scope for the end state: World / Place, Life, Mo
 3. **§12 gates** (MPES §12) per absorbed capability: distinct job vs the existing Omnevum app (OmniScope must add measurable value: privacy, offline, trust, integration), five matched comparisons vs existing/no-build, explicit measurable advantage, rights + privacy + cost evidence, maintenance owner, acceptance tests, reversible removal. Owner approval before implementation.
 4. **Packets** — dependency-ordered P8+ packets in MPES §8 style: red oracle first, minimal green, negative controls, browser/device evidence proportional to risk, provenance + receipt rebinding. No big-bang imports; one capability slice at a time.
 
-Proposed sequencing (each phase separately owner-approved): Phase 0 inventory + classification table (docs only) → Phase 1 adjacent capabilities (World/Place/Learn-adjacent depth) → Phase 2 Life/Tools → Phase 3 Money/Play. Sequencing is a proposal until the owner approves the Phase 0 table.
+Proposed sequencing (each phase separately owner-approved): Phase 0 inventory + classification table (docs only) → Phase 1 adjacent capabilities (World/Place/Learn-adjacent depth) → Phase 2 Life/Tools (Tools absorbs first; Life capabilities stay link-out unless a packet proves absorb) → Phase 3 Play (+ Money only if a future packet reclassifies with evidence; today every Money row is link-out or reject). Table rows above are ordered by family (World/Place, Life, Money/food, Learn/work, Tools, Play/music, Library, Hub). Sequencing is a proposal until the owner approves the Phase 0 table.
 
 ## Incompatible by design (parity ≠ copying constraints away)
 
@@ -78,7 +78,7 @@ Dispositions: `absorb` = build inside OmniScope invariants via §12 packet gates
 | IntelInsight | Provenance inspection | absorb (Phase 1) | Source/citation inspector extends evidence spine |
 | ChartChomp | Readable charts (no uploads) | absorb (Phase 2) | Local-data charts fit invariants |
 | PromptPantry | Prompt templates | link-out | Text library; no spine fit |
-| SourceSifter | Discovery with disposition | absorb (process) | Publisher-side intake method, not a product surface |
+| SourceSifter | Discovery with disposition | absorb (Phase 0 process) | Publisher-side intake method adopted as process; no product packet |
 | GaugeGoblin | Unit conversion | absorb (Phase 2) | Trivial local computation |
 | ChatterChips | AAC board | reject | Platform accessibility surface, OS-owned |
 | GrumbleGoose | Complaint-roadmap help | link-out | Government process content |
@@ -97,12 +97,12 @@ Dispositions: `absorb` = build inside OmniScope invariants via §12 packet gates
 | ClueCaboodle | Story/campaign aids | link-out | Creative-writing content domain |
 | YarnYeti | Branching/pass-along stories | link-out | Social pass-along needs sharing channel |
 | RetroReindeer | Ambient sound controls | link-out | Live audio content external |
-| Moved apps (StepSleuth, WidgetWhisperer, BatteryBingo, TowerTinkerer, LevelLore, FixtureFortune, Anatomy Armadillo, MindMoose, GenreGenie, BonjourBureaucrat, FizzFerret, SlySolve, TranscriptTidy, DitherDodo) | Library-bound reference/quiz jobs | link-out (group) | Reference holdings stay on the shelf; TranscriptTidy text-tool pattern may be absorbed Phase 2 with TrimTuck; BonjourBureaucrat French-exam pattern informs practice only |
-| Library guides (13), device quizzes (9), tables (4), recipes (2), notes (2) | Reference shelf content | link-out (group) | Content holdings with own rights; quiz mechanics pattern absorbable Phase 1 (see ProjectPopQuiz) |
+| Moved apps (StepSleuth, WidgetWhisperer, BatteryBingo, TowerTinkerer, LevelLore, FixtureFortune, Anatomy Armadillo, MindMoose, GenreGenie, BonjourBureaucrat, FizzFerret, SlySolve, TranscriptTidy, DitherDodo) | Library-bound reference/quiz jobs | link-out (group) | Reference holdings stay on the shelf; pattern-only carve-outs (not content absorbs): TranscriptTidy text-tool pattern may be absorbed Phase 2 with TrimTuck; BonjourBureaucrat French-exam pattern informs practice only |
+| Library guides (13), device quizzes (9), tables (4), recipes (2), notes (2) | Reference shelf content | link-out (group) | Content holdings with own rights; pattern-only carve-out: quiz mechanics absorbable Phase 1 (see ProjectPopQuiz), content itself stays external |
 | Library bookmarklets (5) + userscripts (2) | Injected page scripts | reject | Script injection into other origins violates private-mode rules |
 | Hub extras: Holiday Hopper / Alarm Albatross | Native calendar/alarm | link-out | OS-native handoffs outside the app |
 | Hub extras: Legible Llama / Wall Walrus | Device reader / native clock | reject | OS platform surfaces |
-| Hub extras: pinning, recents, Today, appearance | Hub bookmark navigation | absorbed (pattern) | Embodied as OmniScope tabs/direct jumps (MPES §4) |
+| Hub extras: pinning, recents, Today, appearance | Hub bookmark navigation | absorbed (embodied) | Already embodied as OmniScope tabs/direct jumps (MPES §4) |
 
 ## Status
 
