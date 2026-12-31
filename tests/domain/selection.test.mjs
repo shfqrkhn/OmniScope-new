@@ -658,7 +658,7 @@ function fcInput(records, selectedArea = 'X') {
 }
 
 test('P2 forecast lane selects current-window confirmed forecasts in place scope', () => {
-  assert.deepEqual(selectForecasts(fcInput([fcRec('f1', 'evt_f1')])), { forecast: ['evt_f1'] });
+  assert.deepEqual(selectForecasts(fcInput([fcRec('f1', 'evt_f1')])), { forecast: ['f1'] });
   // Future window has not started at now.
   assert.deepEqual(
     selectForecasts(
@@ -699,16 +699,16 @@ test('P2 forecast lane suppresses disputed events and ranks like observations', 
 
   const hi = fcRec('f6', 'evt_hi', { impact: 3 });
   const lo = fcRec('f7', 'evt_lo', { impact: 1 });
-  assert.deepEqual(selectForecasts(fcInput([lo, hi])), { forecast: ['evt_hi', 'evt_lo'] });
+  assert.deepEqual(selectForecasts(fcInput([lo, hi])), { forecast: ['f6', 'f7'] });
 });
 
 test('P2 forecast lane window boundary, descendant scope, and top-5 cap', () => {
   // validFrom == now is inside the window (inclusive lower bound).
   assert.deepEqual(selectForecasts(fcInput([fcRec('f8', 'evt_edge', { validFrom: isoTime('12:00') })])), {
-    forecast: ['evt_edge'],
+    forecast: ['f8'],
   });
   // Forecast filed for a descendant of the selected area is in scope.
-  assert.deepEqual(selectForecasts(fcInput([fcRec('f9', 'evt_desc')], 'W')), { forecast: ['evt_desc'] });
+  assert.deepEqual(selectForecasts(fcInput([fcRec('f9', 'evt_desc')], 'W')), { forecast: ['f9'] });
   // Top-5 cap with impact/eventId ordering.
   const six = [
     fcRec('fa', 'evt_a', { impact: 3 }),
@@ -718,5 +718,29 @@ test('P2 forecast lane window boundary, descendant scope, and top-5 cap', () => 
     fcRec('fe', 'evt_e', { impact: 1 }),
     fcRec('ff', 'evt_f', { impact: 0 }),
   ];
-  assert.deepEqual(selectForecasts(fcInput(six)), { forecast: ['evt_a', 'evt_b', 'evt_c', 'evt_d', 'evt_e'] });
+  assert.deepEqual(selectForecasts(fcInput(six)), { forecast: ['fa', 'fb', 'fc', 'fd', 'fe'] });
+});
+
+test('P2 forecast lane returns the confirmed representative across origins', () => {
+  const a = fcRec('fa1', 'evt_multi', { originId: 'srcA', impact: 2 });
+  const bUnverified = fcRec('fb1', 'evt_multi', { originId: 'srcB', impact: 3, status: 'unverified' });
+  assert.deepEqual(selectForecasts(fcInput([bUnverified, a])), { forecast: ['fa1'] });
+
+  const bObs = {
+    id: 'fb2',
+    eventId: 'evt_multi',
+    originId: 'srcB',
+    revision: 2,
+    areaIds: ['X'],
+    impact: 3,
+    reach: 3,
+    status: 'confirmed',
+    kind: 'observation',
+    occurred: isoTime('10:00'),
+    published: isoTime('10:30'),
+    retrieved: isoTime('11:00'),
+    expires: isoTime('13:30'),
+    supersedesId: 'fb1',
+  };
+  assert.deepEqual(selectForecasts(fcInput([bUnverified, bObs, a])), { forecast: ['fa1'] });
 });

@@ -352,7 +352,8 @@ function renderProjected(manifest, bundle, nowIso) {
 
   const worldReports = worldProj.world.map((evId) => bestReportByEvent.get(evId)).filter(Boolean);
   const disputedReports = worldProj.disputed.map((evId) => bestReportByEvent.get(evId)).filter(Boolean);
-  const forecastReports = worldProj.forecast.map((evId) => bestReportByEvent.get(evId)).filter(Boolean);
+  const reportById = new Map(bundle.reports.map((r) => [r.id, r]));
+  const forecastReports = worldProj.forecast.map((repId) => reportById.get(repId)).filter(Boolean);
 
   els.worldList.replaceChildren(
     ...(worldReports.length
@@ -421,7 +422,7 @@ function renderProjected(manifest, bundle, nowIso) {
           ]
         : []),
     );
-    const placeForecasts = placeProj.forecast.map((evId) => bestReportByEvent.get(evId)).filter(Boolean);
+    const placeForecasts = placeProj.forecast.map((repId) => reportById.get(repId)).filter(Boolean);
     els.placeForecastList.replaceChildren(
       ...(placeForecasts.length
         ? placeForecasts.map((r) => renderReportCard(r, areaMap, [], asmtByReportId))

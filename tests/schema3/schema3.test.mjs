@@ -827,7 +827,7 @@ test('P2 projection threads current-window forecasts and excludes future windows
   const proj = projectSnapshot(current.manifest, current.bundle, '2030-01-01T12:00:00Z', 'CA_QC_MTL');
   assert.equal(proj.ok, true, proj.error);
   assert.deepEqual(proj.world, ['evt_wx1', 'evt_uk1']);
-  assert.deepEqual(proj.forecast, ['evt_fc1']);
+  assert.deepEqual(proj.forecast, ['rep_fc1']);
 
   const futureBundle = makeBaseBundle(g1);
   futureBundle.reports.push(forecastReport('2030-01-01T13:00:00Z', '2030-01-01T16:00:00Z', '2030-01-01T15:00:00Z'));
@@ -838,4 +838,31 @@ test('P2 projection threads current-window forecasts and excludes future windows
   const futureProj = projectSnapshot(future.manifest, future.bundle, '2030-01-01T12:00:00Z', 'CA_QC_MTL');
   assert.equal(futureProj.ok, true, futureProj.error);
   assert.deepEqual(futureProj.forecast, []);
+
+  // Multi-origin same event: confirmed A (impact 2) is the representative,
+  // not unverified B (impact 3) — projection returns A's report id.
+  const multiBundle = makeBaseBundle(g1);
+  multiBundle.reports.push(forecastReport('2030-01-01T11:00:00Z', '2030-01-01T14:00:00Z', '2030-01-01T13:30:00Z'));
+  multiBundle.reports.push({
+    ...forecastReport('2030-01-01T11:00:00Z', '2030-01-01T14:00:00Z', '2030-01-01T13:30:00Z'),
+    id: 'rep_fc2',
+    originId: 'eccc_msc_alt',
+    impact: 3,
+  });
+  multiBundle.assessments.push(forecastAssessment, {
+    id: 'asmt_fc2',
+    reportId: 'rep_fc2',
+    basis: 'unverified',
+    independentOriginsVerified: false,
+    evidenceIds: [],
+    checked: '2030-01-01T10:30:00Z',
+    until: '2030-01-01T18:00:00Z',
+    rationale: 'Unverified alternate outlook.',
+  });
+  const multiJson = JSON.stringify(multiBundle);
+  const multi = validateSnapshot(JSON.stringify(makeBaseManifest(g1, multiJson)), multiJson);
+  assert.equal(multi.ok, true, multi.error);
+  const multiProj = projectSnapshot(multi.manifest, multi.bundle, '2030-01-01T12:00:00Z', 'CA_QC_MTL');
+  assert.equal(multiProj.ok, true, multiProj.error);
+  assert.deepEqual(multiProj.forecast, ['rep_fc1']);
 });

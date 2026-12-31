@@ -279,6 +279,6 @@ export function selectForecasts(input) {
   const forecast = [...reps.values()]
     .sort(compareEvents)
     .slice(0, 5)
-    .map((r) => r.eventId);
+    .map((r) => r.id);
   return { forecast };
 }
