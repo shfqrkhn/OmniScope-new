@@ -62,6 +62,12 @@ test('P15 bounds and length are exact', () => {
   assert.deepEqual(canvasBounds({ width: 100, height: 100, strokes: [{ points: [pt(999, 1)] }] }), INVALID);
 });
 
+test('P15 sparse stroke lists never pass canvas validation (hostile-pass regression)', () => {
+  const sparse = { width: 100, height: 100, strokes: new Array(1) };
+  assert.deepEqual(canvasBounds(sparse), INVALID);
+  assert.deepEqual(addStroke(sparse, [pt(1, 1)]), INVALID);
+});
+
 test('P15 simplification applies strict-greater Ramer-Douglas-Peucker', () => {
   const collinear = { points: [pt(0, 0), pt(1, 0), pt(2, 0), pt(3, 0)] };
   assert.deepEqual(simplifyStroke(collinear, 0.1), { points: [pt(0, 0), pt(3, 0)] });

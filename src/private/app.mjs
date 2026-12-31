@@ -77,6 +77,7 @@ let lightsMoves = 0;
 let lightsSeed = 100;
 let drawState = createCanvas(640, 360);
 let drawCurrent = null;
+let drawPointerId = null;
 let importedAuthorityRaw = null;
 let importedManifestRaw = null;
 let importedBundleRaw = null;
@@ -628,6 +629,7 @@ function clearTransientInputs() {
   els.lightsSummary.textContent = '';
   els.lightsBoard.replaceChildren();
   drawCurrent = null;
+  drawPointerId = null;
   drawState = createCanvas(640, 360);
   els.drawSummary.textContent = drawSummaryText();
   renderDrawing();
@@ -1396,43 +1398,64 @@ function renderDrawing() {
 
 /**
  * @param {PointerEvent} e pointer event on the canvas
- * @returns {{x: number, y: number}} canvas-space coordinates
+ * @returns {{x: number, y: number} | null} clamped canvas-space coordinates, or null for a zero-size rect
  */
 function drawPoint(e) {
   const rect = els.drawCanvas.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0) return null;
+  const x = ((e.clientX - rect.left) * els.drawCanvas.width) / rect.width;
+  const y = ((e.clientY - rect.top) * els.drawCanvas.height) / rect.height;
   return {
-    x: ((e.clientX - rect.left) * els.drawCanvas.width) / rect.width,
-    y: ((e.clientY - rect.top) * els.drawCanvas.height) / rect.height,
+    x: Math.min(Math.max(x, 0), els.drawCanvas.width),
+    y: Math.min(Math.max(y, 0), els.drawCanvas.height),
   };
 }
 
 els.drawCanvas.addEventListener('pointerdown', (e) => {
   if (drawState === null || 'error' in drawState) return;
-  drawCurrent = [drawPoint(e)];
-  els.drawCanvas.setPointerCapture(e.pointerId);
+  if (!e.isPrimary || drawCurrent !== null) return;
+  if (e.pointerType === 'mouse' && e.button !== 0) return;
+  const point = drawPoint(e);
+  if (point === null) return;
+  drawCurrent = [point];
+  drawPointerId = e.pointerId;
+  try {
+    els.drawCanvas.setPointerCapture(e.pointerId);
+  } catch {
+    drawCurrent = null;
+    drawPointerId = null;
+    return;
+  }
   renderDrawing();
 });
 
 els.drawCanvas.addEventListener('pointermove', (e) => {
-  if (drawCurrent === null) return;
+  if (drawCurrent === null || e.pointerId !== drawPointerId) return;
   const point = drawPoint(e);
+  if (point === null) return;
   const last = drawCurrent[drawCurrent.length - 1];
   if (last !== undefined && last.x === point.x && last.y === point.y) return;
   drawCurrent.push(point);
   renderDrawing();
 });
 
-function finishDraw() {
-  if (drawCurrent === null || drawCurrent.length === 0) {
-    drawCurrent = null;
-    return;
-  }
+/**
+ * @param {PointerEvent} e pointer event ending the stroke
+ * @param {boolean} commit true on pointerup, false on pointercancel (discard)
+ */
+function finishDraw(e, commit) {
+  if (drawCurrent === null || e.pointerId !== drawPointerId) return;
   const points = drawCurrent;
   drawCurrent = null;
+  drawPointerId = null;
+  if (!commit || points.length === 0) {
+    renderDrawing();
+    return;
+  }
   if (drawState === null || 'error' in drawState) return;
   const updated = addStroke(drawState, points);
   if ('error' in updated) {
-    els.drawSummary.textContent = 'Drawing unavailable in this browser.';
+    els.drawSummary.textContent = 'Stroke rejected — redraw inside the canvas.';
     renderDrawing();
     return;
   }
@@ -1441,11 +1464,12 @@ function finishDraw() {
   renderDrawing();
 }
 
-els.drawCanvas.addEventListener('pointerup', finishDraw);
-els.drawCanvas.addEventListener('pointercancel', finishDraw);
+els.drawCanvas.addEventListener('pointerup', (e) => finishDraw(e, true));
+els.drawCanvas.addEventListener('pointercancel', (e) => finishDraw(e, false));
 
 els.btnDrawClear.addEventListener('click', () => {
   drawCurrent = null;
+  drawPointerId = null;
   drawState = createCanvas(640, 360);
   els.drawSummary.textContent = drawSummaryText();
   renderDrawing();

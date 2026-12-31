@@ -62,7 +62,11 @@ function isValidCanvas(canvas) {
   if (!Number.isInteger(canvas.width) || canvas.width < 1 || canvas.width > MAX_DIMENSION) return false;
   if (!Number.isInteger(canvas.height) || canvas.height < 1 || canvas.height > MAX_DIMENSION) return false;
   if (!Array.isArray(canvas.strokes)) return false;
-  return canvas.strokes.every((stroke) => isValidStroke(stroke, canvas.width, canvas.height));
+  for (let i = 0; i < canvas.strokes.length; i++) {
+    if (!Object.hasOwn(canvas.strokes, i)) return false;
+    if (!isValidStroke(canvas.strokes[i], canvas.width, canvas.height)) return false;
+  }
+  return true;
 }
 
 /**

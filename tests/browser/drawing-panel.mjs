@@ -55,8 +55,21 @@ try {
         null,
         { timeout: 5000 },
       );
+      // A drag crossing the canvas edge still commits (clamped points).
+      await page.locator('#draw-canvas').scrollIntoViewIfNeeded();
+      const box2 = await page.locator('#draw-canvas').boundingBox();
+      assert.ok(box2 !== null);
+      await page.mouse.move(box2.x + 30, box2.y + 30);
+      await page.mouse.down();
+      await page.mouse.move(box2.x + box2.width + 120, box2.y + box2.height + 80, { steps: 4 });
+      await page.mouse.up();
+      await page.waitForFunction(
+        () => /Strokes: 1 · Points: [2-9]\d*\./.test(document.querySelector('#draw-summary')?.textContent ?? ''),
+        null,
+        { timeout: 5000 },
+      );
       assert.deepEqual(outbound, []);
-      console.log(engine.name(), 'drawing panel deal/draw/simplify/clear flows passed');
+      console.log(engine.name(), 'drawing panel deal/draw/simplify/clear/clamp flows passed');
       await ctx.close();
     } finally {
       await browser.close();
