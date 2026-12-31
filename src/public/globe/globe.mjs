@@ -265,13 +265,19 @@ export async function createGlobe(container, { onSelect }) {
         container.dataset.drawn = JSON.stringify(drawn);
       },
       focusArea(areaId) {
-        move(ANCHORS[areaId] ? { center: ANCHORS[areaId], zoom: AREA_ZOOM[areaId] ?? 4.4 } : homeView(container));
+        try {
+          move(ANCHORS[areaId] ? { center: ANCHORS[areaId], zoom: AREA_ZOOM[areaId] ?? 4.4 } : homeView(container));
+        } catch {}
       },
       zoomBy(step) {
-        move({ zoom: map.getZoom() + step });
+        try {
+          move({ zoom: map.getZoom() + step });
+        } catch {}
       },
       reset() {
-        move({ ...homeView(container), bearing: 0, pitch: 0 });
+        try {
+          move({ ...homeView(container), bearing: 0, pitch: 0 });
+        } catch {}
       },
       hasAnchor: (areaId) => Boolean(ANCHORS[areaId]),
       remove() {

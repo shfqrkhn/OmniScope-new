@@ -1,9 +1,11 @@
-// Shipped globe geometry must be valid GeoJSON by construction: no empty
+// Shipped globe geometry must be crossing-free by construction: no empty
 // MultiPolygons, no consecutive duplicate points, no PROPER self-crossings,
-// holes strictly inside exteriors without touching. Tier-B rings (source-
-// carried touches/repeats, proper-crossing-free) are tolerated where the
-// generator's strict tier cannot be achieved — see tools/generate-globe-geo.mjs.
-// Guards generator drift in CI (the generator itself is not run by tests).
+// holes strictly inside exteriors without touching or nesting. Tier-B rings
+// (source-carried touches/repeats, proper-crossing-free) are tolerated where
+// the generator's strict tier cannot be achieved — shipped geometry is
+// therefore tier-valid, not strictly valid GeoJSON — see
+// tools/generate-globe-geo.mjs. Guards generator drift in CI (the generator
+// itself is not run by tests).
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -92,7 +94,10 @@ function assertHolesValid(rings, label) {
       }
     }
     holes.slice(hi + 1).forEach((other, k) => {
-      assert.ok(!pointInRing(hole[0], other), `${label} hole ${hi} nested inside hole ${hi + 1 + k}`);
+      assert.ok(
+        !pointInRing(hole[0], other) && !pointInRing(other[0], hole),
+        `${label} holes ${hi}/${hi + 1 + k} nested`,
+      );
       for (let i = 0; i < hole.length - 1; i++) {
         for (let j = 0; j < other.length - 1; j++) {
           assert.ok(
@@ -106,7 +111,7 @@ function assertHolesValid(rings, label) {
 }
 
 for (const name of ['countries', 'provinces', 'areas']) {
-  test(`shipped ${name}.json geometry is valid and non-empty`, () => {
+  test(`shipped ${name}.json geometry is crossing-free and non-empty`, () => {
     const fc = JSON.parse(readFileSync(new URL(`../../src/public/globe/${name}.json`, import.meta.url), 'utf8'));
     assert.ok(fc.features.length > 0, `${name}: no features`);
     for (const [fi, f] of fc.features.entries()) {

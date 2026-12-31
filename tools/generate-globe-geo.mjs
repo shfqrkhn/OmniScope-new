@@ -247,8 +247,10 @@ function holeInsideExterior(hole, exterior, keptHoles) {
       if (onSegment(exterior[i], p, exterior[i + 1])) return false;
     }
   }
-  // Island-in-lake (hole inside a kept hole) is invalid nesting, not a hole.
-  return !keptHoles.some((other) => ringsCross(hole, other) || pointInRing(hole[0], other));
+  // Island-in-lake (hole nested either direction) is invalid, not a hole.
+  return !keptHoles.some(
+    (other) => ringsCross(hole, other) || pointInRing(hole[0], other) || pointInRing(other[0], hole),
+  );
 }
 
 function polygonsConflict(aRings, bRings) {
