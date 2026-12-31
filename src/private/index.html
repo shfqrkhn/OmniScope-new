@@ -269,6 +269,19 @@
         <div id="ear-options" class="btn-row"></div>
         <p id="ear-summary" class="meta" role="status" aria-live="polite"></p>
       </div>
+
+      <div class="card">
+        <h3>Tournament bracket (session only)</h3>
+        <p class="meta">Enter entrant names, one per line in seed order, then build the bracket and record each winner. Nothing is uploaded or saved.</p>
+        <label for="bracket-entrants">Entrants (one per line)</label>
+        <textarea id="bracket-entrants" rows="4" autocomplete="off" spellcheck="false"></textarea>
+        <div class="btn-row">
+          <button id="btn-bracket-build" type="button">Build bracket</button>
+        </div>
+        <p id="bracket-summary" class="meta" role="status" aria-live="polite"></p>
+        <p id="bracket-champion" class="meta" role="status" aria-live="polite"></p>
+        <div id="bracket-matches"></div>
+      </div>
     </section>
 
     <section id="view-place" aria-labelledby="h-place" hidden>

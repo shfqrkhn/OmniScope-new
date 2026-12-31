@@ -16,6 +16,7 @@ import { sentenceChunks, tokenizePassage, wordChoiceGame } from '/domain/read-al
 import { dueAt, isDueAt, nextReview, validateReviewState } from '/domain/review-schedule.mjs';
 import { codecTransform } from '/domain/text-codec.mjs';
 import { convertText } from '/domain/text-convert.mjs';
+import { buildBracket, recordResult } from '/domain/tournament.mjs';
 import { convertUnit } from '/domain/unit-convert.mjs';
 import { commitStagedRestore, encryptPrivateExport, stageEncryptedRestore } from '/lib/crypto-backup.mjs';
 import { BUNDLED_LESSONS } from '/lib/lessons.mjs';
@@ -67,6 +68,7 @@ let readGameAnswer = null;
 let earQuestion = null;
 let earSeed = 100;
 let earAudioCtx = null;
+let bracketState = null;
 let importedAuthorityRaw = null;
 let importedManifestRaw = null;
 let importedBundleRaw = null;
@@ -281,6 +283,11 @@ const els = {
   btnEarNew: /** @type {HTMLButtonElement} */ (document.getElementById('btn-ear-new')),
   btnEarPlay: /** @type {HTMLButtonElement} */ (document.getElementById('btn-ear-play')),
   earSummary: document.getElementById('ear-summary'),
+  bracketEntrants: /** @type {HTMLTextAreaElement} */ (document.getElementById('bracket-entrants')),
+  btnBracketBuild: /** @type {HTMLButtonElement} */ (document.getElementById('btn-bracket-build')),
+  bracketSummary: document.getElementById('bracket-summary'),
+  bracketChampion: document.getElementById('bracket-champion'),
+  bracketMatches: document.getElementById('bracket-matches'),
   btnRankStart: /** @type {HTMLButtonElement} */ (document.getElementById('btn-rank-start')),
   btnRankA: /** @type {HTMLButtonElement} */ (document.getElementById('btn-rank-a')),
   btnRankB: /** @type {HTMLButtonElement} */ (document.getElementById('btn-rank-b')),
@@ -594,6 +601,11 @@ function clearTransientInputs() {
   els.earPrompt.textContent = '';
   els.earOptions.replaceChildren();
   els.earSummary.textContent = '';
+  bracketState = null;
+  els.bracketEntrants.value = '';
+  els.bracketSummary.textContent = '';
+  els.bracketChampion.textContent = '';
+  els.bracketMatches.replaceChildren();
   try {
     globalThis.speechSynthesis?.cancel();
   } catch {
@@ -1206,6 +1218,69 @@ els.btnEarPlay.addEventListener('click', () => {
   } catch {
     els.earSummary.textContent = 'Audio unavailable in this browser.';
   }
+});
+
+function renderBracket() {
+  els.bracketMatches.replaceChildren();
+  if (bracketState === null || 'error' in bracketState) return;
+  for (let round = 1; round <= bracketState.rounds; round++) {
+    const heading = document.createElement('h4');
+    heading.textContent = `Round ${round}`;
+    els.bracketMatches.appendChild(heading);
+    const list = document.createElement('ul');
+    for (const match of bracketState.matches.filter((m) => m.round === round)) {
+      const item = document.createElement('li');
+      item.dataset.matchId = match.id;
+      const label = document.createElement('span');
+      label.textContent = `${match.id}: ${match.entrants[0] ?? '—'} vs ${match.entrants[1] ?? '—'}`;
+      item.appendChild(label);
+      if (match.winner !== null) {
+        const note = document.createElement('span');
+        note.textContent = ` Winner: ${match.winner}`;
+        item.appendChild(note);
+      } else {
+        for (const entrant of match.entrants) {
+          if (entrant === null) continue;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.textContent = entrant;
+          btn.addEventListener('click', () => {
+            if (bracketState === null || 'error' in bracketState) return;
+            const updated = recordResult(bracketState, match.id, entrant);
+            if ('error' in updated) {
+              els.bracketSummary.textContent = 'Bracket unavailable for these entrants.';
+              return;
+            }
+            bracketState = updated;
+            els.bracketChampion.textContent = updated.champion === null ? '' : `Champion: ${updated.champion}.`;
+            renderBracket();
+          });
+          item.appendChild(btn);
+        }
+      }
+      list.appendChild(item);
+    }
+    els.bracketMatches.appendChild(list);
+  }
+}
+
+els.btnBracketBuild.addEventListener('click', () => {
+  const names = els.bracketEntrants.value
+    .split(/\r\n|\r|\n/)
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0);
+  const built = buildBracket(names);
+  if ('error' in built) {
+    bracketState = null;
+    els.bracketSummary.textContent = 'Bracket unavailable for these entrants.';
+    els.bracketChampion.textContent = '';
+    renderBracket();
+    return;
+  }
+  bracketState = built;
+  els.bracketSummary.textContent = `Bracket size ${built.size} · ${built.rounds} rounds · ${built.entrants.length} entrants.`;
+  els.bracketChampion.textContent = '';
+  renderBracket();
 });
 
 els.btnInspectProvenance.addEventListener('click', async () => {

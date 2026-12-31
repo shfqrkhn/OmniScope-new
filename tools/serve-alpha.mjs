@@ -144,6 +144,7 @@ export function createAlphaServers({
     ['/domain/unit-convert.mjs', resolve(rootDir, 'src/domain/unit-convert.mjs')],
     ['/domain/text-codec.mjs', resolve(rootDir, 'src/domain/text-codec.mjs')],
     ['/domain/ear-drills.mjs', resolve(rootDir, 'src/domain/ear-drills.mjs')],
+    ['/domain/tournament.mjs', resolve(rootDir, 'src/domain/tournament.mjs')],
     ['/schema3/jcs.mjs', resolve(rootDir, 'src/schema3/jcs.mjs')],
     ['/schema3/validate-core.mjs', resolve(rootDir, 'src/schema3/validate-core.mjs')],
     ['/schema3/web-verify.mjs', resolve(rootDir, 'src/schema3/web-verify.mjs')],
