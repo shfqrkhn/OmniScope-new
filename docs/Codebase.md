@@ -44,6 +44,7 @@ Focused suites: `npm run test:p1` (selection), `test:p2` (schema3+client+publish
 | Path | Responsibility | Key tests |
 |---|---|---|
 | `src/domain/selection.mjs` | Pure deterministic World/Place/Disputed selector (P1 oracle) plus additive P2 `selectForecasts` lane (current-window confirmed forecasts returning representative report ids) over the shared `prepareSelection` core; revision resolution before filters; no I/O, time, storage, or randomness | `tests/domain/selection.test.mjs` |
+| `src/domain/decision-rank.mjs` | Pure pairwise ranking for Decision options (P3 core): deterministic pair schedule + win-tally ranking (wins desc, input order ties); not shipped to dist until the private UI slice wires it | `tests/domain/decision-rank.test.mjs` |
 | `src/schema3/jcs.mjs` | RFC 8785 JCS canonicalization + strict JSON parse (dup-key/control rejection, caps) | `tests/schema3/` |
 | `src/schema3/authority.mjs` | Ed25519 keygen/sign/verify for `AuthorityStatement`; freshness + skew guard post-signature | `tests/schema3/` |
 | `src/schema3/web-verify.mjs` | Browser Web Crypto verifier (must match Node signer byte-for-byte) | `tests/schema3/` + hygiene crypto control |
