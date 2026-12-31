@@ -10,6 +10,7 @@ lockDownPrivateNetwork(globalThis);
 import { parseSeriesCsv, scaleSeries, summarizeSeries } from '/domain/chart-series.mjs';
 import { answerStudyCheck, startStudy } from '/domain/concept-checks.mjs';
 import { pairwiseSchedule, rankOptions } from '/domain/decision-rank.mjs';
+import { addStroke, createCanvas, simplifyStroke } from '/domain/drawing.mjs';
 import { answerInterval, intervalQuestion } from '/domain/ear-drills.mjs';
 import { gradeQuiz, prepareQuiz } from '/domain/exam-quiz.mjs';
 import { createLightsOut, isSolved, pressLight } from '/domain/lights-out.mjs';
@@ -74,6 +75,8 @@ let lightsBoard = null;
 let lightsSize = 3;
 let lightsMoves = 0;
 let lightsSeed = 100;
+let drawState = createCanvas(640, 360);
+let drawCurrent = null;
 let importedAuthorityRaw = null;
 let importedManifestRaw = null;
 let importedBundleRaw = null;
@@ -296,6 +299,10 @@ const els = {
   btnLightsNew: /** @type {HTMLButtonElement} */ (document.getElementById('btn-lights-new')),
   lightsSummary: document.getElementById('lights-summary'),
   lightsBoard: document.getElementById('lights-board'),
+  drawCanvas: /** @type {HTMLCanvasElement} */ (document.getElementById('draw-canvas')),
+  btnDrawClear: /** @type {HTMLButtonElement} */ (document.getElementById('btn-draw-clear')),
+  btnDrawSimplify: /** @type {HTMLButtonElement} */ (document.getElementById('btn-draw-simplify')),
+  drawSummary: document.getElementById('draw-summary'),
   btnRankStart: /** @type {HTMLButtonElement} */ (document.getElementById('btn-rank-start')),
   btnRankA: /** @type {HTMLButtonElement} */ (document.getElementById('btn-rank-a')),
   btnRankB: /** @type {HTMLButtonElement} */ (document.getElementById('btn-rank-b')),
@@ -620,6 +627,10 @@ function clearTransientInputs() {
   lightsSeed = 100;
   els.lightsSummary.textContent = '';
   els.lightsBoard.replaceChildren();
+  drawCurrent = null;
+  drawState = createCanvas(640, 360);
+  els.drawSummary.textContent = drawSummaryText();
+  renderDrawing();
   try {
     globalThis.speechSynthesis?.cancel();
   } catch {
@@ -1353,6 +1364,111 @@ els.btnLightsNew.addEventListener('click', () => {
   lightsMoves = 0;
   els.lightsSummary.textContent = 'Moves: 0.';
   renderLights();
+});
+
+function drawSummaryText() {
+  if (drawState === null || 'error' in drawState) return 'Drawing unavailable in this browser.';
+  const points = drawState.strokes.reduce((n, s) => n + s.points.length, 0);
+  return `Strokes: ${drawState.strokes.length} · Points: ${points}.`;
+}
+
+function renderDrawing() {
+  const ctx = els.drawCanvas.getContext('2d');
+  if (ctx === null) return;
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, els.drawCanvas.width, els.drawCanvas.height);
+  ctx.strokeStyle = '#1a1a1a';
+  ctx.lineWidth = 3;
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  const strokes = drawState === null || 'error' in drawState ? [] : drawState.strokes;
+  const all = drawCurrent !== null && drawCurrent.length > 0 ? [...strokes, { points: drawCurrent }] : strokes;
+  for (const stroke of all) {
+    ctx.beginPath();
+    stroke.points.forEach((p, i) => {
+      if (i === 0) ctx.moveTo(p.x, p.y);
+      else ctx.lineTo(p.x, p.y);
+    });
+    if (stroke.points.length === 1) ctx.lineTo(stroke.points[0].x, stroke.points[0].y);
+    ctx.stroke();
+  }
+}
+
+/**
+ * @param {PointerEvent} e pointer event on the canvas
+ * @returns {{x: number, y: number}} canvas-space coordinates
+ */
+function drawPoint(e) {
+  const rect = els.drawCanvas.getBoundingClientRect();
+  return {
+    x: ((e.clientX - rect.left) * els.drawCanvas.width) / rect.width,
+    y: ((e.clientY - rect.top) * els.drawCanvas.height) / rect.height,
+  };
+}
+
+els.drawCanvas.addEventListener('pointerdown', (e) => {
+  if (drawState === null || 'error' in drawState) return;
+  drawCurrent = [drawPoint(e)];
+  els.drawCanvas.setPointerCapture(e.pointerId);
+  renderDrawing();
+});
+
+els.drawCanvas.addEventListener('pointermove', (e) => {
+  if (drawCurrent === null) return;
+  const point = drawPoint(e);
+  const last = drawCurrent[drawCurrent.length - 1];
+  if (last !== undefined && last.x === point.x && last.y === point.y) return;
+  drawCurrent.push(point);
+  renderDrawing();
+});
+
+function finishDraw() {
+  if (drawCurrent === null || drawCurrent.length === 0) {
+    drawCurrent = null;
+    return;
+  }
+  const points = drawCurrent;
+  drawCurrent = null;
+  if (drawState === null || 'error' in drawState) return;
+  const updated = addStroke(drawState, points);
+  if ('error' in updated) {
+    els.drawSummary.textContent = 'Drawing unavailable in this browser.';
+    renderDrawing();
+    return;
+  }
+  drawState = updated;
+  els.drawSummary.textContent = drawSummaryText();
+  renderDrawing();
+}
+
+els.drawCanvas.addEventListener('pointerup', finishDraw);
+els.drawCanvas.addEventListener('pointercancel', finishDraw);
+
+els.btnDrawClear.addEventListener('click', () => {
+  drawCurrent = null;
+  drawState = createCanvas(640, 360);
+  els.drawSummary.textContent = drawSummaryText();
+  renderDrawing();
+});
+
+els.btnDrawSimplify.addEventListener('click', () => {
+  if (drawState === null || 'error' in drawState) {
+    els.drawSummary.textContent = 'Drawing unavailable in this browser.';
+    return;
+  }
+  /** @type {Array<{points: Array<{x: number, y: number}>}>} */
+  const strokes = [];
+  for (const stroke of drawState.strokes) {
+    const simplified = simplifyStroke(stroke, 2);
+    if ('error' in simplified) {
+      els.drawSummary.textContent = 'Drawing unavailable in this browser.';
+      return;
+    }
+    strokes.push(simplified);
+  }
+  drawState = { ...drawState, strokes };
+  els.drawSummary.textContent = drawSummaryText();
+  renderDrawing();
 });
 
 els.btnInspectProvenance.addEventListener('click', async () => {

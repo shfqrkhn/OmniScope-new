@@ -130,6 +130,13 @@
     line-height: 1.4;
   }
 
+  #draw-canvas {
+    background: #ffffff;
+    border: 1px solid var(--border);
+    max-width: 100%;
+    touch-action: none;
+  }
+
   .verbatim {
     white-space: pre-wrap;
     background: #ffffff;

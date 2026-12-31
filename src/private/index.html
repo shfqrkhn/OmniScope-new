@@ -292,6 +292,17 @@
         <p id="lights-summary" class="meta" role="status" aria-live="polite"></p>
         <div id="lights-board" role="group" aria-label="Lights Out board"></div>
       </div>
+
+      <div class="card">
+        <h3>Drawing canvas (session only)</h3>
+        <p class="meta">Draw with a mouse, touch, or stylus. Strokes stay on this device; the summary below is the text equivalent of the drawing.</p>
+        <canvas id="draw-canvas" width="640" height="360" role="img" aria-label="Drawing canvas"></canvas>
+        <div class="btn-row">
+          <button id="btn-draw-clear" type="button">Clear</button>
+          <button id="btn-draw-simplify" type="button">Simplify strokes</button>
+        </div>
+        <p id="draw-summary" class="meta" role="status" aria-live="polite">Strokes: 0 · Points: 0.</p>
+      </div>
     </section>
 
     <section id="view-place" aria-labelledby="h-place" hidden>
