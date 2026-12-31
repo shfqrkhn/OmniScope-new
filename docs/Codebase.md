@@ -24,7 +24,7 @@ Companion to `docs/MPES.md` (spec = intent; this file = as-built behavior). A co
 | Typecheck (TS 7 checkJs, no emit) | `npm run typecheck` | exit 0 |
 | Mutation gate (Stryker, core modules ≥85%) | `npm run test:mutation` | score ≥85% or honest `NOT_RUN`/`STALE` in receipt |
 | Browser QA (Chromium + WebKit) | `npm run test:browser` | axe 0 violations; offline SW reload; R08 equivalence; P4 suspension; practice flow |
-| Lighthouse CWV/INP + viewports + pseudo-l10n + chaos | `npm run test:lighthouse` | Recorded vs ≥90 target; Perf 90–99 on diagnosis runs at the goal freeze (MPES §9; binding per-freeze values in receipt) — misses report, never block alpha |
+| Lighthouse CWV/INP + viewports + pseudo-l10n + chaos | `npm run test:lighthouse` | Recorded vs ≥90 target; Perf ≥90 on diagnosis runs at the goal freeze (MPES §9; binding per-freeze values in receipt) — misses report, never block alpha |
 | Build release (`dist/public-site`, `dist/private-site`) | `npm run build:release` | Deterministic dual-origin trees with `_headers`/`vercel.json` |
 | Release hygiene + provenance + negative controls | `npm run verify:release-hygiene` | `ok: true`, controls 5/5; budget warnings non-blocking |
 | Regenerate provenance after any `src/` edit | `node tools/verify-release-hygiene.mjs --update-provenance` | `assets/PROVENANCE.csv` SHAs match shipped sources |
@@ -89,6 +89,6 @@ Focused suites: `npm run test:p1` (selection), `test:p2` (schema3+client+publish
 ## 7. Known gaps (as-built truth, mirrored in MPES §9/§11)
 
 - `PERSIST_PRIVATE=false`: private saving/export off pending real-device P5 audit; session-only semantics are intentional, not a bug.
-- Globe gzip in target (<900 KiB since the 110m/simplified rebuild; binding bytes in receipt); Lighthouse Perf 90–99 on diagnosis runs at the goal freeze vs ≥90 target. Binding values per freeze live in the receipt; perf gate status is the receipt's `publicReleaseStatus`, never prose.
+- Globe gzip in target (<900 KiB since the 110m/simplified rebuild; binding bytes in receipt); Lighthouse Perf ≥90 on diagnosis runs at the goal freeze. Binding values per freeze live in the receipt; perf gate status is the receipt's `publicReleaseStatus`, never prose.
 - Receipt binds per freeze (`overallStatus` alpha + `publicReleaseStatus` perf gate) — see `tmp/release-receipt-web.json` (gitignored) for the current binding artifact; prose never overrides it.
 - Physical-device, screen-reader, proxy-capture, and usefulness-trial evidence: `NOT_RUN`/`BLOCKED` (device checklist). Headless results never substitute.

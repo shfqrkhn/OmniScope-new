@@ -110,6 +110,25 @@ function assertHolesValid(rings, label) {
   });
 }
 
+function polygonsConflict(aRings, bRings) {
+  const [aExt, ...aHoles] = aRings;
+  const [bExt, ...bHoles] = bRings;
+  const touch = (r1, r2) => {
+    for (let i = 0; i < r1.length - 1; i++)
+      for (let j = 0; j < r2.length - 1; j++) if (segTouch(r1[i], r1[i + 1], r2[j], r2[j + 1])) return true;
+    return false;
+  };
+  if (touch(aExt, bExt)) return true;
+  const bInAHole = aHoles.some((h) => pointInRing(bExt[0], h));
+  if (pointInRing(bExt[0], aExt) && !bInAHole) return true;
+  const aInBHole = bHoles.some((h) => pointInRing(aExt[0], h));
+  if (pointInRing(aExt[0], bExt) && !aInBHole) return true;
+  for (const h of aHoles) if (touch(h, bExt)) return true;
+  for (const h of bHoles) if (touch(h, aExt)) return true;
+  for (const h1 of aHoles) for (const h2 of bHoles) if (touch(h1, h2)) return true;
+  return false;
+}
+
 for (const name of ['countries', 'provinces', 'areas']) {
   test(`shipped ${name}.json geometry is crossing-free and non-empty`, () => {
     const fc = JSON.parse(readFileSync(new URL(`../../src/public/globe/${name}.json`, import.meta.url), 'utf8'));
@@ -121,6 +140,14 @@ for (const name of ['countries', 'provinces', 'areas']) {
         assert.ok(rings.length > 0, `${name} feature ${fi} poly ${pi}: no rings`);
         rings.forEach((ring, ri) => checkRing(ring, `${name} f${fi} p${pi} r${ri}`));
         assertHolesValid(rings, `${name} f${fi} p${pi}`);
+      }
+      for (let a = 0; a < f.geometry.coordinates.length; a++) {
+        for (let b = a + 1; b < f.geometry.coordinates.length; b++) {
+          assert.ok(
+            !polygonsConflict(f.geometry.coordinates[a], f.geometry.coordinates[b]),
+            `${name} f${fi}: polygons ${a}/${b} conflict`,
+          );
+        }
       }
     }
   });

@@ -291,6 +291,7 @@ const multiPolygon = (geometry, epsilon = 0) => {
   // droppedExteriors lets callers retry/throw instead of silently amputating.
   let droppedExteriors = 0;
   let droppedPolygons = 0;
+  let droppedHoles = 0;
   const built = source
     .map((rings) => {
       const finished = rings.map((r) => finishRing(r, epsilon));
@@ -302,6 +303,7 @@ const multiPolygon = (geometry, epsilon = 0) => {
       const holes = [];
       for (const hole of finished.slice(1)) {
         if (hole && holeInsideExterior(hole, exterior, holes)) holes.push(hole);
+        else droppedHoles++;
       }
       return [exterior, ...holes];
     })
@@ -316,7 +318,7 @@ const multiPolygon = (geometry, epsilon = 0) => {
     }
     coordinates.push(rings);
   }
-  return { geometry: { type: 'MultiPolygon', coordinates }, droppedExteriors, droppedPolygons };
+  return { geometry: { type: 'MultiPolygon', coordinates }, droppedExteriors, droppedPolygons, droppedHoles };
 };
 
 let country50ByName = null;
@@ -328,31 +330,61 @@ function country50Feature(name) {
   return country50ByName.get(name);
 }
 const shape = (geometry, properties = {}) => ({ type: 'Feature', properties, geometry });
+
+// Largest-part label point, guaranteed inside the exterior and outside its
+// holes (grid search fallback when the centroid lands in a bay/hole).
+function labelPointFor(geometry) {
+  let best = null;
+  for (const rings of geometry.coordinates) {
+    const stats = ringStats(rings[0]);
+    if (stats && (!best || stats.area > best.area)) best = { ...stats, rings };
+  }
+  if (!best) return null;
+  const insideSomeHole = (pt) => best.rings.slice(1).some((h) => pointInRing(pt, h));
+  if (pointInRing(best.at, best.rings[0]) && !insideSomeHole(best.at)) return best;
+  const ext = best.rings[0];
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  for (const [x, y] of ext) {
+    minX = Math.min(minX, x);
+    maxX = Math.max(maxX, x);
+    minY = Math.min(minY, y);
+    maxY = Math.max(maxY, y);
+  }
+  const STEPS = 48;
+  for (let row = 0; row < STEPS; row++) {
+    for (let col = 0; col < STEPS; col++) {
+      const pt = [minX + ((maxX - minX) * (col + 0.5)) / STEPS, minY + ((maxY - minY) * (row + 0.5)) / STEPS];
+      if (pointInRing(pt, ext) && !insideSomeHole(pt)) return { area: best.area, at: pt };
+    }
+  }
+  return best;
+}
 const areas = [];
 for (const f of feature(topology, topology.objects.countries).features) {
-  let { geometry, droppedExteriors, droppedPolygons } = multiPolygon(f.geometry);
-  if (droppedExteriors > 0 || droppedPolygons > 0 || geometry.coordinates.length === 0) {
+  let { geometry, droppedExteriors, droppedPolygons, droppedHoles } = multiPolygon(f.geometry);
+  if (droppedExteriors > 0 || droppedPolygons > 0 || droppedHoles > 0 || geometry.coordinates.length === 0) {
     const alt = country50Feature(f.properties.name);
     if (alt) {
       const fb = multiPolygon(alt.geometry, 0.02);
       geometry = fb.geometry;
       droppedExteriors = fb.droppedExteriors;
       droppedPolygons = fb.droppedPolygons;
+      droppedHoles = fb.droppedHoles;
     }
   }
-  if (droppedExteriors > 0 || droppedPolygons > 0 || geometry.coordinates.length === 0) {
+  if (droppedExteriors > 0 || droppedPolygons > 0 || droppedHoles > 0 || geometry.coordinates.length === 0) {
     throw new Error(
-      `Invalid country geometry (dropped exteriors: ${droppedExteriors}, polygons: ${droppedPolygons}): ${f.properties.name}`,
+      `Invalid country geometry (dropped exteriors: ${droppedExteriors}, polygons: ${droppedPolygons}, holes: ${droppedHoles}): ${f.properties.name}`,
     );
   }
   countries.push(shape(geometry));
   for (const [areaId, name] of Object.entries(COUNTRY_AREAS)) {
     if (f.properties.name === name) areas.push(shape(geometry, { areaId }));
   }
-  const best = geometry.coordinates
-    .map((p) => ringStats(p[0]))
-    .filter(Boolean)
-    .sort((a, b) => b.area - a.area)[0];
+  const best = labelPointFor(geometry);
   if (!best) continue;
   const rank = best.area > 600 ? 1 : best.area > 60 ? 2 : 3;
   labels.push({
@@ -365,18 +397,21 @@ for (const f of feature(topology, topology.objects.countries).features) {
 const provinces = [];
 const droppedProvinces = [];
 for (const f of await naturalEarth('ne_50m_admin_1_states_provinces')) {
-  const { geometry, droppedExteriors, droppedPolygons } = multiPolygon(f.geometry, 0.04);
+  const { geometry, droppedExteriors, droppedPolygons, droppedHoles } = multiPolygon(f.geometry, 0.04);
   const requiredProvince = Object.values(PROVINCE_AREAS).includes(f.properties.iso_3166_2);
-  if (requiredProvince && (droppedExteriors > 0 || droppedPolygons > 0 || geometry.coordinates.length === 0)) {
+  if (
+    requiredProvince &&
+    (droppedExteriors > 0 || droppedPolygons > 0 || droppedHoles > 0 || geometry.coordinates.length === 0)
+  ) {
     throw new Error(
-      `Invalid required province geometry (dropped exteriors: ${droppedExteriors}, polygons: ${droppedPolygons}): ${f.properties.name ?? f.properties.iso_3166_2}`,
+      `Invalid required province geometry (dropped exteriors: ${droppedExteriors}, polygons: ${droppedPolygons}, holes: ${droppedHoles}): ${f.properties.name ?? f.properties.iso_3166_2}`,
     );
   }
   if (geometry.coordinates.length === 0) {
     droppedProvinces.push(f.properties.name ?? f.properties.iso_3166_2);
     continue;
   }
-  if (droppedExteriors > 0 || droppedPolygons > 0) {
+  if (droppedExteriors > 0 || droppedPolygons > 0 || droppedHoles > 0) {
     droppedProvinces.push(f.properties.name ?? f.properties.iso_3166_2);
   }
   provinces.push(shape(geometry));
