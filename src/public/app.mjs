@@ -99,8 +99,13 @@ const GENERATION_RE = /^[0-9a-f]{32}$/;
 // after window load settles so its parse cost never blocks first briefing.
 // Assets are uniform SW-precached shell files; fetching is unchanged.
 let globeScheduled = false;
+let globeRetryPending = false;
 function scheduleGlobe() {
-  if (globeStarted || globeScheduled) return;
+  if (globeStarted) {
+    globeRetryPending = true;
+    return;
+  }
+  if (globeScheduled) return;
   globeScheduled = true;
   const kick = () => {
     globalThis.setTimeout(() => {
@@ -132,6 +137,10 @@ async function startGlobe() {
     globe = null;
     globeStarted = false;
     globeScheduled = false;
+    if (globeRetryPending) {
+      globeRetryPending = false;
+      scheduleGlobe();
+    }
     els.stage.dataset.state = 'unavailable';
     els.globeNote.textContent = '3D globe unavailable on this device — the list below has everything.';
     console.warn('Globe unavailable:', err);

@@ -6,16 +6,30 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
+const bi = (v) => BigInt(Math.round(v * 1_000_000));
 const orient = (a, b, c) => {
-  const v = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
-  return v > 0 ? 1 : v < 0 ? -1 : 0;
+  const cross = (bi(b[0]) - bi(a[0])) * (bi(c[1]) - bi(a[1])) - (bi(b[1]) - bi(a[1])) * (bi(c[0]) - bi(a[0]));
+  return cross > 0n ? 1 : cross < 0n ? -1 : 0;
 };
-const onSegment = (a, b, c) =>
-  orient(a, b, c) === 0 &&
-  b[0] >= Math.min(a[0], c[0]) &&
-  b[0] <= Math.max(a[0], c[0]) &&
-  b[1] >= Math.min(a[1], c[1]) &&
-  b[1] <= Math.max(a[1], c[1]);
+const onSegment = (a, b, c) => {
+  if (orient(a, b, c) !== 0) return false;
+  const bx = bi(b[0]);
+  const by = bi(b[1]);
+  const minX = bi(a[0]) < bi(c[0]) ? bi(a[0]) : bi(c[0]);
+  const maxX = bi(a[0]) > bi(c[0]) ? bi(a[0]) : bi(c[0]);
+  const minY = bi(a[1]) < bi(c[1]) ? bi(a[1]) : bi(c[1]);
+  const maxY = bi(a[1]) > bi(c[1]) ? bi(a[1]) : bi(c[1]);
+  return bx >= minX && bx <= maxX && by >= minY && by <= maxY;
+};
+const pointInRing = (pt, ring) => {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i];
+    const [xj, yj] = ring[j];
+    if (yi > pt[1] !== yj > pt[1] && pt[0] < ((xj - xi) * (pt[1] - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+};
 const segTouch = (p1, p2, p3, p4) => {
   const o1 = orient(p1, p2, p3);
   const o2 = orient(p1, p2, p4);
@@ -47,6 +61,46 @@ function checkRing(ring, label) {
       assert.ok(!segTouch(ring[i], ring[i + 1], ring[j], ring[j + 1]), `${label}: segments ${i}/${j} touch or cross`);
     }
   }
+  const open = ring.slice(0, -1);
+  for (let i = 0; i < open.length; i++) {
+    const a = open[i];
+    const b = open[(i + 1) % open.length];
+    const c = open[(i + 2) % open.length];
+    assert.ok(
+      !(orient(a, b, c) === 0 && onSegment(a, c, b) && !(c[0] === b[0] && c[1] === b[1])),
+      `${label}: collinear reversal spike at ${i}`,
+    );
+  }
+}
+
+function assertHolesValid(rings, label) {
+  const [exterior, ...holes] = rings;
+  holes.forEach((hole, hi) => {
+    assert.ok(pointInRing(hole[0], exterior), `${label} hole ${hi}: first vertex outside exterior`);
+    for (const p of hole) {
+      for (let i = 0; i < exterior.length - 1; i++) {
+        assert.ok(!onSegment(exterior[i], p, exterior[i + 1]), `${label} hole ${hi}: vertex on exterior`);
+      }
+    }
+    for (let i = 0; i < hole.length - 1; i++) {
+      for (let j = 0; j < exterior.length - 1; j++) {
+        assert.ok(
+          !segTouch(hole[i], hole[i + 1], exterior[j], exterior[j + 1]),
+          `${label} hole ${hi} touches exterior`,
+        );
+      }
+    }
+    holes.slice(hi + 1).forEach((other, k) => {
+      for (let i = 0; i < hole.length - 1; i++) {
+        for (let j = 0; j < other.length - 1; j++) {
+          assert.ok(
+            !segTouch(hole[i], hole[i + 1], other[j], other[j + 1]),
+            `${label} holes ${hi}/${hi + 1 + k} touch`,
+          );
+        }
+      }
+    });
+  });
 }
 
 for (const name of ['countries', 'provinces', 'areas']) {
@@ -59,6 +113,7 @@ for (const name of ['countries', 'provinces', 'areas']) {
       for (const [pi, rings] of f.geometry.coordinates.entries()) {
         assert.ok(rings.length > 0, `${name} feature ${fi} poly ${pi}: no rings`);
         rings.forEach((ring, ri) => checkRing(ring, `${name} f${fi} p${pi} r${ri}`));
+        assertHolesValid(rings, `${name} f${fi} p${pi}`);
       }
     }
   });

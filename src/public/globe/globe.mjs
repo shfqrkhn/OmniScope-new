@@ -204,29 +204,31 @@ export async function createGlobe(container, { onSelect }) {
   const maplibre = await import('/vendor/maplibre-gl.mjs');
   maplibre.setWorkerUrl('/vendor/maplibre-gl-worker.mjs');
   const shapes = await (await fetch(asset('areas'), { credentials: 'omit', referrerPolicy: 'no-referrer' })).json();
-  const map = new maplibre.Map({
-    container,
-    style: style(),
-    ...homeView(container),
-    attributionControl: false,
-    fadeDuration: 0,
-    maxZoom: 7,
-    pitchWithRotate: false,
-    canvasContextAttributes: { antialias: true },
-    pixelRatio: Math.min(globalThis.devicePixelRatio || 1, 2),
-  });
+  let map;
   try {
+    map = new maplibre.Map({
+      container,
+      style: style(),
+      ...homeView(container),
+      attributionControl: false,
+      fadeDuration: 0,
+      maxZoom: 7,
+      pitchWithRotate: false,
+      canvasContextAttributes: { antialias: true },
+      pixelRatio: Math.min(globalThis.devicePixelRatio || 1, 2),
+    });
     await new Promise((done, fail) => {
       map.once('load', done);
       map.once('error', (e) => fail(e.error));
     });
+    map.getCanvas().setAttribute('aria-label', '3D globe. Arrow keys rotate, plus and minus zoom.');
   } catch (err) {
     try {
-      map.remove();
+      if (map) map.remove();
+      else while (container.firstChild) container.firstChild.remove();
     } catch {}
     throw err;
   }
-  map.getCanvas().setAttribute('aria-label', '3D globe. Arrow keys rotate, plus and minus zoom.');
 
   // One handler for both kinds of drawing: a point wins over the shapes under it.
   const drawn = (point) => map.queryRenderedFeatures(point, { layers: ['event-dot', 'event-area'] });

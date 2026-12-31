@@ -108,11 +108,11 @@ function simplifyRing(ring, epsilon) {
 }
 
 function segIntersect(p1, p2, p3, p4) {
-  const d1 = (p4[0] - p3[0]) * (p1[1] - p3[1]) - (p4[1] - p3[1]) * (p1[0] - p3[0]);
-  const d2 = (p4[0] - p3[0]) * (p2[1] - p3[1]) - (p4[1] - p3[1]) * (p2[0] - p3[0]);
-  const d3 = (p2[0] - p1[0]) * (p3[1] - p1[1]) - (p2[1] - p1[1]) * (p3[0] - p1[0]);
-  const d4 = (p2[0] - p1[0]) * (p4[1] - p1[1]) - (p2[1] - p1[1]) * (p4[0] - p1[0]);
-  return ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0));
+  const o1 = orient(p1, p2, p3);
+  const o2 = orient(p1, p2, p4);
+  const o3 = orient(p3, p4, p1);
+  const o4 = orient(p3, p4, p2);
+  return o1 !== 0 && o2 !== 0 && o3 !== 0 && o4 !== 0 && o1 !== o2 && o3 !== o4;
 }
 
 function hasSelfIntersection(ring) {
@@ -137,20 +137,26 @@ function dedupeRing(ring) {
   return out;
 }
 
+// Exact scaled-integer orientation (BigInt): float cross-products mis-sign
+// decimal-collinear touches. Coordinates here are <=360deg at <=6dp sources.
+const SCALE_BI = 1_000_000n;
+const bi = (v) => BigInt(Math.round(v * 1_000_000));
+
 function orient(a, b, c) {
-  const v = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
-  return v > 0 ? 1 : v < 0 ? -1 : 0;
+  const cross = (bi(b[0]) - bi(a[0])) * (bi(c[1]) - bi(a[1])) - (bi(b[1]) - bi(a[1])) * (bi(c[0]) - bi(a[0]));
+  return cross > 0n ? 1 : cross < 0n ? -1 : 0;
 }
 
 function onSegment(a, b, c) {
-  // b collinear with a-c: within bounding box (inclusive)
-  return (
-    orient(a, b, c) === 0 &&
-    b[0] >= Math.min(a[0], c[0]) &&
-    b[0] <= Math.max(a[0], c[0]) &&
-    b[1] >= Math.min(a[1], c[1]) &&
-    b[1] <= Math.max(a[1], c[1])
-  );
+  // b collinear with a-c: within bounding box (inclusive), exact scaled ints
+  if (orient(a, b, c) !== 0) return false;
+  const bx = bi(b[0]);
+  const by = bi(b[1]);
+  const minX = bi(a[0]) < bi(c[0]) ? bi(a[0]) : bi(c[0]);
+  const maxX = bi(a[0]) > bi(c[0]) ? bi(a[0]) : bi(c[0]);
+  const minY = bi(a[1]) < bi(c[1]) ? bi(a[1]) : bi(c[1]);
+  const maxY = bi(a[1]) > bi(c[1]) ? bi(a[1]) : bi(c[1]);
+  return bx >= minX && bx <= maxX && by >= minY && by <= maxY;
 }
 
 function segmentsTouch(p1, p2, p3, p4) {
@@ -185,6 +191,15 @@ function validRingCandidate(ring) {
       if (segmentsTouch(deduped[i], deduped[i + 1], deduped[j], deduped[j + 1])) return null;
     }
   }
+  // Collinear reversal spikes (A-B-C with C back along A-B) are invalid even
+  // though adjacent segments legitimately share B.
+  const open = deduped.slice(0, -1);
+  for (let i = 0; i < open.length; i++) {
+    const a = open[i];
+    const b = open[(i + 1) % open.length];
+    const c = open[(i + 2) % open.length];
+    if (orient(a, b, c) === 0 && onSegment(a, c, b) && !(c[0] === b[0] && c[1] === b[1])) return null;
+  }
   return deduped;
 }
 
@@ -202,12 +217,24 @@ function finishRing(ring, epsilon) {
 }
 
 function ringsCross(a, b) {
+  // Inclusive touch (crossing OR endpoint-on-segment), exact orientation.
   for (let i = 0; i < a.length - 1; i++) {
     for (let j = 0; j < b.length - 1; j++) {
-      if (segIntersect(a[i], a[i + 1], b[j], b[j + 1])) return true;
+      if (segmentsTouch(a[i], a[i + 1], b[j], b[j + 1])) return true;
     }
   }
   return false;
+}
+
+function holeInsideExterior(hole, exterior, keptHoles) {
+  if (!pointInRing(hole[0], exterior)) return false;
+  if (ringsCross(hole, exterior)) return false;
+  for (const p of hole) {
+    for (let i = 0; i < exterior.length - 1; i++) {
+      if (onSegment(exterior[i], p, exterior[i + 1])) return false;
+    }
+  }
+  return !keptHoles.some((other) => ringsCross(hole, other));
 }
 
 function pointInRing(pt, ring) {
@@ -237,9 +264,10 @@ const multiPolygon = (geometry, epsilon = 0) => {
         droppedExteriors++;
         return [];
       }
-      const holes = finished
-        .slice(1)
-        .filter((hole) => hole && !ringsCross(hole, exterior) && pointInRing(hole[0], exterior));
+      const holes = [];
+      for (const hole of finished.slice(1)) {
+        if (hole && holeInsideExterior(hole, exterior, holes)) holes.push(hole);
+      }
       return [exterior, ...holes];
     })
     .filter((rings) => rings.length > 0);
