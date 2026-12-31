@@ -55,7 +55,7 @@ Dispositions: `absorb` = build inside OmniScope invariants via §12 packet gates
 | RefundRhino | Unit-price comparisons | link-out | Shopping utility; no spine fit |
 | PantryPanda | Stock/use-by tracking | link-out | Household inventory domain |
 | SpoonSpool | Ingredient-driven recipes | link-out | Recipe content/rights external |
-| ProjectPopQuiz | Exam-objective quizzes | absorb (Phase 1, pattern) | Quiz mechanics reuse for French/practice checks |
+| ProjectPopQuiz | Exam-objective quizzes | absorbed (Phase 1, pattern; packet P4 closed 2026-12-31) | Quiz mechanics reuse for French/practice checks |
 | RatioRodeo | Worked accounting steps | link-out | Curriculum content domain |
 | TrialTrek | Concepts + checks | absorb (Phase 1) | Learn-adjacent; checks pattern fits practice spine |
 | DebtDial | Valuation models | reject | Financial-model liability; professional tool |
@@ -159,4 +159,4 @@ Direction recorded 2026-12-30; Phase 0 classification recorded above (2026-12-30
 - **Maintenance owner:** repository owner.
 - **Acceptance tests (RED-first in implementation):** valid bank accepted (1–200 questions, 2–6 unique options each, answer among options); duplicate ids/options, blank prompt/option, answer outside options, and >200 questions are INVALID; shuffle is a permutation in deterministic seeded order (same seed → same order, inputs unmutated, invalid seeds INVALID); grading counts correct answers, null choice counts incorrect, out-of-options or length-mismatched choices are INVALID.
 - **Reversible removal:** delete the quiz module, its private panel/import wiring, shipped-list entries (build/hygiene/serve/e2e), both test suites and their wiring, and the Codebase mentions (plus `PROVENANCE.csv` regeneration if shipped hashes then drift); no schema/wire change (caller-supplied items only, `selectBriefing`/`projectSnapshot` untouched).
-- **Gate verdict:** READY for RED-first implementation under MPES §8 packet discipline. Core slice and private-workspace UI slice are implemented RED-first (session quiz panel over caller-supplied banks, shipped private-only; no timed mode in this packet); the packet is not complete until its final convergence trio returns zero-change.
+- **Gate verdict:** COMPLETE (closed 2026-12-31). Core slice and private-workspace UI slice implemented RED-first (session quiz panel over caller-supplied banks, shipped private-only; no timed mode in this packet); convergence trios returned zero-change on the final freeze after dispositioned fix cycles (sparse-shuffle totality, fallback-id collision, dev-mode serve completion, docs coherence). Behavioral parity for the wider ProjectPopQuiz product (exam content, timed exams) remains NOT_RUN and its content stays external — this packet absorbs only the quiz-mechanics job above.
