@@ -871,7 +871,7 @@ function renderReviewList() {
             );
             if ('error' in next) return;
             entry.state = next;
-            entry.last = nowIso;
+            entry.last = evalNowIso();
             label.textContent = `${entry.id}: next due ${dueAt(entry.state, entry.last)}`;
           });
           li.appendChild(btn);

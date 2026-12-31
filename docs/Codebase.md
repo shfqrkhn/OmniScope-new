@@ -83,7 +83,7 @@ Focused suites: `npm run test:p1` (selection), `test:p2` (schema3+client+publish
 - P3 pairwise ranking (schedule order, win-tally/cycle tie-breaks, cap boundary; private panel wiring) → `tests/domain/decision-rank.test.mjs`, `tests/browser/ranking-panel.mjs`.
 - P4 exam-objective quizzes (bank validation bounds, seeded shuffle determinism, grading; private panel wiring) → `tests/domain/exam-quiz.test.mjs`, `tests/browser/quiz-panel.mjs`.
 - P5 concept checks (mastery gating, attempt counts, session-shape invariants; private study panel wiring) → `tests/domain/concept-checks.test.mjs`, `tests/browser/study-panel.mjs`.
-- P6 spaced-review ladder (grade multipliers/caps, due-instant boundaries, pure transitions) → `tests/domain/review-schedule.test.mjs`.
+- P6 spaced-review ladder (grade multipliers/caps, due-instant boundaries, pure transitions; private review panel wiring) → `tests/domain/review-schedule.test.mjs`, `tests/browser/review-panel.mjs`.
 - P2 forecast lane (current-window/dispute/scope/ranking, representative-id threading selection → `projectSnapshot` → public display) → `tests/domain/selection.test.mjs`, `tests/schema3/schema3.test.mjs` (P2 projection), `tests/browser/mcp-browser-qa.mjs` (forecast empty states).
 - Provenance completeness + hygiene negative controls (host-path, secret, email, test-hook scanners; Ed25519 positive/negative pair) → `tests/tools/` + `tools/verify-release-hygiene.mjs`.
 - Receipt staleness (runs bound to older commits must read `STALE`) → `tools/generate-receipt.mjs` + `tools/run-record.mjs` tests in `tests/tools/`.
