@@ -40,7 +40,7 @@ function graticule() {
 const reducedMotion = () => globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 // Absolute URLs: the renderer's worker fetches these.
-const asset = (name) => new URL(`/globe/${name}.json`, globalThis.location.origin).href;
+const asset = (name) => new URL(`globe/${name}.json`, document.baseURI).href;
 
 /** @returns {import('maplibre-gl').StyleSpecification} */
 function style() {
@@ -197,12 +197,12 @@ export async function createGlobe(container, { onSelect }) {
   if (!document.querySelector('link[data-maplibre-css]')) {
     const link = document.createElement('link');
     link.rel = 'stylesheet';
-    link.setAttribute('href', '/vendor/maplibre-gl.css');
+    link.setAttribute('href', 'vendor/maplibre-gl.css');
     link.dataset.maplibreCss = '';
     document.head.append(link);
   }
-  const maplibre = await import('/vendor/maplibre-gl.mjs');
-  maplibre.setWorkerUrl('/vendor/maplibre-gl-worker.mjs');
+  const maplibre = await import(new URL('vendor/maplibre-gl.mjs', document.baseURI).href);
+  maplibre.setWorkerUrl(new URL('vendor/maplibre-gl-worker.mjs', document.baseURI).href);
   const shapes = await (await fetch(asset('areas'), { credentials: 'omit', referrerPolicy: 'no-referrer' })).json();
   let map;
   try {

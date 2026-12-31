@@ -7,9 +7,9 @@
  *   + deterministic P1/RC8 projection (projectSnapshot).
  */
 
-import { applyRefreshWeb, migrateLegacyCache, openOffline } from '/client/web-sync.mjs';
-import { parseStrictJson } from '/schema3/jcs.mjs';
-import { projectSnapshot, verifyAuthorityWebCrypto } from '/schema3/web-verify.mjs';
+import { applyRefreshWeb, migrateLegacyCache, openOffline } from './client/web-sync.mjs';
+import { parseStrictJson } from './schema3/jcs.mjs';
+import { projectSnapshot, verifyAuthorityWebCrypto } from './schema3/web-verify.mjs';
 import { CLOCK_MODE, FIXTURE_CLOCK_ISO, PINNED_KEYS } from './pinned-key.mjs';
 
 const SYNC_STORAGE_KEY = 'omniscope_public_sync_v3';
@@ -17,7 +17,7 @@ const SYNC_STORAGE_KEY = 'omniscope_public_sync_v3';
 // Trusted Types: the CSP rejects strings at script sinks. This policy admits only the service
 // worker and the globe's worker; there is no HTML or script policy, so those sinks throw.
 const SCRIPT_URLS = new Set(
-  ['/sw.js', '/vendor/maplibre-gl-worker.mjs'].map((p) => new URL(p, globalThis.location.origin).href),
+  ['sw.js', 'vendor/maplibre-gl-worker.mjs'].map((p) => new URL(p, document.baseURI).href),
 );
 /** @type {any} */ (globalThis).trustedTypes?.createPolicy('default', {
   createScriptURL: (/** @type {string} */ value) =>
@@ -472,7 +472,7 @@ async function fetchStaticText(path) {
   const res = await fetch(path, {
     credentials: 'omit',
     referrerPolicy: 'no-referrer',
-    cache: path === '/public/authority.json' || path === '/public/current.json' ? 'no-store' : 'default',
+    cache: path === 'public/authority.json' || path === 'public/current.json' ? 'no-store' : 'default',
   });
   if (!res.ok) throw new Error(`HTTP ${res.status} for ${path}`);
   return res.text();
@@ -488,8 +488,8 @@ async function loadBriefing() {
     //    but ALWAYS authenticate AuthorityStatement FIRST and durably commit any
     //    suspension or epoch advance BEFORE touching Manifest or fetching Bundle (P2-30).
     const [authSettled, manSettled] = await Promise.allSettled([
-      fetchStaticText('/public/authority.json'),
-      fetchStaticText('/public/current.json'),
+      fetchStaticText('public/authority.json'),
+      fetchStaticText('public/current.json'),
     ]);
     if (authSettled.status !== 'fulfilled') throw authSettled.reason;
     const authorityRaw = authSettled.value;
@@ -541,14 +541,14 @@ async function loadBriefing() {
         typeof manPeek.value.generation === 'string' &&
         GENERATION_RE.test(manPeek.value.generation)
       ) {
-        const fetches = [fetchStaticText(`/public/bundles/${manPeek.value.generation}.json`)];
+        const fetches = [fetchStaticText(`public/bundles/${manPeek.value.generation}.json`)];
         const hasPrior =
           manPeek.value.mode === 'regular' &&
           typeof manPeek.value.prior === 'string' &&
           GENERATION_RE.test(manPeek.value.prior);
         if (hasPrior) {
-          fetches.push(fetchStaticText(`/public/manifests/${manPeek.value.prior}.json`));
-          fetches.push(fetchStaticText(`/public/bundles/${manPeek.value.prior}.json`));
+          fetches.push(fetchStaticText(`public/manifests/${manPeek.value.prior}.json`));
+          fetches.push(fetchStaticText(`public/bundles/${manPeek.value.prior}.json`));
         }
         const results = await Promise.all(fetches);
         bundleRaw = results[0];
@@ -709,7 +709,7 @@ els.exportBtn.addEventListener('click', () => {
 });
 
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('/sw.js').catch(() => {});
+  navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 
 loadBriefing();
