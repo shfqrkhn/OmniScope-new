@@ -303,6 +303,35 @@
         </div>
         <p id="draw-summary" class="meta" role="status" aria-live="polite">Strokes: 0 · Points: 0.</p>
       </div>
+
+      <div class="card">
+        <h3>Code breaker (session only)</h3>
+        <p class="meta">Start a game, then submit four-number guesses (numbers are colors). Feedback counts exact positions and right colors in wrong places. Nothing is uploaded or saved.</p>
+        <div class="btn-row">
+          <button id="btn-code-new" type="button">New game</button>
+        </div>
+        <p id="code-summary" class="meta" role="status" aria-live="polite"></p>
+        <label for="code-guess-0">Peg 1</label>
+        <select id="code-guess-0">
+          <option value="0">0</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option>
+        </select>
+        <label for="code-guess-1">Peg 2</label>
+        <select id="code-guess-1">
+          <option value="0">0</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option>
+        </select>
+        <label for="code-guess-2">Peg 3</label>
+        <select id="code-guess-2">
+          <option value="0">0</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option>
+        </select>
+        <label for="code-guess-3">Peg 4</label>
+        <select id="code-guess-3">
+          <option value="0">0</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option>
+        </select>
+        <div class="btn-row">
+          <button id="btn-code-submit" type="button">Submit guess</button>
+        </div>
+        <ul id="code-feedback"></ul>
+      </div>
     </section>
 
     <section id="view-place" aria-labelledby="h-place" hidden>

@@ -8,6 +8,7 @@ import { lockDownPrivateNetwork } from './runtime-lockdown.mjs';
 lockDownPrivateNetwork(globalThis);
 
 import { parseSeriesCsv, scaleSeries, summarizeSeries } from '/domain/chart-series.mjs';
+import { createCodeGame, submitGuess } from '/domain/code-break.mjs';
 import { answerStudyCheck, startStudy } from '/domain/concept-checks.mjs';
 import { pairwiseSchedule, rankOptions } from '/domain/decision-rank.mjs';
 import { addStroke, createCanvas, simplifyStroke } from '/domain/drawing.mjs';
@@ -78,6 +79,8 @@ let lightsSeed = 100;
 let drawState = createCanvas(640, 360);
 let drawCurrent = null;
 let drawPointerId = null;
+let codeState = null;
+let codeSeed = 100;
 let importedAuthorityRaw = null;
 let importedManifestRaw = null;
 let importedBundleRaw = null;
@@ -304,6 +307,14 @@ const els = {
   btnDrawClear: /** @type {HTMLButtonElement} */ (document.getElementById('btn-draw-clear')),
   btnDrawSimplify: /** @type {HTMLButtonElement} */ (document.getElementById('btn-draw-simplify')),
   drawSummary: document.getElementById('draw-summary'),
+  btnCodeNew: /** @type {HTMLButtonElement} */ (document.getElementById('btn-code-new')),
+  codeSummary: document.getElementById('code-summary'),
+  codeGuess0: /** @type {HTMLSelectElement} */ (document.getElementById('code-guess-0')),
+  codeGuess1: /** @type {HTMLSelectElement} */ (document.getElementById('code-guess-1')),
+  codeGuess2: /** @type {HTMLSelectElement} */ (document.getElementById('code-guess-2')),
+  codeGuess3: /** @type {HTMLSelectElement} */ (document.getElementById('code-guess-3')),
+  btnCodeSubmit: /** @type {HTMLButtonElement} */ (document.getElementById('btn-code-submit')),
+  codeFeedback: document.getElementById('code-feedback'),
   btnRankStart: /** @type {HTMLButtonElement} */ (document.getElementById('btn-rank-start')),
   btnRankA: /** @type {HTMLButtonElement} */ (document.getElementById('btn-rank-a')),
   btnRankB: /** @type {HTMLButtonElement} */ (document.getElementById('btn-rank-b')),
@@ -633,6 +644,14 @@ function clearTransientInputs() {
   drawState = createCanvas(640, 360);
   els.drawSummary.textContent = drawSummaryText();
   renderDrawing();
+  codeState = null;
+  codeSeed = 100;
+  els.codeGuess0.value = '0';
+  els.codeGuess1.value = '0';
+  els.codeGuess2.value = '0';
+  els.codeGuess3.value = '0';
+  els.codeSummary.textContent = '';
+  els.codeFeedback.replaceChildren();
   try {
     globalThis.speechSynthesis?.cancel();
   } catch {
@@ -1493,6 +1512,58 @@ els.btnDrawSimplify.addEventListener('click', () => {
   drawState = { ...drawState, strokes };
   els.drawSummary.textContent = drawSummaryText();
   renderDrawing();
+});
+
+function renderCodeFeedback() {
+  els.codeFeedback.replaceChildren();
+  if (codeState === null || 'error' in codeState) return;
+  for (const record of codeState.guesses) {
+    const item = document.createElement('li');
+    item.textContent = `${record.guess.join(' ')} — exact ${record.exact}, misplaced ${record.misplaced}`;
+    els.codeFeedback.appendChild(item);
+  }
+}
+
+els.btnCodeNew.addEventListener('click', () => {
+  const created = createCodeGame(codeSeed);
+  codeSeed++;
+  if ('error' in created) {
+    codeState = null;
+    els.codeSummary.textContent = 'Code game unavailable in this browser.';
+    renderCodeFeedback();
+    return;
+  }
+  codeState = created;
+  els.codeSummary.textContent = `New game: guess the ${created.length}-peg code in ${created.maxGuesses} guesses.`;
+  renderCodeFeedback();
+});
+
+els.btnCodeSubmit.addEventListener('click', () => {
+  if (codeState === null || 'error' in codeState) {
+    els.codeSummary.textContent = 'Code game unavailable in this browser.';
+    return;
+  }
+  const guess = [
+    Number(els.codeGuess0.value),
+    Number(els.codeGuess1.value),
+    Number(els.codeGuess2.value),
+    Number(els.codeGuess3.value),
+  ];
+  const updated = submitGuess(codeState, guess);
+  if ('error' in updated) {
+    els.codeSummary.textContent = 'Code game unavailable in this browser.';
+    return;
+  }
+  codeState = updated;
+  const last = updated.guesses[updated.guesses.length - 1];
+  if (updated.status === 'won') {
+    els.codeSummary.textContent = `Solved in ${updated.guesses.length} guesses.`;
+  } else if (updated.status === 'lost') {
+    els.codeSummary.textContent = `Out of guesses — the code was ${updated.secret.join(' ')}.`;
+  } else {
+    els.codeSummary.textContent = `Exact: ${last.exact} · Misplaced: ${last.misplaced} · Guesses left: ${updated.maxGuesses - updated.guesses.length}.`;
+  }
+  renderCodeFeedback();
 });
 
 els.btnInspectProvenance.addEventListener('click', async () => {

@@ -147,6 +147,7 @@ export function createAlphaServers({
     ['/domain/tournament.mjs', resolve(rootDir, 'src/domain/tournament.mjs')],
     ['/domain/lights-out.mjs', resolve(rootDir, 'src/domain/lights-out.mjs')],
     ['/domain/drawing.mjs', resolve(rootDir, 'src/domain/drawing.mjs')],
+    ['/domain/code-break.mjs', resolve(rootDir, 'src/domain/code-break.mjs')],
     ['/schema3/jcs.mjs', resolve(rootDir, 'src/schema3/jcs.mjs')],
     ['/schema3/validate-core.mjs', resolve(rootDir, 'src/schema3/validate-core.mjs')],
     ['/schema3/web-verify.mjs', resolve(rootDir, 'src/schema3/web-verify.mjs')],
