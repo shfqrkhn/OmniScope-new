@@ -957,6 +957,11 @@ els.btnReviewDue.addEventListener('click', () => {
 });
 
 els.btnReadSplit.addEventListener('click', () => {
+  try {
+    globalThis.speechSynthesis?.cancel();
+  } catch {
+    // Speech output is optional; absence is not an error state.
+  }
   readGameAnswer = null;
   els.readSummary.textContent = '';
   els.readLarge.textContent = '';

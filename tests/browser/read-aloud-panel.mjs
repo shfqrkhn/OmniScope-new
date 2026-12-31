@@ -60,8 +60,29 @@ try {
         );
       }
 
+      await page.locator('#read-chunks li').nth(1).getByRole('button', { name: 'Speak', exact: true }).click();
+      if (hasSpeech) {
+        await page.waitForFunction(
+          () => document.querySelector('#read-summary')?.textContent.includes('Speaking chunk 2 of 2.'),
+          null,
+          { timeout: 5000 },
+        );
+      } else {
+        await page.waitForFunction(
+          () => document.querySelector('#read-summary')?.textContent.includes('Speech unavailable in this browser.'),
+          null,
+          { timeout: 5000 },
+        );
+      }
+
       await page.waitForFunction(
         () => document.querySelector('#read-game-prompt')?.textContent === 'Find the word: le',
+        null,
+        { timeout: 5000 },
+      );
+      await page.getByRole('button', { name: 'dort', exact: true }).click();
+      await page.waitForFunction(
+        () => document.querySelector('#read-game-summary')?.textContent.includes('Not yet — try again.'),
         null,
         { timeout: 5000 },
       );
@@ -71,6 +92,17 @@ try {
         null,
         { timeout: 5000 },
       );
+      // Re-splitting a blank passage clears chunks, large text, and game.
+      await page.fill('#read-passage', '   ');
+      await page.click('#btn-read-split');
+      await page.waitForFunction(
+        () => document.querySelector('#read-summary')?.textContent.includes('Read-aloud unavailable'),
+        null,
+        { timeout: 5000 },
+      );
+      assert.equal(await page.evaluate(() => document.querySelector('#read-chunks').childElementCount), 0);
+      assert.equal(await page.evaluate(() => document.querySelector('#read-large').textContent), '');
+      assert.equal(await page.evaluate(() => document.querySelector('#read-game-prompt').textContent), '');
       assert.deepEqual(outbound, []);
       console.log(engine.name(), `read-aloud panel invalid/chunks/speak(speech=${hasSpeech})/game passed`);
       await ctx.close();
