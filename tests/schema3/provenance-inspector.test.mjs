@@ -598,4 +598,26 @@ test('provenance web twin stays total when WebCrypto verification throws', async
   } finally {
     Object.defineProperty(globalThis, 'crypto', descriptor);
   }
+
+  // Digest-only failure: authority still verifies, manifest digest is unavailable.
+  const subtle = globalThis.crypto.subtle;
+  const originalDigest = subtle.digest;
+  subtle.digest = async () => {
+    throw new Error('stubbed digest failure');
+  };
+  try {
+    const r = await inspectProvenanceWeb(
+      { authorityRaw: f.authorityRaw, manifestRaw: f.manifestRaw, bundleRaw: f.bundleRaw },
+      hexKeys,
+      f.nowIso,
+    );
+    assert.equal(check(r, 'authority').ok, true);
+    assert.equal(check(r, 'manifest-digest').ok, false);
+    assert.match(check(r, 'manifest-digest').error, /unavailable/);
+    assert.equal(check(r, 'bundle').ok, false);
+    assert.match(check(r, 'bundle').error, /unavailable/);
+    assert.equal(r.verdict, 'invalid');
+  } finally {
+    subtle.digest = originalDigest;
+  }
 });

@@ -82,6 +82,9 @@ try {
         null,
         { timeout: 7000 },
       );
+      // A successful import clears any stale provenance verdict.
+      assert.equal(await page.evaluate(() => document.querySelector('#provenance-summary').textContent), '');
+      assert.equal(await page.evaluate(() => document.querySelector('#provenance-results').childElementCount), 0);
 
       await page.click('#btn-inspect-provenance');
       await page.waitForFunction(
