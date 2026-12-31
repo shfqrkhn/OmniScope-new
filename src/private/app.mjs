@@ -27,6 +27,7 @@ import {
   checkLongAbsence,
   createPrivateState,
   erasePrivateData,
+  practiceCompletionInPool,
   recordPracticeAction,
   sanitizeStoredPrivateState,
   toggleAdaptation,
@@ -409,7 +410,8 @@ function renderLessons() {
     ...pool.map((l) => {
       const opt = document.createElement('option');
       opt.value = l.id;
-      opt.textContent = `${lessonName(l.id)} (${l.level})`;
+      const excerpt = l.prompt.length > 44 ? `${l.prompt.slice(0, 44).trimEnd()}…` : l.prompt;
+      opt.textContent = `${lessonName(l.id)} (${l.level}) — ${excerpt}`;
       if (l.id === currentId) opt.selected = true;
       return opt;
     }),
@@ -517,7 +519,9 @@ function renderAll() {
   els.chkAdaptation.checked = Boolean(state.preferences.adaptation);
   els.pauseBanner.hidden = !state.offerPauseChoice;
   els.absenceBanner.hidden = !checkLongAbsence(state, nowUtcSec());
-  els.practiceSummary.textContent = `Completed lessons: ${state.practice.length}/${lessons.length} · Adaptation: ${state.preferences.adaptation ? 'ON' : 'OFF'} · Paused: ${state.preferences.paused ? 'Yes' : 'No'}`;
+  const comp = practiceCompletionInPool(state.practice, lessons);
+  const poolNote = comp.done === comp.totalRecords ? '' : ' (in current lesson set)';
+  els.practiceSummary.textContent = `Completed lessons: ${comp.done}/${comp.total}${poolNote} · Adaptation: ${state.preferences.adaptation ? 'ON' : 'OFF'} · Paused: ${state.preferences.paused ? 'Yes' : 'No'}`;
   renderLessons();
   renderPracticeHistory();
   renderPrivatePlace();

@@ -37,6 +37,17 @@ try {
       assert.equal(await page.isChecked('#chk-adaptation'), false);
       await page.selectOption('#level-filter', 'all');
       assert.equal(BUNDLED_LESSONS.length, 12);
+      // French layout & language-tag pins (GC-SLE checklist 5.5).
+      assert.equal(await draft.getAttribute('lang'), 'fr', 'draft input is French recall -> lang="fr"');
+      assert.equal(await draft.getAttribute('spellcheck'), 'false');
+      assert.equal(await page.locator('#lesson-prompt').getAttribute('lang'), 'fr');
+      assert.equal(await page.locator('#model-box').getAttribute('lang'), null, 'model translation stays English');
+      const firstOptText = await page.locator('#lesson-select option').first().innerText();
+      assert.ok(firstOptText.includes('Lesson 1 (beginner)'), firstOptText);
+      assert.ok(
+        firstOptText.includes(BUNDLED_LESSONS[0].prompt.slice(0, 20)),
+        `option label carries topic cue: ${firstOptText}`,
+      );
       await ctx.setOffline(true);
       for (const lesson of BUNDLED_LESSONS) {
         await page.selectOption('#lesson-select', lesson.id);
@@ -99,6 +110,34 @@ try {
         null,
         { timeout: 4000 },
       );
+      // French-layout pass: every French prompt + long draft + revealed model at 320x568 and 200% text zoom.
+      await ctx.setOffline(false);
+      const layoutPage = await ctx.newPage();
+      await layoutPage.setViewportSize({ width: 320, height: 568 });
+      await layoutPage.goto(privateOrigin, { waitUntil: 'networkidle' });
+      await layoutPage.evaluate(() => {
+        document.documentElement.style.fontSize = '200%';
+      });
+      for (const lesson of BUNDLED_LESSONS) {
+        await layoutPage.selectOption('#lesson-select', lesson.id);
+        await layoutPage.fill('#draft-input', lesson.prompt + ' '.repeat(20));
+        await layoutPage.click('#btn-reveal');
+        const layout = await layoutPage.evaluate(() => ({
+          overflowX: document.documentElement.scrollWidth > window.innerWidth,
+          promptLang: document.getElementById('lesson-prompt')?.getAttribute('lang'),
+          modelVisible: !document.getElementById('model-box')?.hidden,
+          modelRight: document.getElementById('model-box')?.getBoundingClientRect().right ?? 0,
+        }));
+        assert.equal(layout.overflowX, false, `French layout overflowed for ${lesson.id} at 320px/200% zoom`);
+        assert.equal(layout.promptLang, 'fr');
+        assert.equal(layout.modelVisible, true);
+        assert.ok(layout.modelRight <= 321, `${lesson.id} model box extends past viewport (${layout.modelRight})`);
+      }
+      await layoutPage.evaluate(() => {
+        document.documentElement.style.fontSize = '';
+      });
+      await layoutPage.close();
+      await ctx.setOffline(true);
       assert.deepEqual(outbound, []);
       console.log(
         engine.name(),
@@ -116,5 +155,13 @@ writeRunRecord('practice-flow', {
   status: 'PASS',
   executionKind: 'browser',
   browserEngine: 'chromium',
-  details: { engines: ['chromium', 'webkit'] },
+  details: {
+    engines: ['chromium', 'webkit'],
+    frenchLayout: {
+      viewport: '320x568',
+      textZoom: '200%',
+      lessonsChecked: BUNDLED_LESSONS.length,
+      langTagsChecked: true,
+    },
+  },
 });

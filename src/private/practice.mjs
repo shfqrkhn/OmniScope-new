@@ -31,6 +31,33 @@ export function createPrivateState() {
   };
 }
 
+/**
+ * Completion counts for the CURRENT lesson pool (GC-SLE checklist 5.2).
+ * When an imported bundle replaces `lessons` with fewer or disjoint lessons,
+ * total completed records from an older pool must not inflate the X/Y count
+ * (previously rendered e.g. "Completed lessons: 5/3").
+ */
+export function practiceCompletionInPool(practice, lessons) {
+  const pool = Array.isArray(lessons) ? lessons : [];
+  const poolIds = new Set();
+  for (const l of pool) {
+    if (l && typeof l === 'object' && typeof l.id === 'string') poolIds.add(l.id);
+  }
+  const doneIds = new Set();
+  if (Array.isArray(practice)) {
+    for (const r of practice) {
+      if (r && typeof r === 'object' && typeof r.lessonId === 'string' && poolIds.has(r.lessonId)) {
+        doneIds.add(r.lessonId);
+      }
+    }
+  }
+  return {
+    done: doneIds.size,
+    total: pool.length,
+    totalRecords: Array.isArray(practice) ? practice.length : 0,
+  };
+}
+
 export function recordPracticeAction(state, action) {
   const prevSnapshot = cloneLogical(state);
   const next = {
