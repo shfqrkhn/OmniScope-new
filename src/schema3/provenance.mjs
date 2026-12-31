@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import { verifyAuthorityStatement } from './authority.mjs';
 import { parseStrictJson } from './jcs.mjs';
-import { checkSnapshotChain, MAX_MANIFEST_BYTES, validateSnapshotCore } from './validate-core.mjs';
+import { checkManifestKeys, checkSnapshotChain, MAX_MANIFEST_BYTES, validateSnapshotCore } from './validate-core.mjs';
 
 const sha256Hex = (value) => crypto.createHash('sha256').update(value, 'utf8').digest('hex');
 
@@ -9,13 +9,19 @@ const sha256Hex = (value) => crypto.createHash('sha256').update(value, 'utf8').d
  * Read-only provenance inspection over presented records.
  *
  * Composes the existing validators (authority verification, manifest
- * digest + snapshot-chain consistency, bundle validation) into a
- * structured per-stage verdict. Never mutates its inputs and performs
- * no I/O. The verdict is 'valid' only when every presented stage
- * passes; authority state (active/suspended) is surfaced on the
- * authority check rather than folded into the verdict.
+ * closed-keys + digest + authority cross-field + snapshot-chain
+ * consistency, bundle validation) into a structured per-stage
+ * verdict. Never mutates its inputs and performs no I/O. The verdict
+ * is 'valid' only when every presented stage passes; authority state
+ * (active/suspended) is surfaced on the authority check rather than
+ * folded into the verdict — consumers must treat state 'suspended'
+ * as terminal for snapshot use regardless of the overall verdict.
+ * Manifest-only inspection enforces top-level closed keys; deep
+ * Source/Coverage conformance is enforced by the bundle stage.
+ * Optional input.checkpoint / input.suspension are forwarded to the
+ * snapshot-chain check (equivocation/continuity/suspension rules).
  *
- * @param {{authorityRaw?: string, manifestRaw?: string, bundleRaw?: string}} input
+ * @param {{authorityRaw?: string, manifestRaw?: string, bundleRaw?: string, checkpoint?: object | null, suspension?: object | null}} input
  * @param {Record<string, unknown>} pinnedKeys
  * @param {string} nowIso
  * @param {object} [opts] forwarded to verifyAuthorityStatement
@@ -49,14 +55,20 @@ export function inspectProvenance(input, pinnedKeys, nowIso, opts = {}) {
 
   if (safeInput.manifestRaw != null) {
     if (typeof safeInput.manifestRaw !== 'string' || safeInput.manifestRaw.length === 0) {
-      record('manifest-digest', false, { error: 'Missing Manifest' });
+      record('manifest-schema', false, { error: 'Missing Manifest' });
     } else {
       const parsed = parseStrictJson(safeInput.manifestRaw, MAX_MANIFEST_BYTES);
       if (!parsed.ok) {
-        record('manifest-digest', false, { error: `Manifest parse failed: ${parsed.error}` });
+        record('manifest-schema', false, { error: `Manifest parse failed: ${parsed.error}` });
+      } else if (authority?.state === 'suspended') {
+        record('manifest-digest', false, { error: 'Suspended authority binds no manifest' });
+      } else if (!checkManifestKeys(parsed.value)) {
+        record('manifest-schema', false, { error: 'Manifest keys invalid' });
       } else if (!authority) {
+        record('manifest-schema', true);
         record('manifest-digest', false, { error: 'Authority unverified' });
       } else {
+        record('manifest-schema', true);
         const manifestSha256 = sha256Hex(safeInput.manifestRaw);
         const digestOk = authority.currentManifestSha256 === manifestSha256;
         record(
@@ -64,7 +76,22 @@ export function inspectProvenance(input, pinnedKeys, nowIso, opts = {}) {
           digestOk,
           digestOk ? {} : { error: 'Manifest digest does not match AuthorityStatement' },
         );
-        const chain = checkSnapshotChain({ manifest: parsed.value, authority, manifestSha256 });
+        const crossOk =
+          parsed.value.generation === authority.currentGeneration &&
+          parsed.value.epoch === authority.epoch &&
+          parsed.value.spec === authority.spec;
+        record(
+          'authority-manifest',
+          crossOk,
+          crossOk ? {} : { error: 'AuthorityStatement / Manifest cross-field mismatch' },
+        );
+        const chain = checkSnapshotChain({
+          manifest: parsed.value,
+          authority,
+          manifestSha256,
+          checkpoint: safeInput.checkpoint ?? null,
+          suspension: safeInput.suspension ?? null,
+        });
         record('chain', chain.ok, chain.ok ? {} : { error: chain.error });
       }
     }

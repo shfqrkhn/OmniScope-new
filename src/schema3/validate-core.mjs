@@ -196,6 +196,21 @@ function isReportInTime(report, source, nowMs) {
   return nowMs < earliestCutoff;
 }
 
+export function checkManifestKeys(manifest) {
+  return checkAllowedKeys(manifest, MANIFEST_KEYS, [
+    'schema',
+    'epoch',
+    'spec',
+    'mode',
+    'generation',
+    'issued',
+    'bundleBytes',
+    'sha256',
+    'sources',
+    'coverage',
+  ]);
+}
+
 export function validateSnapshotCore(manifestRaw, bundleRaw, actualBundleHash) {
   const mParsed = parseStrictJson(manifestRaw, MAX_MANIFEST_BYTES);
   if (!mParsed.ok) return { ok: false, error: `Manifest parse failed: ${mParsed.error}` };
@@ -211,20 +226,7 @@ export function validateSnapshotCore(manifestRaw, bundleRaw, actualBundleHash) {
         ? bundleRaw.byteLength
         : -1;
 
-  if (
-    !checkAllowedKeys(manifest, MANIFEST_KEYS, [
-      'schema',
-      'epoch',
-      'spec',
-      'mode',
-      'generation',
-      'issued',
-      'bundleBytes',
-      'sha256',
-      'sources',
-      'coverage',
-    ])
-  ) {
+  if (!checkManifestKeys(manifest)) {
     return { ok: false, error: 'Manifest keys invalid' };
   }
   if (manifest.schema !== 3) return { ok: false, error: 'Manifest.schema must be 3' };

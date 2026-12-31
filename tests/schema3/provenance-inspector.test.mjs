@@ -168,11 +168,13 @@ test('provenance inspector accepts a valid authority+manifest+bundle chain', () 
   assert.equal(r.verdict, 'valid');
   assert.deepEqual(
     r.checks.map((c) => c.name),
-    ['authority', 'manifest-digest', 'chain', 'bundle'],
+    ['authority', 'manifest-schema', 'manifest-digest', 'authority-manifest', 'chain', 'bundle'],
   );
   assert.equal(check(r, 'authority').ok, true);
   assert.equal(check(r, 'authority').state, 'active');
+  assert.equal(check(r, 'manifest-schema').ok, true);
   assert.equal(check(r, 'manifest-digest').ok, true);
+  assert.equal(check(r, 'authority-manifest').ok, true);
   assert.equal(check(r, 'chain').ok, true);
   assert.equal(check(r, 'bundle').ok, true);
 });
@@ -282,4 +284,195 @@ test('provenance inspector flags tampered bundle and is read-only', () => {
   assert.equal(input.authorityRaw, f.authorityRaw);
   assert.equal(input.manifestRaw, f.manifestRaw);
   assert.equal(input.bundleRaw, f.bundleRaw);
+});
+
+test('provenance inspector flags signed authority/manifest cross-field mismatch', () => {
+  const f = makeChain();
+  const g2 = genId(2);
+  const bundle2Raw = JSON.stringify(makeBaseBundle(g2));
+  const manifest2Raw = JSON.stringify(makeBaseManifest(g2, bundle2Raw));
+  const stmt = signAuthorityStatement(
+    {
+      schema: 3,
+      spec: 'OS-1.0-rc8',
+      keyId: f.kp.keyId,
+      epoch: 0,
+      state: 'active',
+      issued: '2030-01-01T11:00:00Z',
+      validUntil: '2030-01-02T11:00:00Z',
+      currentGeneration: f.stmt.currentGeneration,
+      currentManifestSha256: sha256Hex(manifest2Raw),
+      epochChainComplete: true,
+      epochChain: [
+        {
+          generation: f.stmt.currentGeneration,
+          manifestSha256: sha256Hex(manifest2Raw),
+          issued: '2030-01-01T11:00:00Z',
+        },
+      ],
+    },
+    f.kp.privateKey,
+  );
+  const r = inspectProvenance(
+    { authorityRaw: JSON.stringify(stmt), manifestRaw: manifest2Raw, bundleRaw: bundle2Raw },
+    f.keys,
+    f.nowIso,
+  );
+  assert.equal(check(r, 'authority').ok, true);
+  assert.equal(check(r, 'manifest-digest').ok, true);
+  assert.equal(check(r, 'chain').ok, true);
+  assert.equal(check(r, 'bundle').ok, true);
+  assert.equal(check(r, 'authority-manifest').ok, false);
+  assert.equal(r.verdict, 'invalid');
+});
+
+test('provenance inspector rejects unknown manifest and authority fields', () => {
+  const f = makeChain();
+  const bloated = { ...makeBaseManifest(f.stmt.currentGeneration, f.bundleRaw), bogusField: 1 };
+  const bloatedRaw = JSON.stringify(bloated);
+  const stmt = signAuthorityStatement(
+    {
+      schema: 3,
+      spec: 'OS-1.0-rc8',
+      keyId: f.kp.keyId,
+      epoch: 0,
+      state: 'active',
+      issued: '2030-01-01T11:00:00Z',
+      validUntil: '2030-01-02T11:00:00Z',
+      currentGeneration: f.stmt.currentGeneration,
+      currentManifestSha256: sha256Hex(bloatedRaw),
+      epochChainComplete: true,
+      epochChain: [
+        { generation: f.stmt.currentGeneration, manifestSha256: sha256Hex(bloatedRaw), issued: '2030-01-01T11:00:00Z' },
+      ],
+    },
+    f.kp.privateKey,
+  );
+  const r = inspectProvenance({ authorityRaw: JSON.stringify(stmt), manifestRaw: bloatedRaw }, f.keys, f.nowIso);
+  assert.equal(check(r, 'authority').ok, true);
+  assert.equal(check(r, 'manifest-schema').ok, false);
+  assert.match(check(r, 'manifest-schema').error, /Manifest keys invalid/);
+  assert.equal(r.verdict, 'invalid');
+
+  const bogusAuthority = signAuthorityStatement({ ...f.stmt, bogusField: 1 }, f.kp.privateKey);
+  const rb = inspectProvenance({ authorityRaw: JSON.stringify(bogusAuthority) }, f.keys, f.nowIso);
+  assert.equal(check(rb, 'authority').ok, false);
+  assert.equal(rb.verdict, 'invalid');
+});
+
+test('provenance inspector gives suspended-specific failure when a manifest is presented', () => {
+  const f = makeChain();
+  const susp = signAuthorityStatement(
+    {
+      schema: 3,
+      spec: 'OS-1.0-rc8',
+      keyId: f.kp.keyId,
+      epoch: 1,
+      state: 'suspended',
+      issued: '2030-01-01T11:00:00Z',
+      validUntil: '2030-01-03T11:00:00Z',
+      epochChainComplete: true,
+      epochChain: [],
+      suspensionReason: 'Epoch 1 boundary suspension',
+    },
+    f.kp.privateKey,
+  );
+  const r = inspectProvenance(
+    { authorityRaw: JSON.stringify(susp), manifestRaw: f.manifestRaw },
+    f.keys,
+    '2030-01-01T12:00:00Z',
+  );
+  assert.equal(check(r, 'authority').ok, true);
+  assert.equal(check(r, 'authority').state, 'suspended');
+  assert.equal(check(r, 'manifest-digest').ok, false);
+  assert.match(check(r, 'manifest-digest').error, /[Ss]uspended/);
+  assert.equal(r.verdict, 'invalid');
+});
+
+function makeRegularChain() {
+  const kp = generateAuthorityKeyPair('prov_reg_k1');
+  const keys = { [kp.keyId]: kp.publicKeyRaw };
+  const g1 = genId(1);
+  const g2 = genId(2);
+  const bundle1Raw = JSON.stringify(makeBaseBundle(g1));
+  const manifest1Raw = JSON.stringify(makeBaseManifest(g1, bundle1Raw));
+  const digest1 = sha256Hex(manifest1Raw);
+  const bundle2Raw = JSON.stringify(makeBaseBundle(g2));
+  const manifest2 = makeBaseManifest(g2, bundle2Raw, {
+    mode: 'regular',
+    issued: '2030-01-01T13:00:00Z',
+    prior: g1,
+    priorHash: digest1,
+  });
+  const manifest2Raw = JSON.stringify(manifest2);
+  const digest2 = sha256Hex(manifest2Raw);
+  const stmt = signAuthorityStatement(
+    {
+      schema: 3,
+      spec: 'OS-1.0-rc8',
+      keyId: kp.keyId,
+      epoch: 0,
+      state: 'active',
+      issued: '2030-01-01T14:00:00Z',
+      validUntil: '2030-01-03T14:00:00Z',
+      currentGeneration: g2,
+      currentManifestSha256: digest2,
+      epochChainComplete: true,
+      epochChain: [
+        { generation: g1, manifestSha256: digest1, issued: '2030-01-01T11:00:00Z' },
+        { generation: g2, manifestSha256: digest2, issued: '2030-01-01T13:00:00Z' },
+      ],
+    },
+    kp.privateKey,
+  );
+  return { kp, keys, g1, g2, digest1, digest2, bundle2Raw, manifest2Raw, authorityRaw: JSON.stringify(stmt) };
+}
+
+test('provenance inspector accepts regular-mode chain and rejects checkpoint equivocation', () => {
+  const f = makeRegularChain();
+  const ok = inspectProvenance(
+    { authorityRaw: f.authorityRaw, manifestRaw: f.manifest2Raw, bundleRaw: f.bundle2Raw },
+    f.keys,
+    '2030-01-01T15:00:00Z',
+  );
+  assert.equal(ok.verdict, 'valid');
+  assert.equal(check(ok, 'chain').ok, true);
+
+  const continuity = inspectProvenance(
+    {
+      authorityRaw: f.authorityRaw,
+      manifestRaw: f.manifest2Raw,
+      checkpoint: { generation: f.g1, manifestSha256: f.digest1, issued: '2030-01-01T11:00:00Z' },
+    },
+    f.keys,
+    '2030-01-01T15:00:00Z',
+  );
+  assert.equal(check(continuity, 'chain').ok, true);
+
+  const equivocation = inspectProvenance(
+    {
+      authorityRaw: f.authorityRaw,
+      manifestRaw: f.manifest2Raw,
+      checkpoint: { generation: f.g2, manifestSha256: '0'.repeat(64), issued: '2030-01-01T13:00:00Z' },
+    },
+    f.keys,
+    '2030-01-01T15:00:00Z',
+  );
+  assert.equal(check(equivocation, 'chain').ok, false);
+  assert.match(check(equivocation, 'chain').error, /equivocation/);
+  assert.equal(equivocation.verdict, 'invalid');
+});
+
+test('provenance inspector forwards opts and propagates device-clock skew', () => {
+  const f = makeChain();
+  const wrongSpec = inspectProvenance({ authorityRaw: f.authorityRaw }, f.keys, f.nowIso, {
+    expectedSpec: 'OS-9.9-wrong',
+  });
+  assert.equal(check(wrongSpec, 'authority').ok, false);
+  assert.match(check(wrongSpec, 'authority').error, /spec mismatch/);
+
+  const skewed = inspectProvenance({ authorityRaw: f.authorityRaw }, f.keys, '2030-01-01T10:00:00Z');
+  assert.equal(check(skewed, 'authority').ok, false);
+  assert.equal(check(skewed, 'authority').unknownTime, true);
+  assert.equal(skewed.verdict, 'invalid');
 });
