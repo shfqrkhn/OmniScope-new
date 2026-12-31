@@ -10,6 +10,7 @@ lockDownPrivateNetwork(globalThis);
 import { answerStudyCheck, startStudy } from '/domain/concept-checks.mjs';
 import { pairwiseSchedule, rankOptions } from '/domain/decision-rank.mjs';
 import { gradeQuiz, prepareQuiz } from '/domain/exam-quiz.mjs';
+import { dueAt, isDueAt, nextReview, validateReviewState } from '/domain/review-schedule.mjs';
 import { commitStagedRestore, encryptPrivateExport, stageEncryptedRestore } from '/lib/crypto-backup.mjs';
 import { BUNDLED_LESSONS } from '/lib/lessons.mjs';
 import {
@@ -55,6 +56,7 @@ let quizChoices = [];
 let quizIndex = 0;
 let studyUnits = [];
 let studySession = null;
+let reviewEntries = [];
 let importedAuthorityRaw = null;
 let importedManifestRaw = null;
 let importedBundleRaw = null;
@@ -232,6 +234,10 @@ const els = {
   studyOptions: document.getElementById('study-options'),
   studySummary: document.getElementById('study-summary'),
   studyResults: document.getElementById('study-results'),
+  reviewItems: /** @type {HTMLTextAreaElement} */ (document.getElementById('review-items')),
+  btnReviewDue: /** @type {HTMLButtonElement} */ (document.getElementById('btn-review-due')),
+  reviewSummary: document.getElementById('review-summary'),
+  reviewList: document.getElementById('review-list'),
   btnRankStart: /** @type {HTMLButtonElement} */ (document.getElementById('btn-rank-start')),
   btnRankA: /** @type {HTMLButtonElement} */ (document.getElementById('btn-rank-a')),
   btnRankB: /** @type {HTMLButtonElement} */ (document.getElementById('btn-rank-b')),
@@ -516,6 +522,10 @@ function clearTransientInputs() {
   els.studyOptions.replaceChildren();
   els.studySummary.textContent = '';
   els.studyResults.replaceChildren();
+  els.reviewItems.value = '';
+  reviewEntries = [];
+  els.reviewSummary.textContent = '';
+  els.reviewList.replaceChildren();
   els.quizBank.value = '';
   els.quizSeed.value = '7';
   quizItems = [];
@@ -836,6 +846,91 @@ els.btnStudyStart.addEventListener('click', () => {
   studySession = started;
   els.studySummary.textContent = 'Study in progress: answer the check to advance.';
   renderStudyStep();
+});
+
+const evalNowIso = () => (CLOCK_MODE === 'fixture' && FIXTURE_CLOCK_ISO ? FIXTURE_CLOCK_ISO : nowUtcSec());
+
+function renderReviewList() {
+  const nowIso = evalNowIso();
+  els.reviewList.replaceChildren(
+    ...reviewEntries
+      .filter((entry) => isDueAt(entry.state, entry.last, nowIso) === true)
+      .map((entry) => {
+        const li = document.createElement('li');
+        const label = document.createElement('span');
+        label.textContent = `${entry.id}: due ${dueAt(entry.state, entry.last)}`;
+        li.appendChild(label);
+        for (const grade of ['Again', 'Hard', 'Good', 'Easy']) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.textContent = grade;
+          btn.addEventListener('click', () => {
+            const next = nextReview(
+              entry.state,
+              /** @type {'again' | 'hard' | 'good' | 'easy'} */ (grade.toLowerCase()),
+            );
+            if ('error' in next) return;
+            entry.state = next;
+            entry.last = nowIso;
+            label.textContent = `${entry.id}: next due ${dueAt(entry.state, entry.last)}`;
+          });
+          li.appendChild(btn);
+        }
+        return li;
+      }),
+  );
+}
+
+els.btnReviewDue.addEventListener('click', () => {
+  reviewEntries = [];
+  els.reviewList.replaceChildren();
+  els.reviewSummary.textContent = '';
+  let parsed = null;
+  try {
+    parsed = JSON.parse(els.reviewItems.value);
+  } catch {
+    parsed = null;
+  }
+  const explicitIds = new Set(
+    Array.isArray(parsed)
+      ? parsed
+          .filter((u) => u && typeof u === 'object' && !Array.isArray(u) && typeof u.id === 'string' && u.id.trim())
+          .map((u) => u.id)
+      : [],
+  );
+  const entries = Array.isArray(parsed)
+    ? parsed.map((u, i) => {
+        if (!u || typeof u !== 'object' || Array.isArray(u)) return u;
+        let id = typeof u.id === 'string' && u.id.trim() ? u.id : null;
+        if (!id) {
+          let n = i + 1;
+          while (explicitIds.has(`r${n}`)) n++;
+          id = `r${n}`;
+          explicitIds.add(id);
+        }
+        return { id, state: u.state, last: u.last };
+      })
+    : parsed;
+  const valid =
+    Array.isArray(entries) &&
+    entries.length > 0 &&
+    entries.every(
+      (e) =>
+        e &&
+        typeof e === 'object' &&
+        !Array.isArray(e) &&
+        'ok' in validateReviewState(e.state) &&
+        typeof dueAt(e.state, e.last) === 'string',
+    );
+  if (!valid) {
+    els.reviewSummary.textContent = 'Review unavailable: check the items JSON.';
+    return;
+  }
+  reviewEntries = entries;
+  const nowIso = evalNowIso();
+  const dueCount = reviewEntries.filter((e) => isDueAt(e.state, e.last, nowIso) === true).length;
+  els.reviewSummary.textContent = `Due items: ${dueCount}`;
+  renderReviewList();
 });
 
 els.btnInspectProvenance.addEventListener('click', async () => {

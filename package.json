@@ -20,7 +20,7 @@
     "knip": "knip",
     "test": "node tools/run-verified-node-tests.mjs",
     "test:mutation": "node tools/run-stryker-verified.mjs",
-    "test:browser": "node tests/browser/mcp-browser-qa.mjs && node tests/browser/practice-flow.mjs && node tests/browser/readable-text.mjs && node tests/browser/place-context.mjs && node tests/browser/globe-view.mjs && node tests/browser/ui-modernization.mjs && node tests/browser/storage-budget.mjs && node tests/browser/provenance-panel.mjs && node tests/browser/ranking-panel.mjs && node tests/browser/quiz-panel.mjs && node tests/browser/study-panel.mjs",
+    "test:browser": "node tests/browser/mcp-browser-qa.mjs && node tests/browser/practice-flow.mjs && node tests/browser/readable-text.mjs && node tests/browser/place-context.mjs && node tests/browser/globe-view.mjs && node tests/browser/ui-modernization.mjs && node tests/browser/storage-budget.mjs && node tests/browser/provenance-panel.mjs && node tests/browser/ranking-panel.mjs && node tests/browser/quiz-panel.mjs && node tests/browser/study-panel.mjs && node tests/browser/review-panel.mjs",
     "test:lighthouse": "node tests/browser/lighthouse-qa.mjs",
     "verify:release-hygiene": "node tools/verify-release-hygiene.mjs",
     "verify:receipt": "node tools/generate-receipt.mjs",

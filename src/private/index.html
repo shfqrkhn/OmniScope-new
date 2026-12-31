@@ -131,6 +131,18 @@
         <p id="study-summary" class="meta" role="status" aria-live="polite"></p>
         <ul id="study-results"></ul>
       </div>
+
+      <div class="card">
+        <h3>Spaced review (session only)</h3>
+        <p class="meta">Paste review items as JSON: an array of {"state":{"intervalDays","reps"},"last"} objects (ids optional), where last is the last-reviewed UTC timestamp. Grade each due item to schedule its next review. Nothing is saved or sent anywhere.</p>
+        <label for="review-items">Review items JSON</label>
+        <textarea id="review-items" rows="4" autocomplete="off" spellcheck="false"></textarea>
+        <div class="btn-row">
+          <button id="btn-review-due" type="button">Show due items</button>
+        </div>
+        <p id="review-summary" class="meta" role="status" aria-live="polite"></p>
+        <ul id="review-list"></ul>
+      </div>
     </section>
 
     <section id="view-place" aria-labelledby="h-place" hidden>
