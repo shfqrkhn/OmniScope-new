@@ -73,7 +73,7 @@ function compareEvents(a, b) {
   return asciiCmp(a.eventId, b.eventId);
 }
 
-export function selectBriefing(input) {
+function prepareSelection(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return INVALID;
   const { now, issued, areas, selectedArea, records } = input;
   const nowMs = parseUtcSec(now);
@@ -134,6 +134,8 @@ export function selectBriefing(input) {
       return INVALID;
     }
 
+    let vfMs = null;
+    let vtMs = null;
     if (kind === 'observation') {
       if (validFrom !== undefined || validTo !== undefined) return INVALID;
       if (occurred !== undefined) {
@@ -142,8 +144,8 @@ export function selectBriefing(input) {
       }
     } else {
       if (occurred !== undefined) return INVALID;
-      const vfMs = parseUtcSec(validFrom);
-      const vtMs = parseUtcSec(validTo);
+      vfMs = parseUtcSec(validFrom);
+      vtMs = parseUtcSec(validTo);
       if (vfMs === null || vtMs === null || vfMs >= vtMs || expiresMs > vtMs) return INVALID;
     }
 
@@ -166,6 +168,8 @@ export function selectBriefing(input) {
       publishedMs,
       retrievedMs,
       expiresMs,
+      validFromMs: vfMs,
+      validToMs: vtMs,
       supersedesId,
     };
 
@@ -208,6 +212,21 @@ export function selectBriefing(input) {
     if (t.status === 'disputed') disputedSet.add(t.eventId);
   }
 
+  return {
+    nowMs,
+    areaIdx,
+    selectedArea,
+    placeScope: areaIdx.descendants.get(selectedArea),
+    activeInTimeTips,
+    disputedSet,
+  };
+}
+
+export function selectBriefing(input) {
+  const prepared = prepareSelection(input);
+  if ('error' in prepared) return INVALID;
+  const { activeInTimeTips, disputedSet, placeScope } = prepared;
+
   // Eligible confirmed observations from non-disputed events.
   const confirmedObs = activeInTimeTips.filter(
     (t) => t.kind === 'observation' && t.status === 'confirmed' && !disputedSet.has(t.eventId),
@@ -225,7 +244,6 @@ export function selectBriefing(input) {
     .map((r) => r.eventId);
 
   // Place selection: filter eligible observations by selectedArea or descendants BEFORE choosing representative.
-  const placeScope = areaIdx.descendants.get(selectedArea);
   const placeReps = new Map();
   for (const rec of confirmedObs) {
     if (!rec.areaIds.some((a) => placeScope.has(a))) continue;
@@ -239,4 +257,28 @@ export function selectBriefing(input) {
 
   const disputed = [...disputedSet].sort(asciiCmp);
   return { world, place, disputed };
+}
+
+// Current-window forecast lane (P2 DrizzleDiva core): confirmed forecasts
+// whose validity window contains now, scoped to the selected area or its
+// descendants, ranked with the same comparators as observations. Shares
+// prepareSelection validation with selectBriefing; the briefing shape is
+// unchanged. Scenario records are not forecasts and never selected here.
+export function selectForecasts(input) {
+  const prepared = prepareSelection(input);
+  if ('error' in prepared) return INVALID;
+  const { nowMs, activeInTimeTips, disputedSet, placeScope } = prepared;
+  const reps = new Map();
+  for (const rec of activeInTimeTips) {
+    if (rec.kind !== 'forecast' || rec.status !== 'confirmed' || disputedSet.has(rec.eventId)) continue;
+    if (!(rec.validFromMs <= nowMs && nowMs < rec.validToMs)) continue;
+    if (!rec.areaIds.some((a) => placeScope.has(a))) continue;
+    const cur = reps.get(rec.eventId);
+    if (!cur || compareWithinEvent(rec, cur) < 0) reps.set(rec.eventId, rec);
+  }
+  const forecast = [...reps.values()]
+    .sort(compareEvents)
+    .slice(0, 5)
+    .map((r) => r.eventId);
+  return { forecast };
 }

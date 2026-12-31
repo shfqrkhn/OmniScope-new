@@ -11,7 +11,7 @@ node_modules/maplibre-gl/dist/maplibre-gl.mjs,MapLibre contributors,https://gith
 src/client/storage.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,beb46bc1aece5e90a8b388ee22dc3be07b0533c71574e31ce7d32782df401549
 src/client/sync-core.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,cd64e5975fc22eb9fcab688f5a0b15ad9ae8e675a048cb0d3cd2abb458d441cf
 src/client/web-sync.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,c368dd27d9994b51f66a175fe794605fd42261b97f3fda536911d48ea94debb7
-src/domain/selection.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,abbae235dedd95d68e4db09dd998dec0518cc356bc05c0d3cccfec42c4b06476
+src/domain/selection.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,0208fb186701bfc01ded68969a6334ee410794fb1c145f96146b203be85d6231
 src/private/app.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,1f31812a615d4323012cb5ed684c84993bebb2a05567aaaae37e391f773b186d
 src/private/crypto-backup.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,24e8e3481cd4dd7964132a971c65825dc62c589577dd2194e7dbd6df6e19cd88
 src/private/index.html,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,599f8aa3a0a499211c8450aa0b563ef23a119e171537702bb965aabaad408b21

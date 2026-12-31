@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { selectBriefing } from '../../src/domain/selection.mjs';
+import { selectBriefing, selectForecasts } from '../../src/domain/selection.mjs';
 
 const fixture = JSON.parse(readFileSync(new URL('../fixtures/p1-cases.json', import.meta.url), 'utf8'));
 
@@ -624,4 +624,80 @@ test('A2 out-of-order multi-revision chains sort numerically and reject gaps reg
     records: [mkRev(3), mkRev(1)],
   });
   assert.deepEqual(gapRes, { error: 'INVALID' });
+});
+
+function fcRec(id, eventId, overrides = {}) {
+  return {
+    id,
+    eventId,
+    originId: 'srcF',
+    revision: 1,
+    areaIds: ['X'],
+    impact: 2,
+    reach: 1,
+    status: 'confirmed',
+    kind: 'forecast',
+    published: isoTime('10:30'),
+    retrieved: isoTime('11:00'),
+    expires: isoTime('13:30'),
+    validFrom: isoTime('11:00'),
+    validTo: isoTime('14:00'),
+    supersedesId: null,
+    ...overrides,
+  };
+}
+
+function fcInput(records, selectedArea = 'X') {
+  return {
+    now: isoTime('12:00'),
+    issued: isoTime('11:30'),
+    areas: { W: ['X', 'Y'], X: [], Y: [] },
+    selectedArea,
+    records,
+  };
+}
+
+test('P2 forecast lane selects current-window confirmed forecasts in place scope', () => {
+  assert.deepEqual(selectForecasts(fcInput([fcRec('f1', 'evt_f1')])), { forecast: ['evt_f1'] });
+  // Future window has not started at now.
+  assert.deepEqual(
+    selectForecasts(
+      fcInput([
+        fcRec('f2', 'evt_f2', { validFrom: isoTime('13:00'), validTo: isoTime('16:00'), expires: isoTime('15:00') }),
+      ]),
+    ),
+    { forecast: [] },
+  );
+  // Unverified forecasts are not selected.
+  assert.deepEqual(selectForecasts(fcInput([fcRec('f3', 'evt_f3', { status: 'unverified' })])), { forecast: [] });
+  // Out-of-scope area is not selected for the chosen place.
+  assert.deepEqual(selectForecasts(fcInput([fcRec('f4', 'evt_f4', { areaIds: ['Y'] })])), { forecast: [] });
+  // Scenario records are not forecasts.
+  assert.deepEqual(selectForecasts(fcInput([fcRec('f5', 'evt_f5', { kind: 'scenario' })])), { forecast: [] });
+  // Invalid input mirrors selectBriefing INVALID.
+  assert.deepEqual(selectForecasts(null), { error: 'INVALID' });
+});
+
+test('P2 forecast lane suppresses disputed events and ranks like observations', () => {
+  const disputedObs = {
+    id: 'o1',
+    eventId: 'evt_f1',
+    originId: 'srcO',
+    revision: 1,
+    areaIds: ['X'],
+    impact: 3,
+    reach: 3,
+    status: 'disputed',
+    kind: 'observation',
+    occurred: isoTime('10:00'),
+    published: isoTime('10:30'),
+    retrieved: isoTime('11:00'),
+    expires: isoTime('13:00'),
+    supersedesId: null,
+  };
+  assert.deepEqual(selectForecasts(fcInput([fcRec('f1', 'evt_f1'), disputedObs])), { forecast: [] });
+
+  const hi = fcRec('f6', 'evt_hi', { impact: 3 });
+  const lo = fcRec('f7', 'evt_lo', { impact: 1 });
+  assert.deepEqual(selectForecasts(fcInput([lo, hi])), { forecast: ['evt_hi', 'evt_lo'] });
 });
