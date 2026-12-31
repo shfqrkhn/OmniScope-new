@@ -71,7 +71,7 @@ Dispositions: `absorb` = build inside OmniScope invariants via §12 packet gates
 | AmpAuditor | Energy-audit measures | link-out | Professional calculator domain |
 | MendMentor | Trade-study drills | link-out | Professional workflow tool |
 | DiagramDuel | Systems labs | link-out | Curriculum labs |
-| PlaylistProf | Learning shelf/spaced review | absorb (Phase 1, pattern) | Review mechanics adjacent to practice scheduling |
+| PlaylistProf | Learning shelf/spaced review | absorbed (Phase 1, pattern; packet P6 closed 2026-12-31) | Review mechanics adjacent to practice scheduling |
 | DrillDingo | French recall practice | absorbed | Is OmniScope private practice (R06) |
 | PageParrot | Reading practice | absorb (Phase 1) | Private practice variant, no microphone (pilot rule) |
 | TrimTuck | Local text conversion | absorb (Phase 2) | Local-only transform fits Tools phase |
@@ -185,4 +185,4 @@ Direction recorded 2026-12-30; Phase 0 classification recorded above (2026-12-30
 - **Maintenance owner:** repository owner.
 - **Acceptance tests (RED-first in implementation):** ladder arithmetic pinned per grade (again → interval 0/reps 0; hard ×1.2, good ×1.5, easy ×2.0 with first-rep floors 1/1/2 days, 365-day cap, reps incremented except again); invalid state/grade/timestamps are INVALID; due instant is last + interval (0 = immediate) and due-at-now counts as due; transitions are pure (inputs unmutated).
 - **Reversible removal:** delete the review-schedule module, its private panel/import wiring, shipped-list entries (build/hygiene/serve/e2e), both test suites and their wiring, and the Codebase mentions (plus `PROVENANCE.csv` regeneration if shipped hashes then drift); no schema/wire change (caller-supplied state only, practice schema-1 rows untouched in this packet).
-- **Gate verdict:** Core slice and private-workspace review UI implemented RED-first under MPES §8 packet discipline (session review panel over caller-supplied items, shipped private-only); the packet is not complete until its final convergence trio returns zero-change.
+- **Gate verdict:** COMPLETE (closed 2026-12-31). Core slice and private-workspace review UI implemented RED-first under MPES §8 packet discipline (session review panel over caller-supplied items, shipped private-only); convergence trios returned zero-change on the final freeze after dispositioned fix cycles (state/domain bounds and due-overflow guards, reps-overflow closure, click-time grading stamps, dev-mode serve completion, docs coherence). Behavioral parity for the wider PlaylistProf product (channels, courses, notes, transcripts, FSRS-5 fidelity) remains NOT_RUN and its content stays external — this packet absorbs only the spaced-review scheduling job above.
