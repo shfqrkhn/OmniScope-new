@@ -1308,7 +1308,7 @@ function renderLights() {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.dataset.cell = String(index);
-      btn.setAttribute('aria-label', `Row ${row + 1}, column ${col + 1}`);
+      btn.setAttribute('aria-label', `Row ${row + 1}, column ${col + 1}, ${lightsBoard[index] ? 'On' : 'Off'}`);
       btn.setAttribute('aria-pressed', String(lightsBoard[index]));
       btn.textContent = lightsBoard[index] ? 'On' : 'Off';
       btn.addEventListener('click', () => {

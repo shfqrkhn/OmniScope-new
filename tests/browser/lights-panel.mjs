@@ -42,8 +42,11 @@ try {
       );
 
       // Cells are labelled by row/column for assistive technology.
-      assert.equal(await page.locator('#lights-board button').first().getAttribute('aria-label'), 'Row 1, column 1');
-      assert.equal(await page.locator('#lights-board button').nth(4).getAttribute('aria-label'), 'Row 2, column 2');
+      assert.equal(
+        await page.locator('#lights-board button').first().getAttribute('aria-label'),
+        'Row 1, column 1, Off',
+      );
+      assert.equal(await page.locator('#lights-board button').nth(4).getAttribute('aria-label'), 'Row 2, column 2, On');
       assert.equal(await page.getAttribute('#lights-board', 'aria-label'), 'Lights Out board');
 
       // Keyboard press on a cell keeps focus on that cell after re-render.
