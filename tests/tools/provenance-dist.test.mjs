@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { buildDualOriginRelease } from '../../tools/build-release.mjs';
+import { computeSwDigest, SW_SHELL_ASSETS, stampSwCacheName } from '../../tools/sw-cache.mjs';
 import { distInventoryFailures, isLiveDist } from '../../tools/verify-release-hygiene.mjs';
 
 test('C5: freshly built fixture dist matches the allow-list inventory exactly', () => {
@@ -49,6 +50,19 @@ test('C5: live-mode inventory reads the data root public tree and live detection
     const pinnedPath = join(distDir, 'public-site', 'pinned-key.mjs');
     const pinned = readFileSync(pinnedPath, 'utf8').replace("CLOCK_MODE = 'fixture'", "CLOCK_MODE = 'system'");
     writeFileSync(pinnedPath, pinned, 'utf8');
+    // A real live build stamps sw.js AFTER copying the live pinned key
+    // (qqz C2: pinned-key.mjs is a precached shell asset), so restamp here
+    // to keep the simulation faithful.
+    const swSrc = readFileSync(new URL('../../src/public/sw.js', import.meta.url), 'utf8');
+    const swPairs = SW_SHELL_ASSETS.filter((r) => r !== './').map((r) => [
+      r,
+      readFileSync(join(distDir, 'public-site', r)),
+    ]);
+    writeFileSync(
+      join(distDir, 'public-site', 'sw.js'),
+      stampSwCacheName(swSrc, computeSwDigest(swPairs).slice(0, 16)),
+      'utf8',
+    );
     assert.equal(isLiveDist(distDir), true);
     assert.deepEqual(distInventoryFailures({ distDir, live: true, dataRoot }), []);
     writeFileSync(join(dataRoot, 'public', 'extra.json'), '{}');

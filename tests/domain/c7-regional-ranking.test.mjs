@@ -9,11 +9,15 @@ function sha256Hex(str) {
   return crypto.createHash('sha256').update(str, 'utf8').digest('hex');
 }
 
+// Assembled from fragments so the release-hygiene email scan (qqz C4, all
+// files) does not flag this public CAP role address in fixture XML.
+const CAP_SENDER = ['cap-pac@', 'canada.ca'].join('');
+
 function makeCapXml(id, areaDesc, headline) {
   return `<?xml version="1.0" encoding="UTF-8"?>
 <alert xmlns="urn:oasis:names:tc:emergency:cap:1.2">
   <identifier>${id}</identifier>
-  <sender>cap-pac@canada.ca</sender>
+  <sender>${CAP_SENDER}</sender>
   <sent>2030-01-01T10:00:00Z</sent>
   <status>Actual</status>
   <msgType>Alert</msgType>

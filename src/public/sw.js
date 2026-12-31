@@ -3,7 +3,9 @@
  * Caches ONLY uniform static public shell assets (never /public/* dynamic snapshots so
  * app.mjs explicitly distinguishes live verified refresh vs dated offline state / suspension).
  */
-const CACHE_NAME = 'omniscope-public-v7-relative';
+// Digest-stamped at build time (tools/sw-cache.mjs): any shell-asset change
+// yields a new cache name so activate() purges the previous cache.
+const CACHE_NAME = 'omniscope-public-v7-relative-__SW_CACHE_DIGEST__';
 const SHELL_ASSETS = [
   './',
   'index.html',

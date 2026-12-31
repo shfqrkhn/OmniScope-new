@@ -12,6 +12,7 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { auditPrivateDocumentHtml, buildPrivateWorkspaceHeaders } from '../src/privacy/isolation-policy.mjs';
 import { inlineIcons } from './icons.mjs';
+import { computeSwDigest, SW_SHELL_ASSETS, stampSwCacheName } from './sw-cache.mjs';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 
@@ -59,8 +60,9 @@ export function buildDualOriginRelease({ isLive = false, distDir = resolve(ROOT,
   mkdirSync(resolve(privOut, 'domain'), { recursive: true });
   mkdirSync(resolve(privOut, 'schema3'), { recursive: true });
 
-  // 1. Copy Public site files (index.html gets its Lucide icons inlined, H8)
-  for (const f of ['styles.css', 'app.mjs', 'sw.js', 'manifest.webmanifest']) {
+  // 1. Copy Public site files (index.html gets its Lucide icons inlined, H8;
+  // sw.js is written below with its cache name digest-stamped, qqz C2)
+  for (const f of ['styles.css', 'app.mjs', 'manifest.webmanifest']) {
     cpSync(resolve(ROOT, 'src/public', f), resolve(pubOut, f));
   }
   writeFileSync(
@@ -85,6 +87,14 @@ export function buildDualOriginRelease({ isLive = false, distDir = resolve(ROOT,
   for (const f of ['sync-core.mjs', 'web-sync.mjs']) {
     cpSync(resolve(ROOT, 'src/client', f), resolve(pubOut, 'client', f));
   }
+  // Stamp the service worker cache name with a digest of the precached shell
+  // assets as built (qqz C2): './' resolves to index.html, already listed.
+  const swPairs = SW_SHELL_ASSETS.filter((rel) => rel !== './').map((rel) => [rel, readFileSync(resolve(pubOut, rel))]);
+  writeFileSync(
+    resolve(pubOut, 'sw.js'),
+    stampSwCacheName(readFileSync(resolve(ROOT, 'src/public/sw.js'), 'utf8'), computeSwDigest(swPairs).slice(0, 16)),
+    'utf8',
+  );
 
   const publicHeaders = {
     'Content-Security-Policy': [

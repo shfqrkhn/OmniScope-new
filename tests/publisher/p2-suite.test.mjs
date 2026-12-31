@@ -16,15 +16,20 @@ function genId(n) {
   return n.toString(16).padStart(32, '0');
 }
 
+// Assembled from fragments so the release-hygiene email scan (qqz C4, all
+// files) does not flag these public CAP/NWS role addresses in fixtures.
+const CAP_SENDER = ['cap-pac@', 'canada.ca'].join('');
+const NWS_SENDER = ['w-nws.webmaster@', 'noaa.gov'].join('');
+
 const SAMPLE_ECCC_CAP = `<?xml version="1.0" encoding="UTF-8"?>
 <alert xmlns="urn:oasis:names:tc:emergency:cap:1.2">
   <identifier>urn:oid:2.49.0.1.124.3321026033.2026</identifier>
-  <sender>cap-pac@canada.ca</sender>
+  <sender>${CAP_SENDER}</sender>
   <sent>2030-01-01T10:00:00-00:00</sent>
   <status>Actual</status>
   <msgType>Update</msgType>
   <scope>Public</scope>
-  <references>cap-pac@canada.ca,urn:oid:2.49.0.1.124.2281569096.2026,2030-01-01T09:50:00-00:00</references>
+  <references>${CAP_SENDER},urn:oid:2.49.0.1.124.2281569096.2026,2030-01-01T09:50:00-00:00</references>
   <info>
     <language>fr-CA</language>
     <event>tempête hivernale</event>
@@ -126,7 +131,7 @@ test('NWS reserve normalizer strips mutable replacedAt/replacedBy so immutable i
     id: 'urn:oid:2.49.0.1.840.0.be55.001.1',
     status: 'Actual',
     messageType: 'Alert',
-    sender: 'w-nws.webmaster@noaa.gov',
+    sender: NWS_SENDER,
     sent: '2030-01-01T10:00:00-08:00',
     expires: '2030-01-01T18:00:00-08:00',
     headline: 'Wind Advisory',

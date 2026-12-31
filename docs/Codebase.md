@@ -18,7 +18,7 @@ Companion to `docs/MPES.md` (spec = intent; this file = as-built behavior). A co
 
 | Purpose | Command | Expected |
 |---|---|---|
-| Full Node suite (unit/schema3/client/publisher/privacy/private/property/tools/public/e2e) | `npm test` | 182 pass, 0 fail at the `b8c28f3` freeze (binding count per freeze in receipt); writes bound record `tmp/runs/node-suite.json` |
+| Full Node suite (unit/schema3/client/publisher/privacy/private/property/tools/public/e2e) | `npm test` | 318 pass, 0 fail at the qqz Class R freeze (310 at `2805606`; binding count per freeze in receipt); writes bound record `tmp/runs/node-suite.json` |
 | Lint (Biome) | `npm run lint` | 0 errors (warnings may remain; see MPES §9) |
 | Dead code (Knip) | `npm run knip` | 0 unused files/exports/dependencies |
 | Typecheck (TS 7 checkJs, no emit) | `npm run typecheck` | exit 0 |
@@ -26,7 +26,7 @@ Companion to `docs/MPES.md` (spec = intent; this file = as-built behavior). A co
 | Browser QA (Chromium + WebKit) | `npm run test:browser` | axe 0 violations; offline SW reload; R08 equivalence; P4 suspension; practice flow |
 | Lighthouse CWV/INP + viewports + pseudo-l10n + chaos | `npm run test:lighthouse` | Recorded vs ≥90 target; Perf ≥90 on diagnosis runs at the goal freeze (MPES §9; binding per-freeze values in receipt) — misses report, never block alpha |
 | Build release (`dist/public-site`, `dist/private-site`) | `npm run build:release` | Deterministic dual-origin trees with `_headers`/`vercel.json` |
-| Release hygiene + provenance + negative controls | `npm run verify:release-hygiene` | `ok: true`, controls 5/5; budget warnings non-blocking |
+| Release hygiene + provenance + negative controls | `npm run verify:release-hygiene` | `ok: true`, controls 6/6; budget warnings non-blocking |
 | Regenerate provenance after any `src/` edit | `node tools/verify-release-hygiene.mjs --update-provenance` | `assets/PROVENANCE.csv` SHAs match shipped sources |
 | Reproducible-build check | `npm run verify:reproducible` | Two builds byte-identical |
 | Release receipt (binds runs to HEAD + dist) | `npm run verify:receipt` | PASS only if every run record binds to current commit + artifact; else HOLD naming stale runs |

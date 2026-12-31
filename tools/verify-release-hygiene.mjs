@@ -13,12 +13,14 @@ import { gzipSync } from 'node:zlib';
 import { generateAuthorityKeyPair, signAuthorityStatement } from '../src/schema3/authority.mjs';
 import { verifyAuthorityWebCrypto } from '../src/schema3/web-verify.mjs';
 import { inlineIcons } from './icons.mjs';
+import { computeSwDigest, SW_SHELL_ASSETS, stampSwCacheName, swShellListFromSource } from './sw-cache.mjs';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 
-const HOST_PATH_RE = /(?:[a-z]:[\\/]+(?:users|vscode)[\\/]|\/(?:users|home)\/[a-z0-9._-]+\/)/i;
+const HOST_PATH_RE =
+  /(?:(?<![A-Za-z])[a-z]:[\\/][A-Za-z0-9._-]+|\\\\[A-Za-z0-9._-]+\\[A-Za-z0-9._ -]+|[a-z]:[\\/]+(?:users|vscode)[\\/]|\/(?:users|home)\/[a-z0-9._-]+\/)/i;
 const SECRET_RE =
-  /(?:-----BEGIN (?:RSA |EC |OPENSSH |ENCRYPTED )?PRIVATE KEY-----|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16})/;
+  /(?:-----BEGIN (?:RSA |EC |OPENSSH |ENCRYPTED )?PRIVATE KEY-----|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}|xox[baprs]-[0-9A-Za-z-]{10,}|(?:aws_secret_access_key|secret_access_key)\s*[:=]\s*['"]?[A-Za-z0-9/+=]{16,})/i;
 const EMAIL_RE =
   /\b[A-Za-z0-9._%+-]+@(?!example\.com\b|example\.org\b|users\.noreply\.github\.com\b)[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/;
 const FORBIDDEN_TEST_HOOK_RE = /\b(?:__GAME_TEST__|__APP_TEST__|isTesting\s*:\s*true)\b/;
@@ -64,9 +66,10 @@ export function scanRepoFiles(root) {
     const full = resolve(root, rel);
     if (!existsSync(full) || statSync(full).isDirectory()) continue;
     const text = readFileSync(full, 'utf8');
-    // Enforce email PII scanning strictly on shipped src/ & docs/ (exclude third-party test fixture strings)
-    const checkEmails = rel.startsWith('src/') || rel.startsWith('docs/') || rel === 'README.md';
-    issues.push(...scanTextForViolations(text, rel, { checkEmails }));
+    // qqz C4: email PII scanning covers every scanned file, not only src/ &
+    // docs/ — personal addresses must not hide in tests/ or tools/ either.
+    // (Known public role addresses in fixtures are assembled from fragments.)
+    issues.push(...scanTextForViolations(text, rel, { checkEmails: true }));
   }
   return issues;
 }
@@ -101,12 +104,24 @@ export function isLiveDist(distDir) {
 }
 
 /**
+ * Typecheck-only shims under src/public/{client,schema3}: they exist so tsc
+ * can resolve the dist-layout import specifiers from src, but the release
+ * builder copies the real src/client and src/schema3 modules and never ships
+ * these files (qqz C5). They must stay out of the shipped-source ledger.
+ */
+export const TYPECHECK_SHIM_PATHS = new Set([
+  'src/public/client/web-sync.mjs',
+  'src/public/schema3/jcs.mjs',
+  'src/public/schema3/web-verify.mjs',
+]);
+
+/**
  * Expected ledger entries (repo-relative path -> SHA-256): shipped sources,
  * generated edge configs hashed from dist, and — for live builds only — the
  * live pinned/public files hashed from dist under `live:` keys (their content
  * stays gitignored; only digests are ledgered).
  */
-function expectedLedgerEntries(rootDir = ROOT) {
+export function expectedLedgerEntries(rootDir = ROOT) {
   const distDir = resolve(rootDir, 'dist');
   const entries = new Map();
   const shippedSourceRelPaths = [
@@ -137,7 +152,9 @@ function expectedLedgerEntries(rootDir = ROOT) {
     'node_modules/maplibre-gl/dist/maplibre-gl.css',
     'node_modules/maplibre-gl/LICENSE.txt',
     'node_modules/lucide-static/LICENSE',
-    ...walkFiles(resolve(rootDir, 'src/public')).map((f) => relative(rootDir, f).replace(/\\/g, '/')),
+    ...walkFiles(resolve(rootDir, 'src/public'))
+      .map((f) => relative(rootDir, f).replace(/\\/g, '/'))
+      .filter((rel) => !TYPECHECK_SHIM_PATHS.has(rel)),
     ...walkFiles(resolve(rootDir, 'src/private')).map((f) => relative(rootDir, f).replace(/\\/g, '/')),
   ];
   for (const rel of new Set(shippedSourceRelPaths)) {
@@ -164,6 +181,75 @@ function expectedLedgerEntries(rootDir = ROOT) {
 }
 
 /**
+ * Pinned provenance metadata per asset class (qqz C5): creator, source URL,
+ * licence SPDX, rights flag, attribution and AI-assisted flag are part of the
+ * verified contract — a tampered or drifted licence cell fails hygiene just
+ * like a SHA-256 mismatch. Single source of truth for write + verify modes.
+ */
+export function expectedProvenanceMeta(rel) {
+  if (GENERATED_LEDGER_PATHS.includes(rel)) {
+    return {
+      creatorOrTool: 'OmniScope cleanroom',
+      sourceUrl: 'internal',
+      licenceSpdx: 'MIT',
+      commercialRightsVerified: 'true',
+      attributionText: 'Generated edge config from tools/build-release.mjs',
+      aiAssistedFlag: 'true',
+    };
+  }
+  if (rel.startsWith('live:')) {
+    return {
+      creatorOrTool: 'OmniScope cleanroom',
+      sourceUrl: 'internal',
+      licenceSpdx: 'MIT',
+      commercialRightsVerified: 'true',
+      attributionText: 'Live dry-run artifact hashed from dist (content stays gitignored)',
+      aiAssistedFlag: 'true',
+    };
+  }
+  if (rel.startsWith('src/public/globe/') && rel.endsWith('.json')) {
+    return {
+      creatorOrTool: 'Natural Earth via world-atlas 2.0.2',
+      sourceUrl: 'https://github.com/topojson/world-atlas',
+      licenceSpdx: 'ISC',
+      commercialRightsVerified: 'true',
+      attributionText: 'Made with Natural Earth (public domain)',
+      aiAssistedFlag: 'false',
+    };
+  }
+  if (rel.startsWith('node_modules/maplibre-gl/')) {
+    return {
+      creatorOrTool: 'MapLibre contributors',
+      sourceUrl: 'https://github.com/maplibre/maplibre-gl-js',
+      licenceSpdx: 'BSD-3-Clause',
+      commercialRightsVerified: 'true',
+      attributionText: 'Copyright MapLibre contributors',
+      aiAssistedFlag: 'false',
+    };
+  }
+  if (rel.startsWith('node_modules/lucide-static/')) {
+    return {
+      creatorOrTool: 'Lucide Icons and Contributors',
+      sourceUrl: 'https://github.com/lucide-icons/lucide',
+      licenceSpdx: 'ISC',
+      commercialRightsVerified: 'true',
+      attributionText: 'Copyright Lucide Icons and Contributors',
+      aiAssistedFlag: 'false',
+    };
+  }
+  return {
+    creatorOrTool: 'OmniScope cleanroom',
+    sourceUrl: 'internal',
+    licenceSpdx: 'MIT',
+    commercialRightsVerified: 'true',
+    attributionText: rel.startsWith('src/public/public/')
+      ? 'OmniScope synthetic fixture envelope (non-production)'
+      : 'OmniScope original cleanroom source',
+    aiAssistedFlag: 'true',
+  };
+}
+
+/**
  * Shipped asset provenance ledger covering 100% of files shipped into dist/public-site
  * and dist/private-site (mapped back to their canonical source files + dist output).
  */
@@ -178,40 +264,10 @@ export function verifyProvenanceLedger({ write = false, rootDir = ROOT } = {}) {
     const rows = [header];
     for (const rel of uniquePaths) {
       const sha = entries.get(rel);
-      if (GENERATED_LEDGER_PATHS.includes(rel)) {
-        rows.push(
-          `${rel},OmniScope cleanroom,internal,MIT,true,Generated edge config from tools/build-release.mjs,true,${sha}`,
-        );
-        continue;
-      }
-      if (rel.startsWith('live:')) {
-        rows.push(
-          `${rel},OmniScope cleanroom,internal,MIT,true,Live dry-run artifact hashed from dist (content stays gitignored),true,${sha}`,
-        );
-        continue;
-      }
-      if (rel.startsWith('src/public/globe/') && rel.endsWith('.json')) {
-        rows.push(
-          `${rel},Natural Earth via world-atlas 2.0.2,https://github.com/topojson/world-atlas,ISC,true,Made with Natural Earth (public domain),false,${sha}`,
-        );
-        continue;
-      }
-      if (rel.startsWith('node_modules/maplibre-gl/')) {
-        rows.push(
-          `${rel},MapLibre contributors,https://github.com/maplibre/maplibre-gl-js,BSD-3-Clause,true,Copyright MapLibre contributors,false,${sha}`,
-        );
-        continue;
-      }
-      if (rel.startsWith('node_modules/lucide-static/')) {
-        rows.push(
-          `${rel},Lucide Icons and Contributors,https://github.com/lucide-icons/lucide,ISC,true,Copyright Lucide Icons and Contributors,false,${sha}`,
-        );
-        continue;
-      }
-      const note = rel.startsWith('src/public/public/')
-        ? 'OmniScope synthetic fixture envelope (non-production)'
-        : 'OmniScope original cleanroom source';
-      rows.push(`${rel},OmniScope cleanroom,internal,MIT,true,${note},true,${sha}`);
+      const m = expectedProvenanceMeta(rel);
+      rows.push(
+        `${rel},${m.creatorOrTool},${m.sourceUrl},${m.licenceSpdx},${m.commercialRightsVerified},${m.attributionText},${m.aiAssistedFlag},${sha}`,
+      );
     }
     mkdirSync(resolve(rootDir, 'assets'), { recursive: true });
     writeFileSync(provPath, `${rows.join('\n')}\n`, 'utf8');
@@ -228,9 +284,20 @@ export function verifyProvenanceLedger({ write = false, rootDir = ROOT } = {}) {
   for (let i = 1; i < lines.length; i++) {
     const cols = lines[i].split(',');
     if (cols.length !== 8) return { ok: false, error: `Malformed provenance row ${i + 1}` };
-    const [assetPath, , , licenceSpdx, rightsVerified, , , sha256] = cols;
+    const [assetPath, creatorOrTool, sourceUrl, licenceSpdx, rightsVerified, attributionText, aiAssistedFlag, sha256] =
+      cols;
     if (!licenceSpdx || rightsVerified !== 'true' || !/^[0-9a-f]{64}$/.test(sha256)) {
       return { ok: false, error: `Invalid provenance metadata on ${assetPath}` };
+    }
+    const m = expectedProvenanceMeta(assetPath);
+    if (
+      creatorOrTool !== m.creatorOrTool ||
+      sourceUrl !== m.sourceUrl ||
+      licenceSpdx !== m.licenceSpdx ||
+      attributionText !== m.attributionText ||
+      aiAssistedFlag !== m.aiAssistedFlag
+    ) {
+      return { ok: false, error: `Provenance metadata drift on ${assetPath}` };
     }
     recorded.set(assetPath, sha256);
   }
@@ -350,7 +417,8 @@ const DIST_COPY_PAIRS = [
   ['node_modules/lucide-static/LICENSE', 'private-site/vendor/lucide-static.LICENSE.txt'],
   ['src/public/styles.css', 'public-site/styles.css'],
   ['src/public/app.mjs', 'public-site/app.mjs'],
-  ['src/public/sw.js', 'public-site/sw.js'],
+  // sw.js is NOT an identity copy: the builder digest-stamps its CACHE_NAME
+  // (qqz C2); distInventoryFailures verifies the stamped transform instead.
   ['src/public/manifest.webmanifest', 'public-site/manifest.webmanifest'],
   ['src/public/globe/globe.mjs', 'public-site/globe/globe.mjs'],
   ['src/private/styles.css', 'private-site/styles.css'],
@@ -443,6 +511,41 @@ export function distInventoryFailures({
   };
   htmlDriftCheck('src/public/index.html', 'public-site/index.html');
   htmlDriftCheck('src/private/index.html', 'private-site/index.html');
+  // Transformed file: dist sw.js must equal the source with its CACHE_NAME
+  // digest-stamped over the built shell assets (qqz C2), and the declared
+  // SHELL_ASSETS list must match the shared list used for the digest.
+  const swSrcPath = resolve(rootDir, 'src/public/sw.js');
+  const swDistPath = resolve(distDir, 'public-site/sw.js');
+  if (existsSync(swSrcPath) && existsSync(swDistPath)) {
+    try {
+      const swSrc = readFileSync(swSrcPath, 'utf8');
+      if (JSON.stringify(swShellListFromSource(swSrc)) !== JSON.stringify(SW_SHELL_ASSETS)) {
+        failures.push('dist/public-site/sw.js: SHELL_ASSETS drift from tools/sw-cache.mjs list');
+      }
+      const swPairs = [];
+      let swMissing = false;
+      for (const rel of SW_SHELL_ASSETS.filter((r) => r !== './')) {
+        const p = resolve(distDir, 'public-site', rel);
+        if (!existsSync(p)) {
+          failures.push(`dist/public-site/${rel}: missing for SW digest check`);
+          swMissing = true;
+        } else {
+          swPairs.push([rel, readFileSync(p)]);
+        }
+      }
+      if (!swMissing) {
+        const expectedSw = crypto
+          .createHash('sha256')
+          .update(stampSwCacheName(swSrc, computeSwDigest(swPairs).slice(0, 16)), 'utf8')
+          .digest('hex');
+        if (expectedSw !== sha256OfFile(swDistPath)) {
+          failures.push('dist/public-site/sw.js: drift from src/public/sw.js (built sw-cache stamp)');
+        }
+      }
+    } catch (err) {
+      failures.push(`dist/public-site/sw.js: built-transform check failed for src/public/sw.js: ${err.message}`);
+    }
+  }
   for (const [srcRel, distRel] of DIST_COPY_PAIRS) {
     driftCheck(resolve(rootDir, srcRel), distRel, srcRel);
   }
@@ -518,12 +621,14 @@ export async function runReleaseHygiene({ updateProvenance = false } = {}) {
 
   // 5. Known-Bad Negative Controls (§6.3) + Positive Control — counted dynamically!
   let negativeControlsPassed = 0;
-  const negativeControlsTotal = 5;
+  const negativeControlsTotal = 6;
 
   const negHostSamples = [
     'const p = "c:\\\\users\\\\bob\\\\file.txt";',
     'const q = "D:/VSCode/OmniScope/x";',
     'const r = "/home/alice/secret";',
+    'const s = "E:\\data\\file.txt";',
+    'const t = "\\\\server\\share\\file.txt";',
   ];
   if (negHostSamples.every((s) => scanTextForViolations(s, 'neg-host').length > 0)) {
     negativeControlsPassed++;
@@ -535,6 +640,16 @@ export async function runReleaseHygiene({ updateProvenance = false } = {}) {
     negativeControlsPassed++;
   } else {
     failures.push('Negative control FAILED: secret scanner missed github_pat_ token');
+  }
+
+  const negSecretSamples = [
+    'const a = "xoxb-1234567890abcdefghij";',
+    "aws_secret_access_key = 'wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY'",
+  ];
+  if (negSecretSamples.every((s) => scanTextForViolations(s, 'neg-secret').length > 0)) {
+    negativeControlsPassed++;
+  } else {
+    failures.push('Negative control FAILED: secret scanner missed Slack/AWS secret variants');
   }
 
   if (scanTextForViolations('contact: owner@private-domain.net', 'neg-email', { checkEmails: true }).length > 0) {
