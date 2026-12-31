@@ -22,6 +22,18 @@ try {
       const page = await ctx.newPage();
       await page.goto(privateOrigin, { waitUntil: 'networkidle' });
 
+      // Blank quantity is rejected (never treated as zero) without output.
+      await page.fill('#unit-value', '   ');
+      await page.selectOption('#unit-from', 'm');
+      await page.selectOption('#unit-to', 'cm');
+      await page.click('#btn-unit-convert');
+      await page.waitForFunction(
+        () => document.querySelector('#unit-summary')?.textContent.includes('Conversion unavailable'),
+        null,
+        { timeout: 5000 },
+      );
+      assert.equal(await page.inputValue('#unit-output'), '');
+
       // Non-numeric quantity is rejected without output.
       await page.fill('#unit-value', 'abc');
       await page.selectOption('#unit-from', 'm');

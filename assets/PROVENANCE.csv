@@ -19,7 +19,7 @@ src/domain/read-aloud.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope origin
 src/domain/review-schedule.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,ac3f1a613f809dea6b302bd80f9335c2eaa9372f98a80c984d128b5be1a9d4dd
 src/domain/selection.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,2d23b05b7d8dfe690397863373b31bb0ce1c1d781248ed6ee20478544d6d7e8e
 src/domain/text-convert.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,5cc1439f209cef5e0c04a46cb405c314efbde78ffebc2d8340a3f8ee07b880d9
-src/domain/unit-convert.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,b8c35b5c92201e2280c8e7f82f00232e91e6ff5822b75184f04c1c03a4d573ff
+src/domain/unit-convert.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,849042e57cd872785d75d2e5687a26d13845a2f1aef9d7dcca92f5f4b7f201c9
 src/private/app.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,6365dc2c2fae1a6c6c157a54bbf9368c34f892b053de2e7758d9f2365c27a23d
 src/private/crypto-backup.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,24e8e3481cd4dd7964132a971c65825dc62c589577dd2194e7dbd6df6e19cd88
 src/private/index.html,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,341193f9f96df3d34ec984693ff5e3e93b4cfce295eeb2b0d54708ef9e51454a

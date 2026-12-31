@@ -63,9 +63,14 @@ export function convertUnit(value, fromUnit, toUnit) {
   }
   if (from === to) return { value };
   if (fromTemp) {
-    const celsius = from === 'c' ? value : from === 'f' ? ((value - 32) * 5) / 9 : value - 273.15;
-    const converted = to === 'c' ? celsius : to === 'f' ? (celsius * 9) / 5 + 32 : celsius + 273.15;
-    return { value: converted };
+    let celsius = from === 'c' ? value : from === 'f' ? ((value - 32) * 5) / 9 : value - 273.15;
+    if (!Number.isFinite(celsius) && from === 'f') celsius = ((value - 32) / 9) * 5;
+    let converted = to === 'c' ? celsius : to === 'f' ? (celsius * 9) / 5 + 32 : celsius + 273.15;
+    if (!Number.isFinite(converted) && to === 'f') converted = (celsius / 5) * 9 + 32;
+    return Number.isFinite(converted) ? { value: converted } : INVALID;
   }
-  return { value: (value * fromLinear.factor) / toLinear.factor };
+  const primary = (value * fromLinear.factor) / toLinear.factor;
+  if (Number.isFinite(primary)) return { value: primary };
+  const scaled = (value / toLinear.factor) * fromLinear.factor;
+  return Number.isFinite(scaled) ? { value: scaled } : INVALID;
 }

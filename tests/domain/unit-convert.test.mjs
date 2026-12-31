@@ -54,6 +54,14 @@ test('P10 invalid quantities are rejected', () => {
   assert.deepEqual(convertUnit(1, 'm', undefined), INVALID);
 });
 
+test('P10 finite extremes never overflow spuriously and true overflow is INVALID (hostile-pass regression)', () => {
+  assert.deepEqual(convertUnit(1e308, 'km', 'mi'), { value: 6.21371192237334e307 });
+  assert.deepEqual(convertUnit(9e307, 'c', 'f'), { value: 1.62e308 });
+  assert.deepEqual(convertUnit(1e308, 'f', 'c'), { value: 5.555555555555556e307 });
+  assert.deepEqual(convertUnit(1e308, 'km', 'mm'), INVALID);
+  assert.deepEqual(convertUnit(1e308, 'c', 'f'), INVALID);
+});
+
 test('P10 conversion is deterministic', () => {
   assert.deepEqual(convertUnit(3.25, 'ft', 'in'), convertUnit(3.25, 'ft', 'in'));
 });
