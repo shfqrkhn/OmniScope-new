@@ -565,6 +565,8 @@ function renderRankStep() {
   if (rankIndex >= rankPairs.length) {
     els.rankPair.textContent = '';
     els.rankProgress.textContent = '';
+    els.btnRankA.textContent = 'Choose first';
+    els.btnRankB.textContent = 'Choose second';
     const result = rankOptions(rankOptionsList, rankComparisons);
     if ('error' in result) {
       els.rankSummary.textContent = 'Ranking unavailable: check the option list (1-12 distinct options).';

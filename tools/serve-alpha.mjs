@@ -134,9 +134,11 @@ export function createAlphaServers({
     ['/lib/crypto-backup.mjs', resolve(rootDir, 'src/private/crypto-backup.mjs')],
     ['/lib/storage.mjs', resolve(rootDir, 'src/client/storage.mjs')],
     ['/domain/selection.mjs', resolve(rootDir, 'src/domain/selection.mjs')],
+    ['/domain/decision-rank.mjs', resolve(rootDir, 'src/domain/decision-rank.mjs')],
     ['/schema3/jcs.mjs', resolve(rootDir, 'src/schema3/jcs.mjs')],
     ['/schema3/validate-core.mjs', resolve(rootDir, 'src/schema3/validate-core.mjs')],
     ['/schema3/web-verify.mjs', resolve(rootDir, 'src/schema3/web-verify.mjs')],
+    ['/schema3/provenance-web.mjs', resolve(rootDir, 'src/schema3/provenance-web.mjs')],
     ['/pinned-key.mjs', resolve(effectiveDataRoot, 'pinned-key.mjs')],
   ]);
 

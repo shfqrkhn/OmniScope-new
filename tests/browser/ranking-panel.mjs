@@ -51,6 +51,9 @@ try {
         null,
         { timeout: 5000 },
       );
+      assert.equal(await page.innerText('#btn-rank-a'), 'Choose first');
+      assert.equal(await page.innerText('#btn-rank-b'), 'Choose second');
+      assert.equal(await page.evaluate(() => document.querySelector('#rank-results').tagName), 'UL');
       const resultsText = await page.innerText('#rank-results');
       assert.match(resultsText, /1\. Alpha \(2 wins\)/);
       assert.match(resultsText, /2\. Beta \(1 win\)/);

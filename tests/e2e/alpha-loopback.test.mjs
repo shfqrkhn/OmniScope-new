@@ -118,9 +118,11 @@ test('Loopback dual-origin: Private origin enforces network-denied CSP headers, 
       '/lib/crypto-backup.mjs',
       '/lib/storage.mjs',
       '/domain/selection.mjs',
+      '/domain/decision-rank.mjs',
       '/schema3/jcs.mjs',
       '/schema3/validate-core.mjs',
       '/schema3/web-verify.mjs',
+      '/schema3/provenance-web.mjs',
       '/pinned-key.mjs',
     ];
 
