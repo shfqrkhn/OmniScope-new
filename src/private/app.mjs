@@ -7,6 +7,7 @@ import { lockDownPrivateNetwork } from './runtime-lockdown.mjs';
 
 lockDownPrivateNetwork(globalThis);
 
+import { answerStudyCheck, startStudy } from '/domain/concept-checks.mjs';
 import { pairwiseSchedule, rankOptions } from '/domain/decision-rank.mjs';
 import { gradeQuiz, prepareQuiz } from '/domain/exam-quiz.mjs';
 import { commitStagedRestore, encryptPrivateExport, stageEncryptedRestore } from '/lib/crypto-backup.mjs';
@@ -52,6 +53,8 @@ let rankIndex = 0;
 let quizItems = [];
 let quizChoices = [];
 let quizIndex = 0;
+let studyUnits = [];
+let studySession = null;
 let importedAuthorityRaw = null;
 let importedManifestRaw = null;
 let importedBundleRaw = null;
@@ -221,6 +224,14 @@ const els = {
   quizOptions: document.getElementById('quiz-options'),
   quizSummary: document.getElementById('quiz-summary'),
   quizResults: document.getElementById('quiz-results'),
+  studyUnits: /** @type {HTMLTextAreaElement} */ (document.getElementById('study-units')),
+  btnStudyStart: /** @type {HTMLButtonElement} */ (document.getElementById('btn-study-start')),
+  studyProgress: document.getElementById('study-progress'),
+  studyConcept: document.getElementById('study-concept'),
+  studyPrompt: document.getElementById('study-prompt'),
+  studyOptions: document.getElementById('study-options'),
+  studySummary: document.getElementById('study-summary'),
+  studyResults: document.getElementById('study-results'),
   btnRankStart: /** @type {HTMLButtonElement} */ (document.getElementById('btn-rank-start')),
   btnRankA: /** @type {HTMLButtonElement} */ (document.getElementById('btn-rank-a')),
   btnRankB: /** @type {HTMLButtonElement} */ (document.getElementById('btn-rank-b')),
@@ -496,6 +507,15 @@ function clearTransientInputs() {
   importedManifestRaw = null;
   importedBundleRaw = null;
   provenanceToken++;
+  els.studyUnits.value = '';
+  studyUnits = [];
+  studySession = null;
+  els.studyProgress.textContent = '';
+  els.studyConcept.textContent = '';
+  els.studyPrompt.textContent = '';
+  els.studyOptions.replaceChildren();
+  els.studySummary.textContent = '';
+  els.studyResults.replaceChildren();
   els.quizBank.value = '';
   els.quizSeed.value = '7';
   quizItems = [];
@@ -728,6 +748,94 @@ els.btnQuizStart.addEventListener('click', () => {
   quizItems = prepared.items;
   els.quizSummary.textContent = 'Quiz in progress: choose an answer for each question.';
   renderQuizStep();
+});
+
+function renderStudyStep() {
+  if (!studySession || studySession.status === 'complete') {
+    els.studyConcept.textContent = '';
+    els.studyPrompt.textContent = '';
+    els.studyProgress.textContent = '';
+    els.studyOptions.replaceChildren();
+    if (studySession?.status === 'complete') {
+      els.studySummary.textContent = `Study complete: ${studySession.completed.length}/${studyUnits.length} units.`;
+      els.studyResults.replaceChildren(
+        ...studySession.completed.map((unitId) => {
+          const li = document.createElement('li');
+          const wrong = studySession.attempts[unitId] ?? 0;
+          li.textContent = `${unitId}: passed${wrong ? ` after ${wrong} wrong attempt${wrong === 1 ? '' : 's'}` : ''}`;
+          return li;
+        }),
+      );
+    }
+    return;
+  }
+  const unit = studyUnits[studySession.index];
+  els.studyConcept.textContent = unit.concept;
+  els.studyPrompt.textContent = unit.check.prompt;
+  els.studyProgress.textContent = `Unit ${studySession.index + 1} of ${studyUnits.length}`;
+  els.studyOptions.replaceChildren(
+    ...unit.check.options.map((option) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = option;
+      btn.addEventListener('click', () => {
+        const next = answerStudyCheck(studyUnits, studySession, option);
+        if ('error' in next) {
+          els.studySummary.textContent = 'Study unavailable: check the units JSON.';
+          return;
+        }
+        studySession = next;
+        renderStudyStep();
+      });
+      return btn;
+    }),
+  );
+}
+
+els.btnStudyStart.addEventListener('click', () => {
+  studyUnits = [];
+  studySession = null;
+  els.studyConcept.textContent = '';
+  els.studyPrompt.textContent = '';
+  els.studyProgress.textContent = '';
+  els.studyOptions.replaceChildren();
+  els.studySummary.textContent = '';
+  els.studyResults.replaceChildren();
+  let parsed = null;
+  try {
+    parsed = JSON.parse(els.studyUnits.value);
+  } catch {
+    parsed = null;
+  }
+  const explicitIds = new Set(
+    Array.isArray(parsed)
+      ? parsed
+          .filter((u) => u && typeof u === 'object' && !Array.isArray(u) && typeof u.id === 'string' && u.id.trim())
+          .map((u) => u.id)
+      : [],
+  );
+  const units = Array.isArray(parsed)
+    ? parsed.map((u, i) => {
+        if (!u || typeof u !== 'object' || Array.isArray(u)) return u;
+        let id = typeof u.id === 'string' && u.id.trim() ? u.id : null;
+        if (!id) {
+          let n = i + 1;
+          while (explicitIds.has(`u${n}`)) n++;
+          id = `u${n}`;
+          explicitIds.add(id);
+        }
+        return { id, concept: u.concept, check: u.check };
+      })
+    : parsed;
+  const started = startStudy(units);
+  if ('error' in started) {
+    els.studySummary.textContent = 'Study unavailable: check the units JSON.';
+    return;
+  }
+  studyUnits = units;
+  studySession = started;
+  els.studySummary.textContent = 'Study in progress: answer the check to advance.';
+  renderStudyStep();
 });
 
 els.btnInspectProvenance.addEventListener('click', async () => {

@@ -115,6 +115,22 @@
         <p id="quiz-summary" class="meta" role="status" aria-live="polite"></p>
         <ul id="quiz-results"></ul>
       </div>
+
+      <div class="card">
+        <h3>Concept checks (session only)</h3>
+        <p class="meta">Paste study units as JSON: an array of {"concept","check":{"prompt","options","answer"}} objects (ids optional). Answer each unit check correctly to advance; wrong answers stay on the unit. Nothing is saved or sent anywhere.</p>
+        <label for="study-units">Study units JSON</label>
+        <textarea id="study-units" rows="4" autocomplete="off" spellcheck="false"></textarea>
+        <div class="btn-row">
+          <button id="btn-study-start" type="button">Start study</button>
+        </div>
+        <p id="study-progress" class="meta"></p>
+        <p id="study-concept" class="prompt-text"></p>
+        <p id="study-prompt" class="meta"></p>
+        <div id="study-options" class="btn-row"></div>
+        <p id="study-summary" class="meta" role="status" aria-live="polite"></p>
+        <ul id="study-results"></ul>
+      </div>
     </section>
 
     <section id="view-place" aria-labelledby="h-place" hidden>
