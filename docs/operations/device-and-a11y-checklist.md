@@ -2,6 +2,8 @@
 
 Status: **Manual gates unexecuted on physical devices.** Desktop Chromium (Playwright) automated checks at `320px` viewport and `200%` text zoom passed, but desktop emulation does **not** prove mobile browser behavior, real proxy traffic equivalence, or screen-reader conformance.
 
+Owner direction (2026-12-31): use user-alternative methods — the automated accessibility checks in §1 (axe-core WCAG 2.2 in the Chromium/WebKit suites, DOM landmark/label assertions, keyboard-focus checks) — in place of scheduling physical screen-reader runs for now. This does not satisfy §2: live NVDA/VoiceOver/TalkBack runs remain **NOT_RUN**, no screen-reader conformance is claimed, and `PERSIST_PRIVATE=true` remains blocked on real-device evidence.
+
 ## 1. Automated desktop Chromium checks completed (reference baseline)
 
 - Viewport `320x640` and `200%` text zoom on Public (`http://127.0.0.1:4810`) and Private (`http://127.0.0.1:4811`):
