@@ -590,6 +590,16 @@ function clearTransientInputs() {
   importedAuthorityRaw = null;
   importedManifestRaw = null;
   importedBundleRaw = null;
+  importedManifest = null;
+  importedBundle = null;
+  importedClockIso = null;
+  lessons = [...BUNDLED_LESSONS];
+  els.snapshotFile.value = '';
+  els.snapshotStatus.textContent = '';
+  els.privatePlaceList.replaceChildren(textEl('p', 'No verified public snapshot imported in this session.', 'meta'));
+  els.privatePlaceContext.replaceChildren();
+  els.modelBox.hidden = true;
+  els.modelBox.textContent = '';
   provenanceToken++;
   els.studyUnits.value = '';
   studyUnits = [];
@@ -629,6 +639,12 @@ function clearTransientInputs() {
   els.earPrompt.textContent = '';
   els.earOptions.replaceChildren();
   els.earSummary.textContent = '';
+  if (earAudioCtx !== null) {
+    try {
+      void earAudioCtx.close();
+    } catch {}
+    earAudioCtx = null;
+  }
   bracketState = null;
   els.bracketEntrants.value = '';
   els.bracketSummary.textContent = '';

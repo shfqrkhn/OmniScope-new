@@ -231,6 +231,15 @@ async function runEngineSuite(engineName, browserType, viewport, { publicOrigin,
     );
     assert.ok((await privPage.locator('#private-place-list .card').count()) >= 1);
 
+    // qqz C1: pagehide (bfcache freeze) must drop the imported snapshot
+    // from memory and DOM, not merely clear panel inputs.
+    await privPage.evaluate(() => globalThis.dispatchEvent(new Event('pagehide')));
+    assert.match(
+      await privPage.locator('#private-place-list').innerText(),
+      /No verified public snapshot imported in this session\./,
+    );
+    assert.equal(await privPage.locator('#snapshot-status').innerText(), '');
+
     // Finding #1: advance Private's persisted import floor, then attempt replaying the older snapshot (even with forged fixtureClock!)
     await privPage.evaluate(() => {
       localStorage.setItem(

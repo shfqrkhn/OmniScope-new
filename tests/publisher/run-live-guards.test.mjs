@@ -59,6 +59,25 @@ test('B7: only in-time active tips are assessable (expired successor cannot bric
   assert.equal(tipAssessableAt({ ...base, issuerState: 'withdrawn' }, Date.parse('2030-01-01T15:00:00Z')), false);
 });
 
+test('qqz-L/B3: missing publisher state with orphaned artifacts refuses purge without key reuse', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'omniscope-qqz-b3-'));
+  try {
+    mkdirSync(join(dir, 'public', 'manifests'), { recursive: true });
+    const gen = '00000000000000000000000000000001';
+    const raw = '{"schema":3,"orphaned":true}';
+    writeFileSync(join(dir, 'public', 'manifests', `${gen}.json`), raw, 'utf8');
+    writeFileSync(join(dir, 'public', 'authority.json'), '{"state":"active"}', 'utf8');
+    await assert.rejects(
+      runPublisherPurge({ liveDir: dir, env: { ...ACK, OMNISCOPE_PURGE_CONFIRM: 'purge-epoch-1' } }),
+      /state missing|refusing/i,
+    );
+    assert.equal(existsSync(join(dir, 'signing-key.json')), false);
+    assert.equal(readFileSync(join(dir, 'public', 'manifests', `${gen}.json`), 'utf8'), raw);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('B5: prior manifest hash is verified against disk; missing signing key after publish refuses rotation', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'omniscope-b5-'));
   try {

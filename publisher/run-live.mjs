@@ -9,7 +9,16 @@
  * sources sign a 24h drill reviewDue (never a fabricated review horizon).
  */
 import crypto from 'node:crypto';
-import { existsSync, linkSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  linkSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BUNDLED_LESSONS } from '../src/private/lessons.mjs';
@@ -504,6 +513,20 @@ function loadPublisherState(liveDir) {
   return JSON.parse(readFileSync(STATE_FILE, 'utf8'));
 }
 
+function assertNoOrphanedArtifacts(liveDir) {
+  if (existsSync(resolve(liveDir, 'publisher-state.json'))) return;
+  const PUB_DIR = resolve(liveDir, 'public');
+  let hasManifests = false;
+  try {
+    hasManifests = readdirSync(resolve(PUB_DIR, 'manifests')).some((f) => f.endsWith('.json'));
+  } catch {}
+  if (existsSync(resolve(PUB_DIR, 'authority.json')) || hasManifests) {
+    throw new Error(
+      'Publisher state missing but published artifacts exist; refusing to reuse epoch/generation/key slot — restore publisher-state.json',
+    );
+  }
+}
+
 function buildDrillSources(issued) {
   return [
     {
@@ -578,6 +601,7 @@ async function runLiveDryRunLocked({ liveDir = LIVE_DIR, env = process.env } = {
   const PUB_DIR = resolve(liveDir, 'public');
   const STATE_FILE = resolve(liveDir, 'publisher-state.json');
   const prevState = loadPublisherState(liveDir);
+  assertNoOrphanedArtifacts(liveDir);
   if (
     prevState.priorGeneration &&
     !verifyPriorManifestOnDisk(liveDir, prevState.priorGeneration, prevState.priorManifestHash)
@@ -1029,6 +1053,7 @@ async function runPublisherPurgeLocked({ liveDir = LIVE_DIR, env = process.env }
   const PUB_DIR = resolve(liveDir, 'public');
   const STATE_FILE = resolve(liveDir, 'publisher-state.json');
   const prevState = loadPublisherState(liveDir);
+  assertNoOrphanedArtifacts(liveDir);
   const targetEpoch = prevState.epoch + 1;
   if (env.OMNISCOPE_PURGE_CONFIRM !== `purge-epoch-${targetEpoch}`) {
     throw new Error(
