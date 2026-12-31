@@ -10,6 +10,7 @@ lockDownPrivateNetwork(globalThis);
 import { answerStudyCheck, startStudy } from '/domain/concept-checks.mjs';
 import { pairwiseSchedule, rankOptions } from '/domain/decision-rank.mjs';
 import { gradeQuiz, prepareQuiz } from '/domain/exam-quiz.mjs';
+import { sentenceChunks, tokenizePassage, wordChoiceGame } from '/domain/read-aloud.mjs';
 import { dueAt, isDueAt, nextReview, validateReviewState } from '/domain/review-schedule.mjs';
 import { commitStagedRestore, encryptPrivateExport, stageEncryptedRestore } from '/lib/crypto-backup.mjs';
 import { BUNDLED_LESSONS } from '/lib/lessons.mjs';
@@ -57,6 +58,7 @@ let quizIndex = 0;
 let studyUnits = [];
 let studySession = null;
 let reviewEntries = [];
+let readGameAnswer = null;
 let importedAuthorityRaw = null;
 let importedManifestRaw = null;
 let importedBundleRaw = null;
@@ -238,6 +240,14 @@ const els = {
   btnReviewDue: /** @type {HTMLButtonElement} */ (document.getElementById('btn-review-due')),
   reviewSummary: document.getElementById('review-summary'),
   reviewList: document.getElementById('review-list'),
+  readPassage: /** @type {HTMLTextAreaElement} */ (document.getElementById('read-passage')),
+  btnReadSplit: /** @type {HTMLButtonElement} */ (document.getElementById('btn-read-split')),
+  readSummary: document.getElementById('read-summary'),
+  readLarge: document.getElementById('read-large'),
+  readChunks: document.getElementById('read-chunks'),
+  readGamePrompt: document.getElementById('read-game-prompt'),
+  readGameOptions: document.getElementById('read-game-options'),
+  readGameSummary: document.getElementById('read-game-summary'),
   btnRankStart: /** @type {HTMLButtonElement} */ (document.getElementById('btn-rank-start')),
   btnRankA: /** @type {HTMLButtonElement} */ (document.getElementById('btn-rank-a')),
   btnRankB: /** @type {HTMLButtonElement} */ (document.getElementById('btn-rank-b')),
@@ -522,6 +532,19 @@ function clearTransientInputs() {
   els.studyOptions.replaceChildren();
   els.studySummary.textContent = '';
   els.studyResults.replaceChildren();
+  els.readPassage.value = '';
+  readGameAnswer = null;
+  els.readSummary.textContent = '';
+  els.readLarge.textContent = '';
+  els.readChunks.replaceChildren();
+  els.readGamePrompt.textContent = '';
+  els.readGameOptions.replaceChildren();
+  els.readGameSummary.textContent = '';
+  try {
+    globalThis.speechSynthesis?.cancel();
+  } catch {
+    // Speech output is optional; absence is not an error state.
+  }
   els.reviewItems.value = '';
   reviewEntries = [];
   els.reviewSummary.textContent = '';
@@ -931,6 +954,67 @@ els.btnReviewDue.addEventListener('click', () => {
   const dueCount = reviewEntries.filter((e) => isDueAt(e.state, e.last, nowIso) === true).length;
   els.reviewSummary.textContent = `Due items: ${dueCount}`;
   renderReviewList();
+});
+
+els.btnReadSplit.addEventListener('click', () => {
+  readGameAnswer = null;
+  els.readSummary.textContent = '';
+  els.readLarge.textContent = '';
+  els.readChunks.replaceChildren();
+  els.readGamePrompt.textContent = '';
+  els.readGameOptions.replaceChildren();
+  els.readGameSummary.textContent = '';
+  const text = els.readPassage.value;
+  const chunked = sentenceChunks(text);
+  const tokenized = tokenizePassage(text);
+  if ('error' in chunked || 'error' in tokenized) {
+    els.readSummary.textContent = 'Read-aloud unavailable: check the passage text.';
+    return;
+  }
+  els.readLarge.textContent = text;
+  els.readSummary.textContent = `Chunks: ${chunked.chunks.length}`;
+  els.readChunks.replaceChildren(
+    ...chunked.chunks.map((chunk, i) => {
+      const li = document.createElement('li');
+      const label = document.createElement('span');
+      label.textContent = chunk.text;
+      li.appendChild(label);
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = 'Speak';
+      btn.addEventListener('click', () => {
+        if (!('speechSynthesis' in globalThis)) {
+          els.readSummary.textContent = 'Speech unavailable in this browser.';
+          return;
+        }
+        try {
+          globalThis.speechSynthesis.cancel();
+          globalThis.speechSynthesis.speak(new SpeechSynthesisUtterance(chunk.text));
+          els.readSummary.textContent = `Speaking chunk ${i + 1} of ${chunked.chunks.length}.`;
+        } catch {
+          els.readSummary.textContent = 'Speech unavailable in this browser.';
+        }
+      });
+      li.appendChild(btn);
+      return li;
+    }),
+  );
+  const game = wordChoiceGame(text, tokenized.words[0].word, 7);
+  if (!('error' in game)) {
+    readGameAnswer = game.answer;
+    els.readGamePrompt.textContent = game.prompt;
+    els.readGameOptions.replaceChildren(
+      ...game.options.map((option) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.textContent = option;
+        btn.addEventListener('click', () => {
+          els.readGameSummary.textContent = option === readGameAnswer ? 'Correct.' : 'Not yet — try again.';
+        });
+        return btn;
+      }),
+    );
+  }
 });
 
 els.btnInspectProvenance.addEventListener('click', async () => {

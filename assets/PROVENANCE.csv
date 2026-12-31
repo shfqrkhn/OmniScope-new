@@ -14,15 +14,16 @@ src/client/web-sync.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original
 src/domain/concept-checks.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,d49ed07c39758cae4c6e3d5a5d97eff2df326203772493997138878b3d6bd8d8
 src/domain/decision-rank.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,5913b41f58d07f985ffc9965e5bf5dc3d7b46b27de49dfd9f785453441bd8bf1
 src/domain/exam-quiz.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,8b791484375f572e3e96b5f6cb386134bd3cc700e90a349f974b956686d5cf60
+src/domain/read-aloud.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,f0ca2a53558a8a998cd4b4b5384ae5dfc86e0a338511ddc9951431bcda4a307d
 src/domain/review-schedule.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,ac3f1a613f809dea6b302bd80f9335c2eaa9372f98a80c984d128b5be1a9d4dd
 src/domain/selection.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,2d23b05b7d8dfe690397863373b31bb0ce1c1d781248ed6ee20478544d6d7e8e
-src/private/app.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,180af2a0d17bb7fb6fe543c58da3bd0c822b4661699816a852b76efbb55b8d82
+src/private/app.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,58ce07386249d48209140e3022b055e923dd5906051020230b0161c3ca624c5c
 src/private/crypto-backup.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,24e8e3481cd4dd7964132a971c65825dc62c589577dd2194e7dbd6df6e19cd88
-src/private/index.html,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,459f68ff890297e06ac996dadc4f7380cecdc72b90ef323846a92420c460e858
+src/private/index.html,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,3b717c0647e95b288d9ce3a533e89df3fe7689aba47e424874587bd2c3c45067
 src/private/lessons.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,423da507ccd8d10db8791bf02717cbfccdeaeed4b5ff530176beac78d02ca02e
 src/private/practice.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,3692e477b80207554e422f8eab7ea06578dc0f07ac9e8e04f5169982b66b95da
 src/private/runtime-lockdown.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,0ea2769b17479f8cfc8ac1f9f868e5c72d89ecb3239e1577fa9f70d0569e685d
-src/private/styles.css,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,83fd645b3cebde874e0e30d7ec36ab556155406582a80723194eb48f17af6500
+src/private/styles.css,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,1c960169204e5cac8ffb201f75b0869a664eff01e50ffd6767b5fb9db216ba8e
 src/public/app.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,793c16daf935ab21ab19e8c7aaa48809c0e464a90644ffc2259d0397af81129a
 src/public/client/web-sync.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,c9a47783efd5620460e22ed4a20db5f68f20c515e19c6f044cb3ea5248350798
 src/public/globe/areas.json,Natural Earth via world-atlas 2.0.2,https://github.com/topojson/world-atlas,ISC,true,Made with Natural Earth (public domain),false,a21e1e4828a1b49af3c4cb80312acfc3d25dc1272dcf2965d3a72ed6b78e4c7f

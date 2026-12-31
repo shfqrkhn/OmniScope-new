@@ -143,6 +143,22 @@
         <p id="review-summary" class="meta" role="status" aria-live="polite"></p>
         <ul id="review-list"></ul>
       </div>
+
+      <div class="card">
+        <h3>Read aloud (session only)</h3>
+        <p class="meta">Paste a passage, then listen chunk by chunk. Speech is output-only (no microphone); text stays on this device.</p>
+        <label for="read-passage">Passage text</label>
+        <textarea id="read-passage" rows="4" autocomplete="off" spellcheck="false"></textarea>
+        <div class="btn-row">
+          <button id="btn-read-split" type="button">Split into chunks</button>
+        </div>
+        <p id="read-summary" class="meta" role="status" aria-live="polite"></p>
+        <div id="read-large" class="prompt-text read-large"></div>
+        <ul id="read-chunks"></ul>
+        <p id="read-game-prompt" class="meta"></p>
+        <div id="read-game-options" class="btn-row"></div>
+        <p id="read-game-summary" class="meta" role="status" aria-live="polite"></p>
+      </div>
     </section>
 
     <section id="view-place" aria-labelledby="h-place" hidden>
