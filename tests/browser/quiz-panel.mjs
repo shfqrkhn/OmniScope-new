@@ -60,7 +60,31 @@ try {
       assert.match(okText, /q1: correct/);
       assert.match(okText, /q2: correct/);
 
+      // Explicit id q2 plus an omitted id must not collide on the q2 fallback.
+      await page.fill(
+        '#quiz-bank',
+        JSON.stringify([
+          { id: 'q2', prompt: 'Fallback one?', options: ['Yes', 'No'], answer: 'Yes' },
+          { prompt: 'Fallback two?', options: ['Yes', 'No'], answer: 'No' },
+        ]),
+      );
+      await page.click('#btn-quiz-start');
+      await page.waitForFunction(() => document.querySelector('#quiz-prompt')?.textContent === 'Fallback one?', null, {
+        timeout: 5000,
+      });
+      await page.getByRole('button', { name: 'Yes', exact: true }).click();
+      await page.waitForFunction(() => document.querySelector('#quiz-prompt')?.textContent === 'Fallback two?', null, {
+        timeout: 5000,
+      });
+      await page.getByRole('button', { name: 'No', exact: true }).click();
+      await page.waitForFunction(
+        () => document.querySelector('#quiz-summary')?.textContent.includes('Score: 2/2'),
+        null,
+        { timeout: 5000 },
+      );
+
       // Restarted all-wrong flow.
+      await page.fill('#quiz-bank', BANK);
       await page.click('#btn-quiz-start');
       await page.waitForFunction(
         () => document.querySelector('#quiz-prompt')?.textContent === 'Capital of France?',

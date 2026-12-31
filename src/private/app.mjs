@@ -700,17 +700,25 @@ els.btnQuizStart.addEventListener('click', () => {
     parsed = null;
   }
   const seed = els.quizSeed.value.trim() === '' ? NaN : Number(els.quizSeed.value);
+  const explicitIds = new Set(
+    Array.isArray(parsed)
+      ? parsed
+          .filter((q) => q && typeof q === 'object' && !Array.isArray(q) && typeof q.id === 'string' && q.id.trim())
+          .map((q) => q.id)
+      : [],
+  );
   const questions = Array.isArray(parsed)
-    ? parsed.map((q, i) =>
-        q && typeof q === 'object' && !Array.isArray(q)
-          ? {
-              id: typeof q.id === 'string' && q.id.trim() ? q.id : `q${i + 1}`,
-              prompt: q.prompt,
-              options: q.options,
-              answer: q.answer,
-            }
-          : q,
-      )
+    ? parsed.map((q, i) => {
+        if (!q || typeof q !== 'object' || Array.isArray(q)) return q;
+        let id = typeof q.id === 'string' && q.id.trim() ? q.id : null;
+        if (!id) {
+          let n = i + 1;
+          while (explicitIds.has(`q${n}`)) n++;
+          id = `q${n}`;
+          explicitIds.add(id);
+        }
+        return { id, prompt: q.prompt, options: q.options, answer: q.answer };
+      })
     : parsed;
   const prepared = prepareQuiz(questions, seed);
   if ('error' in prepared) {
