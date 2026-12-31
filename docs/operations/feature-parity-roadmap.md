@@ -43,7 +43,7 @@ Dispositions: `absorb` = build inside OmniScope invariants via §12 packet gates
 | TickleTodo | Tasks/focus | link-out | Personal task data; native tools exist |
 | RootRoutine | Gardening/frost calendar | link-out | Locality data service job; no spine fit |
 | AgendaAnchor | Meeting facilitation | link-out | Work agenda domain |
-| MullMatrix | Decision matrix/evidence | absorb (Phase 1) | Directly extends Decision records (MPES §6) |
+| MullMatrix | Decision matrix/evidence | absorbed (Phase 1, packet P3 closed 2026-12-31) | Directly extends Decision records (MPES §6) |
 | TripTapir | Travel packing lists | link-out | Episodic personal lists |
 | NestNewt | Home maintenance | link-out | Household asset domain |
 | FolderFlamingo | Emergency-kit checklist | link-out | Static checklist; reference content only |
@@ -146,4 +146,4 @@ Direction recorded 2026-12-30; Phase 0 classification recorded above (2026-12-30
 - **Maintenance owner:** repository owner.
 - **Acceptance tests (RED-first in implementation):** schedule is every unordered pair exactly once in input order; singleton schedule empty (empty option list INVALID); ranking orders by wins then input order (cycle → input order); duplicate comparisons accumulate; winner must be one of the pair and both must be known options; self-pairs, unknown options, duplicate/empty option strings, and >12 options are INVALID (12-option cap bounds a session at 66 pairs); inputs unmutated (read-only module).
 - **Reversible removal:** delete the ranking module, its private panel/import wiring, shipped-list entries, and tests (plus `PROVENANCE.csv` regeneration if shipped hashes then drift); no schema/wire change (no new persisted fields, `selectBriefing` untouched).
-- **Gate verdict:** READY for RED-first implementation under MPES §8 packet discipline. Core slice and private-workspace UI slice are implemented RED-first (pairwise panel over session comparisons, shipped private-only); the packet is not complete until its final convergence trio returns zero-change.
+- **Gate verdict:** COMPLETE (closed 2026-12-31). Core slice and private-workspace UI slice implemented RED-first (pairwise panel over session comparisons, shipped private-only); convergence trios returned zero-change on the final freeze after dispositioned fix cycles (display-representative threading is N/A here — ranking is computed, not re-selected; dev-mode serve-map completion, completion-state reset, and docs coherence, all in-commit). Behavioral parity for the wider MullMatrix product (briefing write-up beyond the option list, seating planner) remains NOT_RUN — this packet absorbs only the pairwise-ranking job above.
