@@ -8,6 +8,7 @@ import { lockDownPrivateNetwork } from './runtime-lockdown.mjs';
 lockDownPrivateNetwork(globalThis);
 
 import { pairwiseSchedule, rankOptions } from '/domain/decision-rank.mjs';
+import { gradeQuiz, prepareQuiz } from '/domain/exam-quiz.mjs';
 import { commitStagedRestore, encryptPrivateExport, stageEncryptedRestore } from '/lib/crypto-backup.mjs';
 import { BUNDLED_LESSONS } from '/lib/lessons.mjs';
 import {
@@ -48,6 +49,9 @@ let rankPairs = [];
 let rankComparisons = [];
 let rankOptionsList = [];
 let rankIndex = 0;
+let quizItems = [];
+let quizChoices = [];
+let quizIndex = 0;
 let importedAuthorityRaw = null;
 let importedManifestRaw = null;
 let importedBundleRaw = null;
@@ -209,6 +213,14 @@ const els = {
   provenanceSummary: document.getElementById('provenance-summary'),
   provenanceResults: document.getElementById('provenance-results'),
   rankOptions: /** @type {HTMLTextAreaElement} */ (document.getElementById('rank-options')),
+  quizBank: /** @type {HTMLTextAreaElement} */ (document.getElementById('quiz-bank')),
+  quizSeed: /** @type {HTMLInputElement} */ (document.getElementById('quiz-seed')),
+  btnQuizStart: /** @type {HTMLButtonElement} */ (document.getElementById('btn-quiz-start')),
+  quizProgress: document.getElementById('quiz-progress'),
+  quizPrompt: document.getElementById('quiz-prompt'),
+  quizOptions: document.getElementById('quiz-options'),
+  quizSummary: document.getElementById('quiz-summary'),
+  quizResults: document.getElementById('quiz-results'),
   btnRankStart: /** @type {HTMLButtonElement} */ (document.getElementById('btn-rank-start')),
   btnRankA: /** @type {HTMLButtonElement} */ (document.getElementById('btn-rank-a')),
   btnRankB: /** @type {HTMLButtonElement} */ (document.getElementById('btn-rank-b')),
@@ -484,6 +496,16 @@ function clearTransientInputs() {
   importedManifestRaw = null;
   importedBundleRaw = null;
   provenanceToken++;
+  els.quizBank.value = '';
+  els.quizSeed.value = '7';
+  quizItems = [];
+  quizChoices = [];
+  quizIndex = 0;
+  els.quizProgress.textContent = '';
+  els.quizPrompt.textContent = '';
+  els.quizOptions.replaceChildren();
+  els.quizSummary.textContent = '';
+  els.quizResults.replaceChildren();
   els.provenanceSummary.textContent = '';
   els.provenanceResults.replaceChildren();
   invalidateRestore();
@@ -623,6 +645,82 @@ const chooseRankWinner = (/** @type {boolean} */ pickFirst) => () => {
 };
 els.btnRankA.addEventListener('click', chooseRankWinner(true));
 els.btnRankB.addEventListener('click', chooseRankWinner(false));
+
+function renderQuizStep() {
+  if (quizIndex >= quizItems.length) {
+    els.quizPrompt.textContent = '';
+    els.quizProgress.textContent = '';
+    els.quizOptions.replaceChildren();
+    const graded = gradeQuiz(quizItems, quizChoices);
+    if ('error' in graded) {
+      els.quizSummary.textContent = 'Quiz unavailable: check the question bank JSON.';
+      return;
+    }
+    els.quizSummary.textContent = `Score: ${graded.correct}/${graded.total}`;
+    els.quizResults.replaceChildren(
+      ...graded.results.map((r) => {
+        const li = document.createElement('li');
+        li.textContent = `${r.id}: ${r.correct ? 'correct' : 'incorrect'}`;
+        return li;
+      }),
+    );
+    return;
+  }
+  const item = quizItems[quizIndex];
+  els.quizPrompt.textContent = item.prompt;
+  els.quizProgress.textContent = `Question ${quizIndex + 1} of ${quizItems.length}`;
+  els.quizOptions.replaceChildren(
+    ...item.options.map((option) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = option;
+      btn.addEventListener('click', () => {
+        quizChoices[quizIndex] = option;
+        quizIndex++;
+        renderQuizStep();
+      });
+      return btn;
+    }),
+  );
+}
+
+els.btnQuizStart.addEventListener('click', () => {
+  quizItems = [];
+  quizChoices = [];
+  quizIndex = 0;
+  els.quizPrompt.textContent = '';
+  els.quizProgress.textContent = '';
+  els.quizOptions.replaceChildren();
+  els.quizSummary.textContent = '';
+  els.quizResults.replaceChildren();
+  let parsed = null;
+  try {
+    parsed = JSON.parse(els.quizBank.value);
+  } catch {
+    parsed = null;
+  }
+  const seed = els.quizSeed.value.trim() === '' ? NaN : Number(els.quizSeed.value);
+  const questions = Array.isArray(parsed)
+    ? parsed.map((q, i) =>
+        q && typeof q === 'object' && !Array.isArray(q)
+          ? {
+              id: typeof q.id === 'string' && q.id.trim() ? q.id : `q${i + 1}`,
+              prompt: q.prompt,
+              options: q.options,
+              answer: q.answer,
+            }
+          : q,
+      )
+    : parsed;
+  const prepared = prepareQuiz(questions, seed);
+  if ('error' in prepared) {
+    els.quizSummary.textContent = 'Quiz unavailable: check the question bank JSON.';
+    return;
+  }
+  quizItems = prepared.items;
+  els.quizSummary.textContent = 'Quiz in progress: choose an answer for each question.';
+  renderQuizStep();
+});
 
 els.btnInspectProvenance.addEventListener('click', async () => {
   els.provenanceSummary.textContent = '';

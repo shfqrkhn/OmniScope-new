@@ -45,7 +45,7 @@ Focused suites: `npm run test:p1` (selection), `test:p2` (schema3+client+publish
 |---|---|---|
 | `src/domain/selection.mjs` | Pure deterministic World/Place/Disputed selector (P1 oracle) plus additive P2 `selectForecasts` lane (current-window confirmed forecasts returning representative report ids) over the shared `prepareSelection` core; revision resolution before filters; no I/O, time, storage, or randomness | `tests/domain/selection.test.mjs` |
 | `src/domain/decision-rank.mjs` | Pure pairwise ranking for Decision options (P3): deterministic pair schedule + win-tally ranking (wins desc, input order ties); shipped to the private site only (`domain/decision-rank.mjs`), backing the private ranking panel | `tests/domain/decision-rank.test.mjs`, `tests/browser/ranking-panel.mjs` |
-| `src/domain/exam-quiz.mjs` | Pure exam-objective quiz mechanics (P4 core): caller-supplied bank validation, mulberry32 seeded option shuffle, objective grading; no question content sourced or stored; not shipped to dist until the private UI slice wires it | `tests/domain/exam-quiz.test.mjs` |
+| `src/domain/exam-quiz.mjs` | Pure exam-objective quiz mechanics (P4): caller-supplied bank validation, mulberry32 seeded option shuffle, objective grading; no question content sourced or stored; shipped to the private site only (`domain/exam-quiz.mjs`), backing the private quiz panel | `tests/domain/exam-quiz.test.mjs`, `tests/browser/quiz-panel.mjs` |
 | `src/schema3/jcs.mjs` | RFC 8785 JCS canonicalization + strict JSON parse (dup-key/control rejection, caps) | `tests/schema3/` |
 | `src/schema3/authority.mjs` | Ed25519 keygen/sign/verify for `AuthorityStatement`; freshness + skew guard post-signature | `tests/schema3/` |
 | `src/schema3/web-verify.mjs` | Browser Web Crypto verifier (must match Node signer byte-for-byte) | `tests/schema3/` + hygiene crypto control |
@@ -58,7 +58,7 @@ Focused suites: `npm run test:p1` (selection), `test:p2` (schema3+client+publish
 | `src/privacy/isolation-policy.mjs` | Origin/CSP/network invariants | `tests/privacy/` |
 | `publisher/` (`run-live.mjs`, `rubric.mjs`, `pack.mjs`, `adapters/`) | Offline normalizers for ECCC CAP, GOV.UK, PTWC/NTWC (NWS reserve adapter present, not in pilot); deterministic editorial rubric; CAP Decision extractor; local dry-run only | `tests/publisher/` |
 | `tools/` | `build-release`, `verify-release-hygiene` (provenance, budgets, 5 negative controls), `verify-reproducible`, `generate-receipt` + `run-record` (commit/dist binding), `run-verified-node-tests`, `run-stryker-verified`, `icons.mjs`, `serve-alpha`, `generate-alpha-fixture`, `build-evidence`, `verify-handover.py` | `tests/tools/` |
-| `tests/browser/*.mjs` | Playwright Chromium/WebKit QA: mcp-browser-qa, practice-flow, readable-text, place-context, globe-view, ui-modernization, lighthouse-qa, storage-budget, provenance-panel, ranking-panel | (self-running scripts) |
+| `tests/browser/*.mjs` | Playwright Chromium/WebKit QA: mcp-browser-qa, practice-flow, readable-text, place-context, globe-view, ui-modernization, lighthouse-qa, storage-budget, provenance-panel, ranking-panel, quiz-panel | (self-running scripts) |
 | `assets/` | `PROVENANCE.csv` (100% shipped-file ledger), `DEPENDENCIES.csv` (pin/age/licence record) | hygiene tests |
 | `docs/` | `constitution.md` (guardrails), `MPES.md` (contract), `Codebase.md` (this file), `decisions/` ADR-001..003, `operations/` (device checklist, runtime pin, source-rights register) | hygiene text scans |
 
@@ -79,6 +79,7 @@ Focused suites: `npm run test:p1` (selection), `test:p2` (schema3+client+publish
 - Crypto backup round-trip/atomicity → `tests/private/` + `tests/browser/practice-flow.mjs`.
 - Provenance inspection verdicts (digest/cross-field/chain/checkpoint equivocation, suspended surfacing, read-only) → `tests/schema3/provenance-inspector.test.mjs`.
 - P3 pairwise ranking (schedule order, win-tally/cycle tie-breaks, cap boundary; private panel wiring) → `tests/domain/decision-rank.test.mjs`, `tests/browser/ranking-panel.mjs`.
+- P4 exam-objective quizzes (bank validation bounds, seeded shuffle determinism, grading; private panel wiring) → `tests/domain/exam-quiz.test.mjs`, `tests/browser/quiz-panel.mjs`.
 - P2 forecast lane (current-window/dispute/scope/ranking, representative-id threading selection → `projectSnapshot` → public display) → `tests/domain/selection.test.mjs`, `tests/schema3/schema3.test.mjs` (P2 projection), `tests/browser/mcp-browser-qa.mjs` (forecast empty states).
 - Provenance completeness + hygiene negative controls (host-path, secret, email, test-hook scanners; Ed25519 positive/negative pair) → `tests/tools/` + `tools/verify-release-hygiene.mjs`.
 - Receipt staleness (runs bound to older commits must read `STALE`) → `tools/generate-receipt.mjs` + `tools/run-record.mjs` tests in `tests/tools/`.

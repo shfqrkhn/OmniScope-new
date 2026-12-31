@@ -98,6 +98,23 @@
         <p id="rank-summary" class="meta" role="status" aria-live="polite"></p>
         <ul id="rank-results"></ul>
       </div>
+
+      <div class="card">
+        <h3>Objective quiz (session only)</h3>
+        <p class="meta">Paste a question bank as JSON: an array of {"prompt","options","answer"} objects (ids optional). Options are shuffled by the seed below; nothing is saved or sent anywhere.</p>
+        <label for="quiz-bank">Question bank JSON</label>
+        <textarea id="quiz-bank" rows="4" autocomplete="off" spellcheck="false"></textarea>
+        <label for="quiz-seed">Shuffle seed</label>
+        <input id="quiz-seed" type="number" min="0" value="7">
+        <div class="btn-row">
+          <button id="btn-quiz-start" type="button">Start quiz</button>
+        </div>
+        <p id="quiz-progress" class="meta"></p>
+        <p id="quiz-prompt" class="prompt-text"></p>
+        <div id="quiz-options" class="btn-row"></div>
+        <p id="quiz-summary" class="meta" role="status" aria-live="polite"></p>
+        <ul id="quiz-results"></ul>
+      </div>
     </section>
 
     <section id="view-place" aria-labelledby="h-place" hidden>

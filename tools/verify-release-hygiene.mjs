@@ -112,6 +112,7 @@ function expectedLedgerEntries(rootDir = ROOT) {
   const shippedSourceRelPaths = [
     'src/domain/selection.mjs',
     'src/domain/decision-rank.mjs',
+    'src/domain/exam-quiz.mjs',
     'src/schema3/jcs.mjs',
     'src/schema3/validate-core.mjs',
     'src/schema3/web-verify.mjs',
@@ -276,6 +277,7 @@ const PRIVATE_DIST_FILES = [
   'lib/storage.mjs',
   'domain/selection.mjs',
   'domain/decision-rank.mjs',
+  'domain/exam-quiz.mjs',
   'schema3/jcs.mjs',
   'schema3/validate-core.mjs',
   'schema3/web-verify.mjs',
@@ -300,6 +302,7 @@ const DIST_COPY_PAIRS = [
   ['src/schema3/web-verify.mjs', 'private-site/schema3/web-verify.mjs'],
   ['src/schema3/provenance-web.mjs', 'private-site/schema3/provenance-web.mjs'],
   ['src/domain/decision-rank.mjs', 'private-site/domain/decision-rank.mjs'],
+  ['src/domain/exam-quiz.mjs', 'private-site/domain/exam-quiz.mjs'],
   ['src/client/sync-core.mjs', 'public-site/client/sync-core.mjs'],
   ['src/client/web-sync.mjs', 'public-site/client/web-sync.mjs'],
   ['src/client/storage.mjs', 'private-site/lib/storage.mjs'],

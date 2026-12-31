@@ -135,6 +135,7 @@ export function createAlphaServers({
     ['/lib/storage.mjs', resolve(rootDir, 'src/client/storage.mjs')],
     ['/domain/selection.mjs', resolve(rootDir, 'src/domain/selection.mjs')],
     ['/domain/decision-rank.mjs', resolve(rootDir, 'src/domain/decision-rank.mjs')],
+    ['/domain/exam-quiz.mjs', resolve(rootDir, 'src/domain/exam-quiz.mjs')],
     ['/schema3/jcs.mjs', resolve(rootDir, 'src/schema3/jcs.mjs')],
     ['/schema3/validate-core.mjs', resolve(rootDir, 'src/schema3/validate-core.mjs')],
     ['/schema3/web-verify.mjs', resolve(rootDir, 'src/schema3/web-verify.mjs')],
