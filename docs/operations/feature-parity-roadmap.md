@@ -57,7 +57,7 @@ Dispositions: `absorb` = build inside OmniScope invariants via §12 packet gates
 | SpoonSpool | Ingredient-driven recipes | link-out | Recipe content/rights external |
 | ProjectPopQuiz | Exam-objective quizzes | absorbed (Phase 1, pattern; packet P4 closed 2026-12-31) | Quiz mechanics reuse for French/practice checks |
 | RatioRodeo | Worked accounting steps | link-out | Curriculum content domain |
-| TrialTrek | Concepts + checks | absorb (Phase 1) | Learn-adjacent; checks pattern fits practice spine |
+| TrialTrek | Concepts + checks | absorbed (Phase 1, packet P5 closed 2026-12-31) | Learn-adjacent; checks pattern fits practice spine |
 | DebtDial | Valuation models | reject | Financial-model liability; professional tool |
 | OutlierOutpost | Statistics visualization | link-out | Education viz domain |
 | ScrupleScale | Ethics case framework | link-out | Curriculum content |
@@ -172,4 +172,4 @@ Direction recorded 2026-12-30; Phase 0 classification recorded above (2026-12-30
 - **Maintenance owner:** repository owner.
 - **Acceptance tests (RED-first in implementation):** valid units accepted (1–100 units, unique non-blank ids and concepts, each check valid under P4 bank rules); duplicate ids, blank concept, or invalid check are INVALID; wrong answer increments that unit's attempts and does not advance; correct answer records completion and advances; final correct answer completes the session; answering a completed session or with an out-of-options choice is INVALID; session transitions are pure (inputs unmutated).
 - **Reversible removal:** delete the study-session module, its private panel/import wiring, shipped-list entries (build/hygiene/serve/e2e), both test suites and their wiring, and the Codebase mentions (plus `PROVENANCE.csv` regeneration if shipped hashes then drift); no schema/wire change (caller-supplied units only, practice/quiz/projection untouched in this packet).
-- **Gate verdict:** Core slice and private-workspace study UI implemented RED-first under MPES §8 packet discipline (session study panel over caller-supplied units, shipped private-only); the packet is not complete until its final convergence trio returns zero-change.
+- **Gate verdict:** COMPLETE (closed 2026-12-31). Core slice and private-workspace study UI implemented RED-first under MPES §8 packet discipline (session study panel over caller-supplied units, shipped private-only); convergence trios returned zero-change on the final freeze after dispositioned fix cycles (prototype-keyed attempt counting, hand-crafted session rejection, panel prototype-read, fallback-id collision, dev-mode serve completion, docs coherence). Behavioral parity for the wider TrialTrek product (accounting curriculum content) remains NOT_RUN and its content stays external — this packet absorbs only the concepts+checks job above.
