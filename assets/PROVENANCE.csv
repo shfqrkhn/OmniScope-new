@@ -19,7 +19,7 @@ src/private/lessons.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original
 src/private/practice.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,3692e477b80207554e422f8eab7ea06578dc0f07ac9e8e04f5169982b66b95da
 src/private/runtime-lockdown.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,0ea2769b17479f8cfc8ac1f9f868e5c72d89ecb3239e1577fa9f70d0569e685d
 src/private/styles.css,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,83fd645b3cebde874e0e30d7ec36ab556155406582a80723194eb48f17af6500
-src/public/app.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,8882fa1a9900391ffb86a02f15677cd5e576fafc542c727e135eedef4bb78e95
+src/public/app.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,fe9e8a960b2a8ff209e17b2c73e73b4d509129b854ea19031c6a52c22f916bc1
 src/public/globe/areas.json,Natural Earth via world-atlas 2.0.2,https://github.com/topojson/world-atlas,ISC,true,Made with Natural Earth (public domain),false,5efc2d64c9fc926f20369f5b5520afd93d5c6f7297ef614516ea45b33213bf6c
 src/public/globe/cities.json,Natural Earth via world-atlas 2.0.2,https://github.com/topojson/world-atlas,ISC,true,Made with Natural Earth (public domain),false,90f45bdcb71b38de93ed1db0c2b71339a9bf4d6a8c536664746506da7f7a734f
 src/public/globe/countries.json,Natural Earth via world-atlas 2.0.2,https://github.com/topojson/world-atlas,ISC,true,Made with Natural Earth (public domain),false,2f91634c717634631a2c6acb83b54480ef1a893a2bc13eab0b564ef38d070a3d

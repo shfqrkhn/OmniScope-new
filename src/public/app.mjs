@@ -126,6 +126,8 @@ async function startGlobe() {
     if (globeAreaId) globe.focusArea(globeAreaId);
     els.stage.dataset.state = 'ready';
   } catch (err) {
+    globeStarted = false;
+    globeScheduled = false;
     els.stage.dataset.state = 'unavailable';
     els.globeNote.textContent = '3D globe unavailable on this device — the list below has everything.';
     console.warn('Globe unavailable:', err);

@@ -107,14 +107,15 @@ function simplifyRing(ring, epsilon) {
   return out.length >= 4 ? out : ring;
 }
 
+function segIntersect(p1, p2, p3, p4) {
+  const d1 = (p4[0] - p3[0]) * (p1[1] - p3[1]) - (p4[1] - p3[1]) * (p1[0] - p3[0]);
+  const d2 = (p4[0] - p3[0]) * (p2[1] - p3[1]) - (p4[1] - p3[1]) * (p2[0] - p3[0]);
+  const d3 = (p2[0] - p1[0]) * (p3[1] - p1[1]) - (p2[1] - p1[1]) * (p3[0] - p1[0]);
+  const d4 = (p2[0] - p1[0]) * (p4[1] - p1[1]) - (p2[1] - p1[1]) * (p4[0] - p1[0]);
+  return ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0));
+}
+
 function hasSelfIntersection(ring) {
-  const segIntersect = (p1, p2, p3, p4) => {
-    const d1 = (p4[0] - p3[0]) * (p1[1] - p3[1]) - (p4[1] - p3[1]) * (p1[0] - p3[0]);
-    const d2 = (p4[0] - p3[0]) * (p2[1] - p3[1]) - (p4[1] - p3[1]) * (p2[0] - p3[0]);
-    const d3 = (p2[0] - p1[0]) * (p3[1] - p1[1]) - (p2[1] - p1[1]) * (p3[0] - p1[0]);
-    const d4 = (p2[0] - p1[0]) * (p4[1] - p1[1]) - (p2[1] - p1[1]) * (p4[0] - p1[0]);
-    return ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0));
-  };
   for (let i = 0; i < ring.length - 1; i++) {
     for (let j = i + 2; j < ring.length - 1; j++) {
       if (i === 0 && j === ring.length - 2) continue;
@@ -124,17 +125,56 @@ function hasSelfIntersection(ring) {
   return false;
 }
 
-// Simplify, then round; if either step created a self-intersection (bowtie),
-// fall back to the rounded original, then the unrounded original. Checked
-// AFTER rounding because 2dp snapping itself can create crossings (pass-2r).
+function dedupeRing(ring) {
+  const out = [];
+  for (const p of ring) {
+    const last = out[out.length - 1];
+    if (!last || last[0] !== p[0] || last[1] !== p[1]) out.push(p);
+  }
+  if (out.length > 0 && (out[0][0] !== out[out.length - 1][0] || out[0][1] !== out[out.length - 1][1])) {
+    out.push(out[0]);
+  }
+  return out;
+}
+
+function validRingCandidate(ring) {
+  const deduped = dedupeRing(ring);
+  if (deduped.length < 4) return null;
+  if (new Set(deduped.map((p) => `${p[0]},${p[1]}`)).size < 3) return null;
+  if (hasSelfIntersection(deduped)) return null;
+  return deduped;
+}
+
+// Simplify, then round; each candidate must dedupe to a valid ring (>=3
+// distinct points, closed, no self-intersection). Checked AFTER rounding
+// because 2dp snapping itself can create crossings or collapse rings.
 function finishRing(ring, epsilon) {
   const unwrapped = unwrap(ring);
-  const roundedSimplified = round(simplifyRing(unwrapped, epsilon));
-  if (!hasSelfIntersection(roundedSimplified)) return roundedSimplified;
-  const roundedOriginal = round(unwrapped);
-  if (!hasSelfIntersection(roundedOriginal)) return roundedOriginal;
-  if (!hasSelfIntersection(unwrapped)) return unwrapped;
-  return null; // source ring itself self-intersects: drop it (validity over decoration)
+  const candidates = [round(simplifyRing(unwrapped, epsilon)), round(unwrapped), unwrapped];
+  for (const candidate of candidates) {
+    const valid = validRingCandidate(candidate);
+    if (valid) return valid;
+  }
+  return null; // source ring itself invalid: caller decides (fallback/throw/drop-hole)
+}
+
+function ringsCross(a, b) {
+  for (let i = 0; i < a.length - 1; i++) {
+    for (let j = 0; j < b.length - 1; j++) {
+      if (segIntersect(a[i], a[i + 1], b[j], b[j + 1])) return true;
+    }
+  }
+  return false;
+}
+
+function pointInRing(pt, ring) {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i];
+    const [xj, yj] = ring[j];
+    if (yi > pt[1] !== yj > pt[1] && pt[0] < ((xj - xi) * (pt[1] - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
 }
 
 const topology = JSON.parse(readFileSync(resolve(ROOT, 'node_modules/world-atlas/countries-110m.json'), 'utf8'));
@@ -142,17 +182,39 @@ const countries = [];
 const labels = [];
 const multiPolygon = (geometry, epsilon = 0) => {
   const source = geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates;
-  return {
-    type: 'MultiPolygon',
-    coordinates: source
-      .map((rings) => rings.map((r) => finishRing(r, epsilon)).filter(Boolean))
-      .filter((rings) => rings.length > 0),
-  };
+  // A dropped exterior drops the whole polygon (holes never promote); a
+  // surviving hole must lie inside its exterior without crossing it.
+  const coordinates = source
+    .map((rings) => {
+      const finished = rings.map((r) => finishRing(r, epsilon));
+      const exterior = finished[0];
+      if (!exterior) return [];
+      const holes = finished
+        .slice(1)
+        .filter((hole) => hole && !ringsCross(hole, exterior) && pointInRing(hole[0], exterior));
+      return [exterior, ...holes];
+    })
+    .filter((rings) => rings.length > 0);
+  return { type: 'MultiPolygon', coordinates };
 };
+
+let country50ByName = null;
+function country50Feature(name) {
+  if (!country50ByName) {
+    const t = JSON.parse(readFileSync(resolve(ROOT, 'node_modules/world-atlas/countries-50m.json'), 'utf8'));
+    country50ByName = new Map(feature(t, t.objects.countries).features.map((f) => [f.properties.name, f]));
+  }
+  return country50ByName.get(name);
+}
 const shape = (geometry, properties = {}) => ({ type: 'Feature', properties, geometry });
 const areas = [];
 for (const f of feature(topology, topology.objects.countries).features) {
-  const geometry = multiPolygon(f.geometry);
+  let geometry = multiPolygon(f.geometry);
+  if (geometry.coordinates.length === 0) {
+    const alt = country50Feature(f.properties.name);
+    if (alt) geometry = multiPolygon(alt.geometry, 0.02);
+  }
+  if (geometry.coordinates.length === 0) throw new Error(`Empty country geometry after fallback: ${f.properties.name}`);
   countries.push(shape(geometry));
   for (const [areaId, name] of Object.entries(COUNTRY_AREAS)) {
     if (f.properties.name === name) areas.push(shape(geometry, { areaId }));
@@ -173,13 +235,18 @@ for (const f of feature(topology, topology.objects.countries).features) {
 const provinces = [];
 for (const f of await naturalEarth('ne_50m_admin_1_states_provinces')) {
   const geometry = multiPolygon(f.geometry, 0.04);
+  if (geometry.coordinates.length === 0) {
+    throw new Error(`Empty province geometry: ${f.properties.name ?? f.properties.iso_3166_2}`);
+  }
   provinces.push(shape(geometry));
   for (const [areaId, code] of Object.entries(PROVINCE_AREAS)) {
     if (f.properties.iso_3166_2 === code) areas.push(shape(geometry, { areaId }));
   }
 }
 const wanted = [...Object.keys(COUNTRY_AREAS), ...Object.keys(PROVINCE_AREAS)];
-const missing = wanted.filter((id) => !areas.some((a) => a.properties.areaId === id));
+const missing = wanted.filter(
+  (id) => !areas.some((a) => a.properties.areaId === id && a.geometry.coordinates.length > 0),
+);
 if (missing.length) throw new Error(`No shape for ${missing.join(', ')}`);
 areas.sort((a, b) => a.properties.areaId.localeCompare(b.properties.areaId));
 

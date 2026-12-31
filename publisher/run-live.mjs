@@ -540,6 +540,27 @@ function buildDrillSources(issued) {
   ];
 }
 
+function monotonicIssued(prevState, liveDir) {
+  let issued = nowUtcSec(0);
+  let floorMs = null;
+  if (prevState.epochChain && prevState.epochChain.length > 0) {
+    floorMs = Date.parse(prevState.epochChain[prevState.epochChain.length - 1].issued);
+  } else if (prevState.priorGeneration) {
+    // Chain empty (e.g. hand-edited state): floor from the hash-verified prior manifest.
+    try {
+      const m = JSON.parse(
+        readFileSync(resolve(liveDir, 'public', 'manifests', `${prevState.priorGeneration}.json`), 'utf8'),
+      );
+      const ms = Date.parse(m.issued);
+      if (Number.isFinite(ms)) floorMs = ms;
+    } catch {}
+  }
+  if (floorMs !== null && Date.parse(issued) <= floorMs) {
+    issued = new Date(floorMs + 1000).toISOString().replace('.000Z', 'Z');
+  }
+  return issued;
+}
+
 async function runLiveDryRunLocked({ liveDir = LIVE_DIR, env = process.env } = {}) {
   assertLiveDrillAllowed(env);
   const PUB_DIR = resolve(liveDir, 'public');
@@ -564,14 +585,7 @@ async function runLiveDryRunLocked({ liveDir = LIVE_DIR, env = process.env } = {
   const signingKey = loadOrCreateSigningKey(liveDir);
 
   const retrieved = nowUtcSec(-2);
-  let issued = nowUtcSec(0);
-  // Ensure strictly monotonic issued if run twice within the same second.
-  if (prevState.epochChain.length > 0) {
-    const lastIssuedMs = Date.parse(prevState.epochChain[prevState.epochChain.length - 1].issued);
-    if (Date.parse(issued) <= lastIssuedMs) {
-      issued = new Date(lastIssuedMs + 1000).toISOString().replace('.000Z', 'Z');
-    }
-  }
+  let issued = monotonicIssued(prevState, liveDir);
   const validUntil = new Date(Date.parse(issued) + 48 * 3600 * 1000).toISOString().replace('.000Z', 'Z');
 
   const [govuk, tsunami, ecccQc, ecccOn] = await Promise.all([
@@ -794,12 +808,7 @@ async function runLiveDryRunLocked({ liveDir = LIVE_DIR, env = process.env } = {
     throw new Error(`Live dry-run pack failed: ${packed.error}`);
   }
 
-  const writePinnedKey = () =>
-    writeFileSync(
-      resolve(liveDir, 'pinned-key.mjs'),
-      `// Local live dry-run verification key (gitignored, non-production)\nexport const CLOCK_MODE = 'system';\nexport const FIXTURE_CLOCK_ISO = null;\nexport const PINNED_KEYS = Object.freeze({\n  ${JSON.stringify(signingKey.keyId)}: ${JSON.stringify(signingKey.publicKeyRaw.toString('hex'))},\n});\n`,
-      'utf8',
-    );
+  const writePinnedKey = () => writeLivePinnedKey(liveDir, signingKey);
 
   if (!packed.suspended) {
     // Immutable payloads first, mutable pointers last, synced state final (B5).
@@ -1029,13 +1038,7 @@ async function runPublisherPurgeLocked({ liveDir = LIVE_DIR, env = process.env }
   mkdirSync(resolve(PUB_DIR, 'bundles'), { recursive: true });
   const signingKey = loadOrCreateSigningKey(liveDir);
 
-  let issued = nowUtcSec(0);
-  if (prevState.epochChain.length > 0) {
-    const lastIssuedMs = Date.parse(prevState.epochChain[prevState.epochChain.length - 1].issued);
-    if (Date.parse(issued) <= lastIssuedMs) {
-      issued = new Date(lastIssuedMs + 1000).toISOString().replace('.000Z', 'Z');
-    }
-  }
+  const issued = monotonicIssued(prevState, liveDir);
   const validUntil = new Date(Date.parse(issued) + 48 * 3600 * 1000).toISOString().replace('.000Z', 'Z');
   const generation = String(prevState.generationSeq + 1).padStart(32, '0');
   // Reserve the sequence before publishing anything (same rule as dry runs).
