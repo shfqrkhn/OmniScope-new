@@ -58,8 +58,10 @@ test('P4 shuffle is deterministic, a permutation, and read-only', () => {
   assert.deepEqual([...first].sort(), ['a', 'b', 'c', 'd', 'e', 'f']);
   assert.deepEqual([...input], ['a', 'b', 'c', 'd', 'e', 'f']);
   assert.notDeepEqual(shuffleOptions(input, 1), shuffleOptions(input, 2));
-  assert.deepEqual(shuffleOptions(['a', , 'b'], 1), INVALID);
-  assert.deepEqual(validateQuestionBank([{ id: 'q', prompt: 'p', options: ['a', , 'b'], answer: 'a' }]), INVALID);
+  const sparseOptions = ['a', 'b'];
+  sparseOptions.length = 3;
+  assert.deepEqual(shuffleOptions(sparseOptions, 1), INVALID);
+  assert.deepEqual(validateQuestionBank([{ id: 'q', prompt: 'p', options: sparseOptions, answer: 'a' }]), INVALID);
   assert.deepEqual(shuffleOptions(input, -1), INVALID);
   assert.deepEqual(shuffleOptions(input, 1.5), INVALID);
   assert.deepEqual(shuffleOptions(input, '42'), INVALID);
