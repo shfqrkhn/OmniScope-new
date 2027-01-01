@@ -138,7 +138,9 @@ for (const name of ['countries', 'provinces', 'areas']) {
       assert.ok(f.geometry.coordinates.length > 0, `${name} feature ${fi}: empty MultiPolygon`);
       for (const [pi, rings] of f.geometry.coordinates.entries()) {
         assert.ok(rings.length > 0, `${name} feature ${fi} poly ${pi}: no rings`);
-        rings.forEach((ring, ri) => checkRing(ring, `${name} f${fi} p${pi} r${ri}`));
+        for (const [ri, ring] of rings.entries()) {
+          checkRing(ring, `${name} f${fi} p${pi} r${ri}`);
+        }
         assertHolesValid(rings, `${name} f${fi} p${pi}`);
       }
       for (let a = 0; a < f.geometry.coordinates.length; a++) {

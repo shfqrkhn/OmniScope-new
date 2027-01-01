@@ -3,7 +3,7 @@
 ## 1. Identity and control
 
 - **Spec ID:** OS-1.0-rc8 (schema 3 public wire, schema 1 private/export), consolidated 2026-12-30.
-- **Status:** Alpha cleanroom construction accepted (ADR-001, 2026-12-29; constitution amended 2026-12-30). No public release, hosting, or live scheduled publishing is authorized.
+- **Status:** Alpha cleanroom construction accepted (ADR-001, 2026-12-29; constitution amended 2026-12-30). GitHub Pages hosting of the public shell only (`dist/public-site` on `shfqrkhn/OmniScope-new`) is authorized by owner directive 2026-12-31; private workspace publication, live scheduled publishing and unapproved third-party source redistribution remain unauthorized.
 - **Lineage:** This MPES adopts the 12-section structure, mission, requirements R01–R15, acceptance shape, and reconstruction contract of the OS-1.0-rc5 handover MPES, carried forward onto the rc8 wire contract that superseded it. The rc5 file (schema-1 wire, pre-implementation hold) is historical provenance, not the operative schema.
 - **Inputs bound at adoption:** rc5 handover (saved-copy SHA-256 `FC84ADDF1732B0FEA96D41315EAF71C45FA33E38FDFA8003065A8F61B5650A23`), qq v10.48 instructions (saved-copy SHA-256 `F3A95B68BDC638BBA7F667163CB92A36D34E30D0CE0C0377A8F863FF30FDA1FE`), `docs/constitution.md`, ADR-001/002/003. Stamp outputs with spec ID, release ID, and input manifest digest. Record requirement, reason, migration, tests, and reversibility for every change. Breaks require a new major schema. Corrections never rewrite history.
 - **Guardrails:** `docs/constitution.md` rules 1–5 are immutable without explicit owner authorization. Cleanroom: zero inherited code, assets, or configuration from any other repository; never commit private handover packets, signing keys, raw third-party captures, personal identities, or local workstation paths.
@@ -13,7 +13,7 @@
 | Scope | Authority |
 |---|---|
 | Granted now | Build and repair the alpha cleanroom implementation on its lane branch; run offline tests and local dry-runs on synthetic/fixture inputs; maintain this MPES, `docs/Codebase.md`, constitution, and ADRs under version control. First packet for new work: the earliest open packet in §8. |
-| Needs fresh owner authorization | Public hosting or deployment; live scheduled publishing; third-party redistribution of any source; new runtime dependencies or installs; accounts, terms acceptance, spending; signing-key rotation; enabling private persistence (`PERSIST_PRIVATE`) or backup export; retirement of any component. |
+| Needs fresh owner authorization | Public hosting or deployment beyond the owner-authorized GitHub Pages public shell (`dist/public-site` on `shfqrkhn/OmniScope-new`, authorized 2026-12-31); live scheduled publishing; third-party redistribution of any source; new runtime dependencies or installs; accounts, terms acceptance, spending; signing-key rotation; enabling private persistence (`PERSIST_PRIVATE`) or backup export; retirement of any component. |
 | Forbidden | Uploading personal content; tracking, ads, or analytics; identifiable fixtures; embedded service credentials; scraping subscriber sessions; private cloud AI; automatic sync; runtime network calls conditional on user selection; treating a planning document as publication permission. |
 
 ### rc5 → rc8 divergence record (explicit, never silent)
