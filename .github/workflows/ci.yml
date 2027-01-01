@@ -31,7 +31,7 @@ jobs:
       - name: Release hygiene / provenance / negative controls
         run: npm run verify:release-hygiene
       - name: Install Playwright Chromium & WebKit binaries
-        run: npx playwright install chromium webkit
+        run: npx playwright install --with-deps chromium webkit
       - name: Multi-engine browser QA (Chromium + WebKit + axe-core + offline + R08 + P4 suspension)
         run: npm run test:browser
       - name: Lighthouse CWV/INP + 5-viewport + pseudo-l10n + pixelmatch + chaos QA

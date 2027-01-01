@@ -37,7 +37,7 @@ Companion to `docs/MPES.md` (spec = intent; this file = as-built behavior). A co
 | Serve built sites locally (ports 4810/4811) | `npm run serve:alpha` / `npm run serve:live` | Public + private origins on loopback |
 | SBOM/evidence bundle | `npm run evidence` | CycloneDX SBOM + offline OSV scan under `tmp/evidence/` |
 
-Focused suites: `npm run test:p1` (selection), `test:p2` (schema3+client+publisher), `test:p5` (privacy), `test:p6` (private), `test:e2e`. CI (`.github/workflows/ci.yml`) runs: typecheck → biome (error level) + knip → build → reproducible → `npm test` → mutation → hygiene → Playwright Chromium/WebKit install → browser QA → Lighthouse → receipt (build-first so artifact-bound records bind to this run's `dist/`). Pages deploy (`.github/workflows/pages.yml`) runs on push to `main` independently of CI and publishes `dist/public-site` only (never `private-site`, no live publisher run).
+Focused suites: `npm run test:p1` (selection), `test:p2` (schema3+client+publisher), `test:p5` (privacy), `test:p6` (private), `test:e2e`. CI (`.github/workflows/ci.yml`) runs: typecheck → biome (error level) + knip → build → reproducible → `npm test` → mutation → hygiene → Playwright Chromium/WebKit `--with-deps` OS-library install → browser QA → Lighthouse → receipt (build-first so artifact-bound records bind to this run's `dist/`). Pages deploy (`.github/workflows/pages.yml`) runs on push to `main` independently of CI and publishes `dist/public-site` only (never `private-site`, no live publisher run).
 
 ## 3. Module map
 
