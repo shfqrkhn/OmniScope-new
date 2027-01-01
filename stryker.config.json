@@ -2,7 +2,7 @@
   "$schema": "./node_modules/@stryker-mutator/core/schema/stryker-schema.json",
   "testRunner": "command",
   "commandRunner": {
-    "command": "node --test tests/domain/selection.test.mjs tests/private/practice.test.mjs tests/publisher/rubric.test.mjs tests/publisher/p2-suite.test.mjs tests/schema3/jcs-and-authority.test.mjs tests/schema3/jcs-and-web-verify-boundaries.test.mjs tests/schema3/schema3.test.mjs tests/schema3/schema3-boundaries.test.mjs tests/schema3/web-verify-and-tsunami.test.mjs tests/client/web-sync.test.mjs tests/client/sync-core-boundaries.test.mjs tests/client/refresh-matrix.test.mjs tests/schema3/authority-parity.test.mjs tests/private/storage-sanitize.test.mjs tests/client/stored-state-guards.test.mjs"
+    "command": "node --test tests/domain/selection.test.mjs tests/private/practice.test.mjs tests/publisher/rubric.test.mjs tests/publisher/p2-suite.test.mjs tests/schema3/jcs-and-authority.test.mjs tests/schema3/jcs-and-web-verify-boundaries.test.mjs tests/schema3/schema3.test.mjs tests/schema3/schema3-boundaries.test.mjs tests/schema3/web-verify-and-tsunami.test.mjs tests/client/web-sync.test.mjs tests/client/sync-core-boundaries.test.mjs tests/client/refresh-matrix.test.mjs tests/schema3/authority-parity.test.mjs tests/private/storage-sanitize.test.mjs tests/client/stored-state-guards.test.mjs tests/private/practice-r07-offer.test.mjs tests/private/practice-completion.test.mjs"
   },
   "mutate": [
     "src/domain/selection.mjs",

@@ -6,6 +6,7 @@ import {
   createFrenchOfferState,
   createPrivateState,
   longAbsenceRestart,
+  practiceCompletionInPool,
   recordPracticeAction,
   reduceFrenchOfferState,
   removePracticeEntry,
@@ -350,4 +351,364 @@ test('practice.mjs existing shapes and sanitizeStoredPrivateState schema-1 branc
   const tOff = toggleAdaptation(sk1, false);
   assert.equal(tOff.preferences.adaptation, false);
   assert.equal(tOff.preferences.skips, 0);
+});
+
+test('practiceCompletionInPool exact pool/records/dedupe contract on non-array, invalid entries and disjoint IDs', () => {
+  const lessons = [null, 'str', 7, [], { id: 5 }, { id: 'a' }, { id: 'a' }, { id: 'b' }];
+  const practice = [
+    null,
+    'x',
+    { lessonId: 5 },
+    { lessonId: 'a' },
+    { lessonId: 'a' },
+    { lessonId: 'z' },
+    { lessonId: 'b' },
+  ];
+  assert.deepEqual(practiceCompletionInPool(practice, lessons), {
+    done: 2,
+    total: 8,
+    totalRecords: 7,
+  });
+  assert.deepEqual(practiceCompletionInPool([{ lessonId: 'a' }], null), {
+    done: 0,
+    total: 0,
+    totalRecords: 1,
+  });
+  assert.deepEqual(practiceCompletionInPool(null, lessons), {
+    done: 0,
+    total: 8,
+    totalRecords: 0,
+  });
+  assert.deepEqual(practiceCompletionInPool('bad', 'bad'), { done: 0, total: 0, totalRecords: 0 });
+  assert.deepEqual(practiceCompletionInPool([{ lessonId: 'z' }], lessons), {
+    done: 0,
+    total: 8,
+    totalRecords: 1,
+  });
+});
+
+test('sanitizeStoredPrivateState exact preference skip bounds, ID anchors and 500-cap edge (incl. array rows with fields)', () => {
+  for (const okSkips of [0, 1, 2]) {
+    const p = { schema: 1, adaptation: false, paused: true, skips: okSkips };
+    assert.deepEqual(sanitizeStoredPrivateState({ preferences: p }).preferences, {
+      schema: 1,
+      adaptation: false,
+      paused: true,
+      skips: okSkips,
+    });
+  }
+  for (const badSkips of [-1, 3, 0.5, NaN]) {
+    const p = { schema: 1, adaptation: false, paused: false, skips: badSkips };
+    assert.deepEqual(sanitizeStoredPrivateState({ preferences: p }).preferences, createPrivateState().preferences);
+  }
+  for (const arrPref of [[], ['x']]) {
+    assert.deepEqual(
+      sanitizeStoredPrivateState({ preferences: arrPref }).preferences,
+      createPrivateState().preferences,
+    );
+  }
+  // Anchor-specific invalid IDs (leading/trailing junk and 65-char overflow) rejected on both ID fields:
+  for (const badId of ['!ok', 'ok!', 'x'.repeat(65), 'a b', '']) {
+    const p = { schema: 1, adaptation: false, paused: false, skips: 0, savedAreaId: badId, lessonId: badId };
+    const got = sanitizeStoredPrivateState({ preferences: p }).preferences;
+    assert.deepEqual(
+      got,
+      { schema: 1, adaptation: false, paused: false, skips: 0 },
+      `bad id rejected: ${JSON.stringify(badId)}`,
+    );
+  }
+  const id64 = 'x'.repeat(64);
+  assert.deepEqual(
+    sanitizeStoredPrivateState({
+      preferences: { schema: 1, adaptation: false, paused: false, skips: 0, savedAreaId: id64, lessonId: 'ok_1' },
+    }).preferences,
+    { schema: 1, adaptation: false, paused: false, skips: 0, savedAreaId: id64, lessonId: 'ok_1' },
+  );
+  // Array carrying row fields is still an Array and must be skipped; exact 500th item included, 501st not:
+  const fakeArrRow = [];
+  fakeArrRow.lessonId = 'arr1';
+  fakeArrRow.last = '2026-01-05T10:20:30Z';
+  fakeArrRow.rating = 'ready';
+  const fiveHundredPlus = Array.from({ length: 502 }, (_, i) => ({
+    lessonId: `R${i}`,
+    last: '2026-01-05T10:20:30Z',
+    rating: i % 2 === 0 ? 'repeat' : 'ready',
+  }));
+  const out = sanitizeStoredPrivateState({ practice: [fakeArrRow, ...fiveHundredPlus] }).practice;
+  assert.equal(out.length, 500);
+  assert.deepEqual(out[0], { lessonId: 'R0', last: '2026-01-05T10:20:30Z', rating: 'repeat' });
+  assert.deepEqual(out[499], { lessonId: 'R499', last: '2026-01-05T10:20:30Z', rating: 'ready' });
+  assert.ok(!out.some((r) => r.lessonId === 'arr1'));
+  assert.equal(sanitizeStoredPrivateState({ practice: null }).practice.length, 0);
+});
+
+test('updatePracticeRating exact full-state shape at index 0 and non-index-0, non-target rows cloned, undo snapshot deep', () => {
+  const base = {
+    preferences: { schema: 1, adaptation: true, paused: false, skips: 0, lessonId: 'fr_02', savedAreaId: 'CA' },
+    practice: [
+      { lessonId: 'fr_01', last: '2026-01-01T00:00:00Z', rating: 'repeat' },
+      { lessonId: 'fr_02', last: '2026-01-02T00:00:00Z', rating: 'ready' },
+      { lessonId: 'fr_03', last: '2026-01-03T00:00:00Z', rating: 'ready' },
+    ],
+    offerPauseChoice: true,
+    sessionUndo: null,
+  };
+  const out0 = updatePracticeRating(base, 'fr_01', 'ready');
+  assert.deepEqual(out0, {
+    preferences: { ...base.preferences },
+    practice: [
+      { lessonId: 'fr_01', last: '2026-01-01T00:00:00Z', rating: 'ready' },
+      { ...base.practice[1] },
+      { ...base.practice[2] },
+    ],
+    offerPauseChoice: true,
+    sessionUndo: {
+      preferences: { ...base.preferences },
+      practice: base.practice.map((r) => ({ ...r })),
+      offerPauseChoice: true,
+    },
+  });
+  assert.notStrictEqual(out0.practice[1], base.practice[1]);
+  assert.notStrictEqual(out0.sessionUndo.practice[0], base.practice[0]);
+
+  const out2 = updatePracticeRating(base, 'fr_03', 'bogus');
+  assert.equal(out2.practice[2].rating, 'repeat');
+  assert.equal(out2.practice[0].rating, 'repeat', 'other row untouched');
+  assert.equal(out2.practice[1].lessonId, 'fr_02');
+
+  const baseFalse = { ...base, offerPauseChoice: false };
+  const outFalse = updatePracticeRating(baseFalse, 'fr_02', 'repeat');
+  assert.equal(outFalse.offerPauseChoice, false, 'offerPauseChoice false preserved');
+  assert.equal(outFalse.practice[1].rating, 'repeat');
+  assert.strictEqual(updatePracticeRating(base, 'fr_99', 'ready'), base, 'unknown id returns exact input reference');
+});
+
+test('removePracticeEntry exact preferences pointer rules, row removal and undo snapshot', () => {
+  const base = {
+    preferences: { schema: 1, adaptation: true, paused: true, skips: 1, lessonId: 'fr_01', savedAreaId: 'CA' },
+    practice: [
+      { lessonId: 'fr_01', last: '2026-01-01T00:00:00Z', rating: 'repeat' },
+      { lessonId: 'fr_02', last: '2026-01-02T00:00:00Z', rating: 'ready' },
+    ],
+    offerPauseChoice: true,
+    sessionUndo: null,
+  };
+  const rmCurrent = removePracticeEntry(base, 'fr_01');
+  assert.deepEqual(rmCurrent, {
+    preferences: { schema: 1, adaptation: true, paused: true, skips: 1, savedAreaId: 'CA' },
+    practice: [{ lessonId: 'fr_02', last: '2026-01-02T00:00:00Z', rating: 'ready' }],
+    offerPauseChoice: true,
+    sessionUndo: {
+      preferences: { ...base.preferences },
+      practice: base.practice.map((r) => ({ ...r })),
+      offerPauseChoice: true,
+    },
+  });
+  assert.equal(Object.hasOwn(rmCurrent.preferences, 'lessonId'), false);
+
+  // Removing a non-current lesson keeps the existing lessonId pointer:
+  const rmOther = removePracticeEntry(base, 'fr_02');
+  assert.deepEqual(rmOther.preferences, base.preferences);
+  assert.equal(rmOther.preferences.lessonId, 'fr_01');
+  assert.deepEqual(rmOther.practice, [{ lessonId: 'fr_01', last: '2026-01-01T00:00:00Z', rating: 'repeat' }]);
+  assert.equal(rmOther.offerPauseChoice, true);
+
+  const baseFalse = { ...base, offerPauseChoice: false };
+  assert.equal(removePracticeEntry(baseFalse, 'fr_02').offerPauseChoice, false);
+  assert.notStrictEqual(rmOther.practice[0], base.practice[0]);
+  assert.strictEqual(removePracticeEntry(base, 'nope'), base);
+});
+
+test('resetLearnedPreferences and longAbsenceRestart exact returned fields with and without savedAreaId', () => {
+  const st = {
+    preferences: { schema: 1, adaptation: true, paused: true, skips: 2, lessonId: 'fr_02', savedAreaId: 'CA' },
+    practice: [{ lessonId: 'fr_02', last: '2026-01-02T00:00:00Z', rating: 'repeat' }],
+    offerPauseChoice: true,
+    sessionUndo: null,
+  };
+  assert.deepEqual(resetLearnedPreferences(st), {
+    preferences: { schema: 1, adaptation: false, paused: false, skips: 0, savedAreaId: 'CA' },
+    practice: [],
+    offerPauseChoice: false,
+    sessionUndo: {
+      preferences: { ...st.preferences },
+      practice: [{ ...st.practice[0] }],
+      offerPauseChoice: true,
+    },
+  });
+  const noArea = {
+    ...st,
+    preferences: { schema: 1, adaptation: true, paused: false, skips: 1, lessonId: 'fr_02' },
+    offerPauseChoice: false,
+  };
+  const rNoArea = resetLearnedPreferences(noArea);
+  assert.deepEqual(rNoArea.preferences, { schema: 1, adaptation: false, paused: false, skips: 0 });
+  assert.equal(Object.hasOwn(rNoArea.preferences, 'savedAreaId'), false);
+  assert.equal(rNoArea.offerPauseChoice, false);
+  assert.equal(rNoArea.sessionUndo.offerPauseChoice, false);
+
+  const la = longAbsenceRestart(st);
+  assert.deepEqual(la, {
+    preferences: { schema: 1, adaptation: true, paused: false, skips: 0, savedAreaId: 'CA' },
+    practice: [{ lessonId: 'fr_02', last: '2026-01-02T00:00:00Z', rating: 'repeat' }],
+    offerPauseChoice: false,
+    sessionUndo: {
+      preferences: { ...st.preferences },
+      practice: [{ ...st.practice[0] }],
+      offerPauseChoice: true,
+    },
+  });
+  assert.equal(Object.hasOwn(la.preferences, 'lessonId'), false);
+  assert.notStrictEqual(la.practice[0], st.practice[0]);
+  assert.notStrictEqual(la.sessionUndo.practice[0], st.practice[0]);
+});
+
+test('createFrenchOfferState and reduceFrenchOfferState exhaustive exact-object transition table', () => {
+  const fresh = {
+    consent: false,
+    skips: 0,
+    pendingPauseAtNextVisit: false,
+    pauseChoiceVisible: false,
+    choiceShownThisRound: false,
+    offersPaused: false,
+  };
+  assert.deepEqual(createFrenchOfferState(), fresh);
+
+  // Non-object / missing state fallback and invalid action early returns return shallow copies:
+  for (const badState of [null, undefined, 42, 'ab']) {
+    const o = reduceFrenchOfferState(badState, { type: 'noop' });
+    assert.deepEqual(o, fresh);
+    assert.notStrictEqual(o, fresh);
+  }
+  const seed = {
+    consent: true,
+    skips: 1,
+    pendingPauseAtNextVisit: false,
+    pauseChoiceVisible: false,
+    choiceShownThisRound: false,
+    offersPaused: false,
+  };
+  for (const badAction of [null, undefined, {}, { type: 7 }]) {
+    const o = reduceFrenchOfferState(seed, badAction);
+    assert.deepEqual(o, seed);
+    assert.notStrictEqual(o, seed);
+  }
+
+  // consent transitions:
+  const onState = {
+    consent: true,
+    skips: 2,
+    pendingPauseAtNextVisit: true,
+    pauseChoiceVisible: true,
+    choiceShownThisRound: true,
+    offersPaused: true,
+  };
+  assert.deepEqual(reduceFrenchOfferState(onState, { type: 'consent', granted: false }), {
+    consent: false,
+    skips: 0,
+    pendingPauseAtNextVisit: false,
+    pauseChoiceVisible: false,
+    choiceShownThisRound: false,
+    offersPaused: true,
+  });
+  assert.deepEqual(reduceFrenchOfferState({ ...fresh, skips: 1 }, { type: 'consent', granted: true }), {
+    consent: true,
+    skips: 1,
+    pendingPauseAtNextVisit: false,
+    pauseChoiceVisible: false,
+    choiceShownThisRound: false,
+    offersPaused: false,
+  });
+  assert.deepEqual(reduceFrenchOfferState(fresh, { type: 'consent', granted: 'truthy' }).consent, true);
+
+  // skip-offer transitions and guards:
+  const c0 = reduceFrenchOfferState({ ...fresh, consent: true }, { type: 'skip-offer', activity: 'french' });
+  assert.deepEqual(c0, { ...fresh, consent: true, skips: 1, pendingPauseAtNextVisit: false });
+  const c1 = reduceFrenchOfferState(c0, { type: 'skip-offer', activity: 'french' });
+  assert.deepEqual(c1, { ...fresh, consent: true, skips: 2, pendingPauseAtNextVisit: true });
+  const afterShown = { ...c1, choiceShownThisRound: true, pendingPauseAtNextVisit: false, pauseChoiceVisible: true };
+  assert.deepEqual(reduceFrenchOfferState(afterShown, { type: 'skip-offer', activity: 'french' }), {
+    ...fresh,
+    consent: true,
+    skips: 2,
+    choiceShownThisRound: true,
+    pauseChoiceVisible: true,
+  });
+  for (const blocked of [
+    [
+      { ...fresh, consent: false, offersPaused: false },
+      { type: 'skip-offer', activity: 'french' },
+    ],
+    [
+      { ...fresh, consent: true, offersPaused: false },
+      { type: 'skip-offer', activity: 'weather' },
+    ],
+    [
+      { ...fresh, consent: true, offersPaused: true },
+      { type: 'skip-offer', activity: 'french' },
+    ],
+  ]) {
+    assert.deepEqual(reduceFrenchOfferState(blocked[0], blocked[1]), blocked[0]);
+  }
+
+  // visit transitions and guard subcases:
+  const pend = { ...fresh, consent: true, skips: 2, pendingPauseAtNextVisit: true };
+  assert.deepEqual(reduceFrenchOfferState(pend, { type: 'visit' }), {
+    ...fresh,
+    consent: true,
+    skips: 2,
+    pendingPauseAtNextVisit: false,
+    pauseChoiceVisible: true,
+    choiceShownThisRound: true,
+  });
+  for (const noShow of [
+    { ...fresh, consent: true },
+    { ...pend, choiceShownThisRound: true },
+    { ...pend, pauseChoiceVisible: true, choiceShownThisRound: true, pendingPauseAtNextVisit: true },
+  ]) {
+    assert.deepEqual(reduceFrenchOfferState(noShow, { type: 'visit' }), noShow);
+  }
+
+  // offer-pause-choice true vs false exact fields:
+  const showing = { ...pend, pauseChoiceVisible: true, choiceShownThisRound: true };
+  assert.deepEqual(reduceFrenchOfferState(showing, { type: 'offer-pause-choice', pause: true }), {
+    ...fresh,
+    consent: true,
+    skips: 2,
+    choiceShownThisRound: true,
+    offersPaused: true,
+  });
+  assert.deepEqual(reduceFrenchOfferState(showing, { type: 'offer-pause-choice', pause: false }), {
+    ...fresh,
+    consent: true,
+    skips: 0,
+    pendingPauseAtNextVisit: false,
+    pauseChoiceVisible: false,
+    choiceShownThisRound: false,
+    offersPaused: false,
+  });
+
+  // resume-offers preserves consent:
+  const pausedSt = {
+    ...fresh,
+    consent: true,
+    skips: 2,
+    offersPaused: true,
+    pendingPauseAtNextVisit: true,
+    pauseChoiceVisible: true,
+    choiceShownThisRound: true,
+  };
+  assert.deepEqual(reduceFrenchOfferState(pausedSt, { type: 'resume-offers' }), {
+    ...fresh,
+    consent: true,
+  });
+
+  // done and stop each independently reset skip sequence while preserving consent and offersPaused:
+  for (const type of ['done', 'stop']) {
+    assert.deepEqual(reduceFrenchOfferState(pausedSt, { type }), {
+      ...fresh,
+      consent: true,
+      offersPaused: true,
+    });
+  }
 });

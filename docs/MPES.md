@@ -172,7 +172,7 @@ Evidence is recorded per run with commit + dist-artifact binding (`tools/generat
 
 | Evidence | Actual result and boundary |
 |---|---|
-| Node suite (pinned v26.15.1) | 352 tests pass, 0 fail at the fan-in on `88e67d9` slice (347 at `88e67d9`; 337 at `5c63b56`; 335 at `678a909`; 331 at `840c98b`; 318 at qqz Class R `ff97177`) — domain selection, schema 3, client sync, publisher, privacy, private, property, tools, public, e2e. Binding count per freeze lives in the receipt. |
+| Node suite (pinned v26.15.1) | 358 tests pass, 0 fail at the mutation-guard follow-up on `f739d77` (352 at `f739d77`; 347 at `88e67d9`; 337 at `5c63b56`; 335 at `678a909`; 331 at `840c98b`; 318 at qqz Class R `ff97177`) — domain selection, schema 3, client sync, publisher, privacy, private, property, tools, public, e2e. Binding count per freeze lives in the receipt. |
 | Release hygiene | PASS; negative controls 6/6; runtime dep count 2; provenance 58 ledger entries (54 shipped sources + 4 generated edge files; typecheck-only shims excluded); public JS gzip in target (binding bytes in receipt); globe gzip in target (§9). |
 | Typecheck / knip | PASS (`tsc` checkJs, 0 unused). Biome: 0 errors; warnings/infos remain (triage in §9 scope; intentional patterns retained). |
 | Release receipt at `a4fa69f` (pre-adoption) | **HOLD** — mutation, Chromium, WebKit, R08, P4, and Lighthouse records were bound to earlier commits (`STALE`). |
