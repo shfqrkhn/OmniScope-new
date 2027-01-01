@@ -192,3 +192,199 @@ test('4.3 roadmap DrillDingo and ProjectPopQuiz claims match actual code (H9 rev
     'SLE track has original MCQ items',
   );
 });
+
+test('fan-in on 88e67d9 F1: both remote erase and local erase clear #french-offer-status where offer state is reset (before any early return)', () => {
+  const aSrc = readFileSync(urlOf('../../src/private/app.mjs'), 'utf8');
+  const remote = (aSrc.match(/function applyRemoteErase\(\) \{([\s\S]*?)\n\}/) || [])[1] || '';
+  assert.ok(remote.includes('frenchOfferState = createFrenchOfferState();'), 'remote erase resets frenchOfferState');
+  const rIdx = remote.indexOf('frenchOfferState = createFrenchOfferState();');
+  const rClear = remote.indexOf("els.frenchOfferStatus.textContent = '';", rIdx);
+  assert.ok(
+    rClear > rIdx && rClear - rIdx < 140,
+    'applyRemoteErase clears frenchOfferStatus immediately after resetting frenchOfferState',
+  );
+
+  const startMarker = "document.getElementById('btn-erase').addEventListener('click', () => {";
+  const startIdx = aSrc.indexOf(startMarker);
+  assert.ok(startIdx >= 0);
+  const localBody = aSrc.slice(startIdx, aSrc.indexOf('\n});', startIdx));
+  const lIdx = localBody.indexOf('frenchOfferState = createFrenchOfferState();');
+  assert.ok(lIdx >= 0, 'local erase resets frenchOfferState');
+  const lClear = localBody.indexOf("els.frenchOfferStatus.textContent = '';", lIdx);
+  assert.ok(lClear > lIdx && lClear - lIdx < 140, 'local erase clears frenchOfferStatus right at state reset');
+  assert.ok(lClear < localBody.indexOf('if (!PERSIST_PRIVATE)'), 'status cleared before storage/early-return branches');
+  assert.ok(lClear < localBody.indexOf('return;'), 'status cleared before early return on erase-signal write failure');
+});
+
+test('fan-in on 88e67d9 F2 + Cold M2: previousTab computed inside applyTab; visit that reveals pause choice focuses Pause button with non-competing role=group banner', () => {
+  const aSrc = readFileSync(urlOf('../../src/private/app.mjs'), 'utf8');
+  const navIdx = aSrc.indexOf("document.querySelectorAll('[data-tab]').forEach((btn) => {");
+  assert.ok(navIdx >= 0);
+  const navBlock = aSrc.slice(navIdx, aSrc.indexOf('\n});', navIdx));
+  const applyIdx = navBlock.indexOf('const applyTab = () => {');
+  assert.ok(applyIdx > 0);
+  assert.ok(
+    !navBlock.slice(0, applyIdx).includes('const previousTab = activeTab;'),
+    'previousTab is not captured before async startViewTransition callback',
+  );
+  const applyBody = navBlock.slice(applyIdx);
+  const prevIdx = applyBody.indexOf('const previousTab = activeTab;');
+  const setTabIdx = applyBody.indexOf('activeTab = tab;');
+  assert.ok(prevIdx >= 0 && prevIdx < setTabIdx, 'previousTab read inside applyTab immediately before activeTab = tab');
+  assert.ok(
+    applyBody.includes("frenchOfferState = reduceFrenchOfferState(frenchOfferState, { type: 'visit' })"),
+    'visit action dispatched on Practice entry',
+  );
+  assert.ok(
+    applyBody.includes('frenchOfferState.pauseChoiceVisible'),
+    'applyTab checks whether pause choice is visible after visit reduction',
+  );
+  const renderUiIdx = applyBody.indexOf('renderFrenchOfferUi();');
+  const focusPauseIdx = applyBody.indexOf('els.btnFrenchOfferPauseYes.focus(');
+  assert.ok(
+    renderUiIdx >= 0 && focusPauseIdx > renderUiIdx,
+    'focus moves to visible Pause French offers button after renderFrenchOfferUi',
+  );
+
+  const privHtml = readFileSync(urlOf('../../src/private/index.html'), 'utf8');
+  const bannerTag = (privHtml.match(/<div[^>]*id="french-offer-pause-banner"[^>]*>/) || [''])[0];
+  assert.match(
+    bannerTag,
+    /role="group"/,
+    'pause banner is a labelled group so moving focus does not double-announce a live status',
+  );
+  assert.doesNotMatch(bannerTag, /role="status"/);
+  assert.match(bannerTag, /aria-labelledby="french-offer-pause-intro"/);
+});
+
+test('fan-in on 88e67d9 F3 + F4: storage writes with persistence off do not clobber session R07; reset-learned leaves offer-skip counter alone', () => {
+  const aSrc = readFileSync(urlOf('../../src/private/app.mjs'), 'utf8');
+  const sIdx = aSrc.indexOf("globalThis.addEventListener?.('storage', (ev) => {");
+  assert.ok(sIdx >= 0);
+  const sBody = aSrc.slice(sIdx, aSrc.indexOf('\n});', sIdx));
+  const eraseGuardIdx = sBody.indexOf('eraseSignal');
+  const persistGuardIdx = sBody.indexOf('!PERSIST_PRIVATE');
+  const loadIdx = sBody.indexOf('state = loadInitialPersisted();');
+  assert.ok(
+    eraseGuardIdx >= 0 && persistGuardIdx > eraseGuardIdx && loadIdx > persistGuardIdx,
+    'eraseSignal handled first, then !PERSIST_PRIVATE guard before loadInitialPersisted',
+  );
+  assert.match(
+    sBody.slice(persistGuardIdx, loadIdx),
+    /ev\.key === STORAGE_KEY && ev\.newValue !== null/,
+    'guard ignores non-null STORAGE_KEY writes from other tabs when !PERSIST_PRIVATE',
+  );
+  assert.ok(
+    sBody.includes('frenchOfferState = createFrenchOfferState();'),
+    'null-removal branch keeps offer state and status consistent',
+  );
+
+  const rIdx = aSrc.indexOf("els.resetLearnedBtn.addEventListener('click', () => {");
+  assert.ok(rIdx >= 0);
+  const rBody = aSrc.slice(rIdx, aSrc.indexOf('\n});', rIdx));
+  assert.ok(rBody.includes('resetLearnedPreferences(state)'));
+  assert.ok(
+    !rBody.includes('frenchOfferState'),
+    'Reset learned preferences only button has no frenchOfferState side effect (generic Undo covers everything it changes)',
+  );
+});
+
+test('fan-in on 88e67d9 Cold M1 + direction words: MPES scope exact, 8 label constants wired via textContent, SLE instructions say below matching DOM order', () => {
+  const mpes = readFileSync(urlOf('../../docs/MPES.md'), 'utf8');
+  assert.match(mpes, /practice-strings\.mjs/);
+  assert.match(
+    mpes,
+    /dynamic controller\/status strings/i,
+    'MPES narrows externalization to dynamic controller/status strings',
+  );
+  assert.match(
+    mpes,
+    /static index\.html labels[\s\S]{0,120}remain inline/i,
+    'MPES states static index.html labels remain inline',
+  );
+  assert.doesNotMatch(mpes, /Interface strings for French-practice and SLE-track UI chrome are externalized/);
+
+  const aSrc = readFileSync(urlOf('../../src/private/app.mjs'), 'utf8');
+  const syncIdx = aSrc.indexOf('function syncPracticeChromeLabels()');
+  assert.ok(syncIdx >= 0, 'syncPracticeChromeLabels helper defined');
+  const syncBody = aSrc.slice(syncIdx, aSrc.indexOf('\n}', syncIdx));
+  for (const ref of [
+    'PRACTICE_EN_STRINGS.settings.resetLearnedButton',
+    'PRACTICE_EN_STRINGS.settings.absenceRestartButton',
+    'PRACTICE_EN_STRINGS.offerPause.consentLabel',
+    'PRACTICE_EN_STRINGS.offerPause.skipOfferButton',
+    'PRACTICE_EN_STRINGS.offerPause.pauseChoiceIntro',
+    'PRACTICE_EN_STRINGS.offerPause.pauseYesButton',
+    'PRACTICE_EN_STRINGS.offerPause.pauseNoButton',
+    'PRACTICE_EN_STRINGS.offerPause.resumeOffersButton',
+  ]) {
+    assert.ok(syncBody.includes(ref), `syncPracticeChromeLabels wires ${ref}`);
+  }
+  assert.ok((syncBody.match(/\.textContent =/g) || []).length >= 8, 'all 8 labels assigned via textContent only');
+  assert.ok(!syncBody.includes('innerHTML'), 'no innerHTML in label sync');
+  const bootIdx = aSrc.lastIndexOf('\nrenderAll();');
+  assert.ok(
+    bootIdx > syncIdx && aSrc.slice(syncIdx, bootIdx).includes('syncPracticeChromeLabels();'),
+    'syncPracticeChromeLabels() called at boot',
+  );
+
+  const privHtml = readFileSync(urlOf('../../src/private/index.html'), 'utf8');
+  assert.ok(
+    privHtml.includes('id="offer-skip-consent-label"'),
+    'consent label span has ID (checkbox input not clobbered)',
+  );
+  assert.ok(
+    privHtml.includes('id="french-offer-pause-intro"'),
+    'pause intro paragraph has ID matching aria-labelledby',
+  );
+  assert.equal(auditPrivateDocumentHtml(privHtml).ok, true);
+
+  assert.ok(
+    SLE_EN_STRINGS.instructions.question.includes('below') && !SLE_EN_STRINGS.instructions.question.includes(' above'),
+  );
+  const errStr = SLE_EN_STRINGS.instructions.erreur(SLE_FR_STRINGS.aucunDesChoixOfferts);
+  assert.ok(errStr.includes('below') && !errStr.includes(' above'));
+  const errItem = SLE_TRACK_ITEMS.find((x) => x.kind === 'erreur');
+  assert.ok(sleInstructionFor(errItem).includes('below'), 'sleInstructionFor error instruction says below');
+  assert.ok(
+    SLE_EN_STRINGS.endedInstruction.includes('filter above'),
+    'ended instruction correctly says filter above (filter chips are above)',
+  );
+});
+
+test('fan-in on 88e67d9 Cold L1 + L3: history list keeps list semantics with inner flex row; citation card split into 3 readable paragraphs', () => {
+  const aSrc = readFileSync(urlOf('../../src/private/app.mjs'), 'utf8');
+  const hIdx = aSrc.indexOf('function renderPracticeHistory() {');
+  assert.ok(hIdx >= 0);
+  const hBody = aSrc.slice(hIdx, aSrc.indexOf('\n}', hIdx));
+  assert.ok(/ul\.(setAttribute\('role', 'list'\)|role = 'list')/.test(hBody), 'ul gets explicit role=list');
+  assert.ok(hBody.includes("li.className = 'meta';"), 'li keeps plain meta class (not flex row class)');
+  assert.ok(
+    hBody.includes("rowInner.className = 'practice-history-row';"),
+    'flex layout applied to inner div.practice-history-row inside li',
+  );
+  assert.ok(hBody.includes('li.appendChild(rowInner)'), 'inner row appended inside li');
+
+  const privHtml = readFileSync(urlOf('../../src/private/index.html'), 'utf8');
+  const cite = (privHtml.match(/<div class="card" id="french-ref-citations">[\s\S]*?<\/div>/) || [''])[0];
+  assert.equal((cite.match(/<p class="meta">/g) || []).length, 3, 'citation text split into exactly 3 meta paragraphs');
+  assert.ok(
+    !cite.slice(cite.indexOf('>') + 1).includes('<div'),
+    'no inner div inside citation card (non-greedy regex pins safe)',
+  );
+  for (const s of [
+    'Public Service Commission',
+    'TV5MONDE',
+    'Mauril',
+    'BonjourBureaucrat',
+    'RFI',
+    'NOT_RUN',
+    '4d2c9971',
+    'link-out UI NOT_RUN',
+    'TV5MONDE — <span lang="fr">Apprendre le français</span>',
+  ]) {
+    assert.ok(cite.includes(s), `citation card still includes ${s}`);
+  }
+  assert.doesNotMatch(cite, /<a\b|href\s*=/i);
+  assert.equal(auditPrivateDocumentHtml(privHtml).ok, true);
+});

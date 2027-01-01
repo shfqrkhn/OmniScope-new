@@ -352,6 +352,8 @@ const els = {
   btnFrenchOfferPauseYes: /** @type {HTMLButtonElement} */ (document.getElementById('btn-french-offer-pause-yes')),
   btnFrenchOfferPauseNo: /** @type {HTMLButtonElement} */ (document.getElementById('btn-french-offer-pause-no')),
   frenchOfferStatus: document.getElementById('french-offer-status'),
+  offerSkipConsentLabel: document.getElementById('offer-skip-consent-label'),
+  frenchOfferPauseIntro: document.getElementById('french-offer-pause-intro'),
   savedAreaSelect: /** @type {HTMLSelectElement} */ (document.getElementById('saved-area-select')),
   savedAreaStatus: document.getElementById('saved-area-status'),
   snapshotFile: /** @type {HTMLInputElement} */ (document.getElementById('snapshot-file')),
@@ -515,11 +517,14 @@ function renderPracticeHistory() {
     return;
   }
   const ul = document.createElement('ul');
+  ul.setAttribute('role', 'list');
   for (const row of [...state.practice].reverse()) {
     const li = document.createElement('li');
-    li.className = 'practice-history-row meta';
+    li.className = 'meta';
+    const rowInner = document.createElement('div');
+    rowInner.className = 'practice-history-row';
     const name = lessonName(row.lessonId);
-    li.appendChild(textEl('span', `${name} — ${row.rating} (${when(row.last)})`, 'practice-history-label'));
+    rowInner.appendChild(textEl('span', `${name} — ${row.rating} (${when(row.last)})`, 'practice-history-label'));
 
     const actions = document.createElement('span');
     actions.className = 'practice-history-actions';
@@ -537,7 +542,8 @@ function renderPracticeHistory() {
     );
     removeBtn.textContent = PRACTICE_EN_STRINGS.settings.removeButtonText;
     actions.replaceChildren(editBtn, removeBtn);
-    li.appendChild(actions);
+    rowInner.appendChild(actions);
+    li.appendChild(rowInner);
     ul.appendChild(li);
   }
   els.practiceHistory.replaceChildren(ul);
@@ -638,8 +644,8 @@ els.skipBtn.addEventListener('click', () => {
 document.querySelectorAll('[data-tab]').forEach((btn) => {
   btn.addEventListener('click', () => {
     const tab = btn.getAttribute('data-tab') || 'practice';
-    const previousTab = activeTab;
     const applyTab = () => {
+      const previousTab = activeTab;
       document.querySelectorAll('[data-tab]').forEach((b) => {
         b.setAttribute('aria-pressed', String(b === btn));
       });
@@ -655,8 +661,12 @@ document.querySelectorAll('[data-tab]').forEach((btn) => {
       }
       activeTab = tab;
       if (tab === 'practice' && previousTab !== 'practice') {
+        const choiceWasVisible = frenchOfferState.pauseChoiceVisible;
         frenchOfferState = reduceFrenchOfferState(frenchOfferState, { type: 'visit' });
         renderFrenchOfferUi();
+        if (!choiceWasVisible && frenchOfferState.pauseChoiceVisible) {
+          els.btnFrenchOfferPauseYes.focus({ preventScroll: true });
+        }
       }
     };
     const reduceMotion = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -755,7 +765,6 @@ els.practiceHistory.addEventListener('click', (e) => {
 els.resetLearnedBtn.addEventListener('click', () => {
   syncLatestFromStorage();
   state = resetLearnedPreferences(state);
-  frenchOfferState = reduceFrenchOfferState(frenchOfferState, { type: 'done' });
   persistState();
   renderAll();
   setStatus(`${PRACTICE_EN_STRINGS.settings.statusReset}${sessionNote}`);
@@ -961,6 +970,7 @@ const eraseChannel = typeof BroadcastChannel === 'function' ? new BroadcastChann
 function applyRemoteErase() {
   clearTransientInputs();
   frenchOfferState = createFrenchOfferState();
+  els.frenchOfferStatus.textContent = '';
   longAbsenceAcknowledged = false;
   state = loadInitialPersisted();
   atomicStore.replaceAtomic({ preferences: state.preferences, practice: state.practice });
@@ -975,6 +985,7 @@ globalThis.addEventListener('pagehide', clearTransientInputs);
 document.getElementById('btn-erase').addEventListener('click', () => {
   clearTransientInputs();
   frenchOfferState = createFrenchOfferState();
+  els.frenchOfferStatus.textContent = '';
   longAbsenceAcknowledged = false;
   state = erasePrivateData();
   let removed = true;
@@ -1010,7 +1021,6 @@ document.getElementById('btn-erase').addEventListener('click', () => {
     );
   }
   renderAll();
-  els.frenchOfferStatus.textContent = '';
 });
 
 els.savedAreaSelect.addEventListener('change', () => {
@@ -1035,8 +1045,15 @@ globalThis.addEventListener?.('storage', (ev) => {
     return;
   }
   if (ev.key !== STORAGE_KEY && ev.key !== null) return;
-  if (ev.newValue === null) clearTransientInputs();
-  else invalidateRestore();
+  if (!PERSIST_PRIVATE && ev.key === STORAGE_KEY && ev.newValue !== null) {
+    return;
+  }
+  if (ev.newValue === null) {
+    clearTransientInputs();
+    frenchOfferState = createFrenchOfferState();
+    els.frenchOfferStatus.textContent = '';
+    longAbsenceAcknowledged = false;
+  } else invalidateRestore();
   state = loadInitialPersisted();
   atomicStore.replaceAtomic({ preferences: state.preferences, practice: state.practice });
   renderAll();
@@ -2162,6 +2179,18 @@ document.getElementById('btn-cancel-restore').addEventListener('click', () => {
   setStatus('Staged restore cancelled; live data unchanged.');
 });
 
+function syncPracticeChromeLabels() {
+  els.resetLearnedBtn.textContent = PRACTICE_EN_STRINGS.settings.resetLearnedButton;
+  els.absenceRestartBtn.textContent = PRACTICE_EN_STRINGS.settings.absenceRestartButton;
+  els.offerSkipConsentLabel.textContent = PRACTICE_EN_STRINGS.offerPause.consentLabel;
+  els.skipFrenchOfferBtn.textContent = PRACTICE_EN_STRINGS.offerPause.skipOfferButton;
+  els.frenchOfferPauseIntro.textContent = PRACTICE_EN_STRINGS.offerPause.pauseChoiceIntro;
+  els.btnFrenchOfferPauseYes.textContent = PRACTICE_EN_STRINGS.offerPause.pauseYesButton;
+  els.btnFrenchOfferPauseNo.textContent = PRACTICE_EN_STRINGS.offerPause.pauseNoButton;
+  els.resumeFrenchOffersBtn.textContent = PRACTICE_EN_STRINGS.offerPause.resumeOffersButton;
+}
+
+syncPracticeChromeLabels();
 renderAll();
 
 // Separate SLE practice track controller (DOM-only APIs: Trusted Types clean, zero innerHTML).

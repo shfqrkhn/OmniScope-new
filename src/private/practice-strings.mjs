@@ -1,11 +1,14 @@
 /**
  * Externalized UI strings for Private French practice and the SLE practice track (GC-SLE 5.6).
  *
- * Scope: English UI chrome and status messages for H9 Private French practice, R07 learned-state /
- * adaptation controls, offer-pause controls, and the SLE track controller. French lesson content lives
- * in lessons.mjs / sle-practice.mjs and is rendered with lang="fr"; SLE_FR_STRINGS holds the French
- * official option phrase fragment that must be wrapped in lang="fr" when embedded in English UI.
- * Remaining non-practice panels in Private still keep inline strings (partial externalization only).
+ * Scope: dynamic controller/status strings for H9 Private French practice, R07 learned-state /
+ * adaptation controls, offer-pause controls, and the SLE track controller are externalized in
+ * practice-strings.mjs (English chrome separated from French lesson content in lessons.mjs /
+ * sle-practice.mjs rendered with lang="fr"; SLE_FR_STRINGS holds the French option phrase fragment
+ * wrapped in lang="fr" when embedded in English UI). Static index.html headings, group aria-labels
+ * and label text not wired via syncPracticeChromeLabels, plus app.mjs lessonName/lesson-option/meta
+ * templates, remain inline, as do strings in non-practice panels (partial externalization only —
+ * full-app externalization NOT_RUN).
  */
 
 /** @param {number} done @param {number} total @param {string} poolNote @param {boolean} adaptationOn @param {boolean} paused */
@@ -82,10 +85,10 @@ export const SLE_EN_STRINGS = Object.freeze({
   instructions: Object.freeze({
     oral: 'Speak your answer aloud privately — no microphone or recording is used. Then reveal an example answer and self-check against the criteria.',
     erreur: /** @param {string} aucun */ (aucun) =>
-      `Segments A, B and C are excerpts from the sentence above, in order. Choose the segment containing an error, or "${aucun}" (no error in any segment).`,
+      `Segments A, B and C are excerpts from the sentence below, in order. Choose the segment containing an error, or "${aucun}" (no error in any segment).`,
     cloze: 'Choose the best option to complete the sentence. Tap an option, then reveal the model answer.',
     question:
-      'Read the text above and choose the best answer to the question. Tap an option, then reveal the model answer.',
+      'Read the text below and choose the best answer to the question. Tap an option, then reveal the model answer.',
   }),
   meta: Object.freeze({
     pausedOffline: 'Session paused · offline',

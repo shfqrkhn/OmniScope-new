@@ -26,11 +26,11 @@ src/domain/text-codec.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope origin
 src/domain/text-convert.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,5cc1439f209cef5e0c04a46cb405c314efbde78ffebc2d8340a3f8ee07b880d9
 src/domain/tournament.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,a6ffd0e7e0cfff9098dfe194ba6db8c1c9a38cc2a7001563aa09159640b6cc52
 src/domain/unit-convert.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,849042e57cd872785d75d2e5687a26d13845a2f1aef9d7dcca92f5f4b7f201c9
-src/private/app.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,ed33b1d5d070f050575944d4d30093601499fe2654581faa8294f13bf8707367
+src/private/app.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,03cb4749007b9135445fd77bba996ee8ca209da305709c4c72b2de9ac9f1bf60
 src/private/crypto-backup.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,24e8e3481cd4dd7964132a971c65825dc62c589577dd2194e7dbd6df6e19cd88
-src/private/index.html,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,c0ffc2e90e35c1deba364cc9388886f44d78406182895dab381836e110db7515
+src/private/index.html,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,60bca2e898b62214877bd53741600fcedbbe22e02f386ad5fa54f29da548e831
 src/private/lessons.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,423da507ccd8d10db8791bf02717cbfccdeaeed4b5ff530176beac78d02ca02e
-src/private/practice-strings.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,7de017809aa202a11e5968540fa610772a18458caf9efd7c894c9fca2a5b5f09
+src/private/practice-strings.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,68e29afaedce3aadf3b4d06726514e15da04effb229e520250d8949d4a749add
 src/private/practice.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,604836cf7defba8a30c813ce76e2cc6228df7070e03d02dd9fb697bd4a4cedb2
 src/private/runtime-lockdown.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,0ea2769b17479f8cfc8ac1f9f868e5c72d89ecb3239e1577fa9f70d0569e685d
 src/private/sle-practice.mjs,OmniScope cleanroom,internal,MIT,true,OmniScope original cleanroom source,true,a31b35416cb151c09882c3a05f18fa0bf896d6d89522787fefd465c7dcb4f78c

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { chromium, webkit } from 'playwright';
 import { BUNDLED_LESSONS } from '../../src/private/lessons.mjs';
+import { PRACTICE_EN_STRINGS } from '../../src/private/practice-strings.mjs';
 import { sleTrackDeck } from '../../src/private/sle-practice.mjs';
 import { getWorkspaceBinding, writeRunRecord } from '../../tools/run-record.mjs';
 import { createAlphaServers } from '../../tools/serve-alpha.mjs';
@@ -373,6 +374,130 @@ try {
         assert.equal(await r07Page.isChecked('#chk-offer-skip-consent'), false, 'Erase resets offer consent');
         assert.equal(await r07Page.locator('#btn-french-offers-resume').isHidden(), true, 'Erase clears paused offers');
         assert.equal(await r07Page.innerText('#french-offer-status'), '', 'Erase clears offer status text');
+        // Fan-in on 88e67d9 behavioral pins (F1, F3, F4, Cold M1/M2/L1):
+        // (a) F4: "Reset learned preferences only" must not reset offer-skip counter (generic Undo not needed for offer state).
+        await r07Page.check('#chk-offer-skip-consent');
+        await r07Page.click('#btn-skip-french-offer'); // 1st skip counted
+        await r07Page.selectOption('#lesson-select', 'fr_01');
+        await r07Page.click('#btn-rate-ready');
+        assert.equal(await r07Page.locator('#practice-history li').count(), 1);
+        await r07Page.click('#btn-reset-learned');
+        assert.equal(await r07Page.locator('#practice-history li').count(), 0, 'reset-learned clears learned rows');
+        await r07Page.click('#btn-skip-french-offer'); // 2nd skip if counter survived reset-learned
+        assert.equal(
+          await r07Page.innerText('#french-offer-status'),
+          PRACTICE_EN_STRINGS.offerPause.statusPendingVisit,
+          'offer skip counter survives "Reset learned preferences only" so second skip queues next-visit pause',
+        );
+        await r07Page.click('#btn-erase'); // clear pending offer round for clean next step
+        assert.equal(await r07Page.innerText('#french-offer-status'), '');
+
+        // (b) F1: cross-tab remote erase clears #french-offer-status text as well as in-memory offer state.
+        await r07Page.check('#chk-offer-skip-consent');
+        await r07Page.click('#btn-skip-french-offer');
+        await r07Page.click('#btn-skip-french-offer');
+        assert.notEqual(await r07Page.innerText('#french-offer-status'), '');
+        await r07Page.evaluate(() => {
+          globalThis.dispatchEvent(
+            new StorageEvent('storage', { key: 'omniscope_private_erase_signal', newValue: 'erase' }),
+          );
+        });
+        assert.equal(
+          await r07Page.innerText('#french-offer-status'),
+          '',
+          'remote erase clears stale #french-offer-status text',
+        );
+        assert.equal(await r07Page.isChecked('#chk-offer-skip-consent'), false);
+
+        // (c) F3: non-erase STORAGE_KEY write from another tab while persistence is off must not clobber session R07 state.
+        await r07Page.selectOption('#lesson-select', 'fr_01');
+        await r07Page.click('#btn-rate-ready');
+        assert.equal(await r07Page.locator('#practice-history li').count(), 1);
+        await r07Page.evaluate((k) => {
+          const otherTabPayload = JSON.stringify({
+            preferences: { schema: 1, adaptation: false, paused: false, skips: 0 },
+            practice: [],
+            offerPauseChoice: false,
+            sessionUndo: null,
+          });
+          globalThis.localStorage.setItem(k, otherTabPayload);
+          globalThis.dispatchEvent(new StorageEvent('storage', { key: k, newValue: otherTabPayload }));
+        }, key);
+        assert.equal(
+          await r07Page.locator('#practice-history li').count(),
+          1,
+          'foreign non-null STORAGE_KEY storage event does not wipe in-memory session practice history',
+        );
+        await r07Page.click('#btn-erase');
+        assert.equal(await r07Page.evaluate(() => localStorage.getItem('omniscope_private_v1')), null);
+
+        // (d) Cold M2: voluntary Practice visit that reveals pause choice moves focus to Pause French offers button (handles startViewTransition timing).
+        assert.equal(await r07Page.getAttribute('#french-offer-pause-banner', 'role'), 'group');
+        await r07Page.check('#chk-offer-skip-consent');
+        await r07Page.click('#btn-skip-french-offer');
+        await r07Page.click('#btn-skip-french-offer');
+        await r07Page.click('[data-tab="place"]');
+        await r07Page.locator('#view-place').waitFor({ state: 'visible' });
+        await r07Page.click('[data-tab="practice"]');
+        await r07Page.locator('#french-offer-pause-banner').waitFor({ state: 'visible' });
+        await r07Page.waitForFunction(
+          () => document.activeElement && document.activeElement.id === 'btn-french-offer-pause-yes',
+        );
+        await r07Page.click('#btn-french-offer-pause-no');
+        await r07Page.locator('#french-offer-pause-banner').waitFor({ state: 'hidden' });
+
+        // (e) Cold L1: list semantics preserved (role=list, non-flex li, inner flex row) and row label intact.
+        await r07Page.selectOption('#lesson-select', 'fr_01');
+        await r07Page.click('#btn-rate-ready');
+        const listSem = await r07Page.evaluate(() => {
+          const ul = document.querySelector('#practice-history ul');
+          const li = ul?.querySelector('li');
+          const inner = li?.querySelector('.practice-history-row');
+          return {
+            ulRole: ul ? ul.getAttribute('role') : null,
+            liDisplay: li ? getComputedStyle(li).display : null,
+            innerDisplay: inner ? getComputedStyle(inner).display : null,
+            liText: li ? li.textContent : '',
+          };
+        });
+        assert.equal(listSem.ulRole, 'list', 'practice history ul has role=list');
+        assert.notEqual(
+          listSem.liDisplay,
+          'flex',
+          'li is not display:flex (Safari/VoiceOver marker suppression avoided)',
+        );
+        assert.equal(listSem.innerDisplay, 'flex', 'inner .practice-history-row div carries flex layout');
+        assert.match(listSem.liText, /Lesson 1 — ready/);
+
+        // (f) Cold M1: all 8 chrome label constants wired via textContent at boot; checkbox preserved inside label.
+        const labelSync = await r07Page.evaluate(() => {
+          const txt = (id) => document.getElementById(id)?.textContent ?? null;
+          return {
+            resetBtn: txt('btn-reset-learned'),
+            absenceBtn: txt('btn-absence-restart'),
+            consentLabel: txt('offer-skip-consent-label'),
+            skipBtn: txt('btn-skip-french-offer'),
+            pauseIntro: txt('french-offer-pause-intro'),
+            pauseYes: txt('btn-french-offer-pause-yes'),
+            pauseNo: txt('btn-french-offer-pause-no'),
+            resumeBtn: txt('btn-french-offers-resume'),
+            checkboxInsideLabel: Boolean(document.querySelector('label #chk-offer-skip-consent')),
+          };
+        });
+        assert.deepEqual(labelSync, {
+          resetBtn: PRACTICE_EN_STRINGS.settings.resetLearnedButton,
+          absenceBtn: PRACTICE_EN_STRINGS.settings.absenceRestartButton,
+          consentLabel: PRACTICE_EN_STRINGS.offerPause.consentLabel,
+          skipBtn: PRACTICE_EN_STRINGS.offerPause.skipOfferButton,
+          pauseIntro: PRACTICE_EN_STRINGS.offerPause.pauseChoiceIntro,
+          pauseYes: PRACTICE_EN_STRINGS.offerPause.pauseYesButton,
+          pauseNo: PRACTICE_EN_STRINGS.offerPause.pauseNoButton,
+          resumeBtn: PRACTICE_EN_STRINGS.offerPause.resumeOffersButton,
+          checkboxInsideLabel: true,
+        });
+        // Clean state for existing 320px/200% geometry block below:
+        await r07Page.click('#btn-erase');
+        assert.equal(await r07Page.evaluate(() => localStorage.getItem('omniscope_private_v1')), null);
 
         // 320px / 200% text bounding-rect & 44px target checks on new R07/offer controls:
         await r07Page.setViewportSize({ width: 320, height: 568 });
