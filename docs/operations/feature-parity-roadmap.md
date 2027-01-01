@@ -55,7 +55,7 @@ Dispositions: `absorb` = build inside OmniScope invariants via §12 packet gates
 | RefundRhino | Unit-price comparisons | link-out | Shopping utility; no spine fit |
 | PantryPanda | Stock/use-by tracking | link-out | Household inventory domain |
 | SpoonSpool | Ingredient-driven recipes | link-out | Recipe content/rights external |
-| ProjectPopQuiz | Exam-objective quizzes | absorbed (Phase 1, pattern; packet P4 closed 2026-12-31) | Quiz mechanics reuse for French/practice checks |
+| ProjectPopQuiz | Exam-objective quizzes | absorbed (Phase 1, pattern; packet P4 closed 2026-12-31) | Exam-quiz mechanics absorbed into the separate Private session quiz panel (src/domain/exam-quiz.mjs, prepareQuiz/gradeQuiz); applied to French SLE track as original MCQ choices with model reveal and self-check verdict in sle-practice.mjs, NOT to the H9 twelve-lesson reveal/self-rate flow (finishLesson uses recordPracticeAction); wider ProjectPopQuiz exam content/timed-exam parity NOT_RUN |
 | RatioRodeo | Worked accounting steps | link-out | Curriculum content domain |
 | TrialTrek | Concepts + checks | absorbed (Phase 1, packet P5 closed 2026-12-31) | Learn-adjacent; checks pattern fits practice spine |
 | DebtDial | Valuation models | reject | Financial-model liability; professional tool |
@@ -72,7 +72,7 @@ Dispositions: `absorb` = build inside OmniScope invariants via §12 packet gates
 | MendMentor | Trade-study drills | link-out | Professional workflow tool |
 | DiagramDuel | Systems labs | link-out | Curriculum labs |
 | PlaylistProf | Learning shelf/spaced review | absorbed (Phase 1, pattern; packet P6 closed 2026-12-31) | Review mechanics adjacent to practice scheduling |
-| DrillDingo | French recall practice | absorbed | Is OmniScope private practice (R06) |
+| DrillDingo | French recall practice | absorbed | Scope note — partial pattern-only overlap, not full DrillDingo product parity: H9 R06 practice card is self-rated FR→EN reveal only; separate Private SLE track adds original MCQ/cloze/error-ID items with self-checked model reveal. DrillDingo miss-weighted/typing-countdown/own-pair engine is not applied to H9 French lessons (disposition cell retained for historical roadmap status; wider behavioural parity NOT_RUN) |
 | PageParrot | Reading practice | absorbed (Phase 1, packet P7 closed 2026-12-31) | Private practice variant, no microphone (pilot rule) |
 | TrimTuck | Local text conversion | absorbed (Phase 2, packet P8 closed 2026-12-31) | Local-only transform fits Tools phase |
 | IntelInsight | Provenance inspection | absorbed (Phase 1, packet P1 closed 2026-12-31) | Source/citation inspector extends evidence spine |
@@ -97,7 +97,7 @@ Dispositions: `absorb` = build inside OmniScope invariants via §12 packet gates
 | ClueCaboodle | Story/campaign aids | link-out | Creative-writing content domain |
 | YarnYeti | Branching/pass-along stories | link-out | Social pass-along needs sharing channel |
 | RetroReindeer | Ambient sound controls | link-out | Live audio content external |
-| Moved apps (StepSleuth, WidgetWhisperer, BatteryBingo, TowerTinkerer, LevelLore, FixtureFortune, Anatomy Armadillo, MindMoose, GenreGenie, BonjourBureaucrat, FizzFerret, SlySolve, TranscriptTidy, DitherDodo) | Library-bound reference/quiz jobs | link-out (group) | Reference holdings stay on the shelf; pattern-only carve-outs (not content absorbs): TranscriptTidy text-tool pattern may be absorbed Phase 2 with TrimTuck; BonjourBureaucrat French-exam pattern informs practice only |
+| Moved apps (StepSleuth, WidgetWhisperer, BatteryBingo, TowerTinkerer, LevelLore, FixtureFortune, Anatomy Armadillo, MindMoose, GenreGenie, BonjourBureaucrat, FizzFerret, SlySolve, TranscriptTidy, DitherDodo) | Library-bound reference/quiz jobs | link-out (group) | Reference holdings stay on the shelf; pattern-only carve-outs (not content absorbs): TranscriptTidy text-tool pattern may be absorbed Phase 2 with TrimTuck. BonjourBureaucrat: source-verified pre-retirement blob 4d2c9971 was a travel phrases/emergency-numbers/menu-allergy pocket card (retired before pin bda00437, absent from tree), not a French exam trainer; RC5 :102 maps route to Library with PSC/TV5MONDE external reference target. Alpha disposition: SLE-pattern practice track + non-interactive French-exam citation text (#french-ref-citations in Private, where auditPrivateDocumentHtml bans anchor elements, and non-interactive view-sources citations on Public) — clickable link-out UI NOT_RUN in alpha |
 | Library guides (13), device quizzes (9), tables (4), recipes (2), notes (2) | Reference shelf content | link-out (group) | Content holdings with own rights; pattern-only carve-out: quiz mechanics absorbable Phase 1 (see ProjectPopQuiz), content itself stays external |
 | Library bookmarklets (5) + userscripts (2) | Injected page scripts | reject | Script injection into other origins violates private-mode rules |
 | Hub extras: Holiday Hopper / Alarm Albatross | Native calendar/alarm | link-out | OS-native handoffs outside the app |

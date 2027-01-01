@@ -151,7 +151,7 @@ export function buildDualOriginRelease({ isLive = false, distDir = resolve(ROOT,
     'utf8',
   );
   cpSync(resolve(ROOT, 'node_modules/lucide-static/LICENSE'), resolve(privOut, 'vendor/lucide-static.LICENSE.txt'));
-  for (const f of ['practice.mjs', 'lessons.mjs', 'crypto-backup.mjs']) {
+  for (const f of ['practice.mjs', 'lessons.mjs', 'crypto-backup.mjs', 'practice-strings.mjs']) {
     cpSync(resolve(ROOT, 'src/private', f), resolve(privOut, 'lib', f));
   }
   cpSync(resolve(ROOT, 'src/client/storage.mjs'), resolve(privOut, 'lib/storage.mjs'));

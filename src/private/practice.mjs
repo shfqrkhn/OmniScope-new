@@ -176,3 +176,156 @@ export function sanitizeStoredPrivateState(value) {
 
   return { preferences, practice, offerPauseChoice: false, sessionUndo: null };
 }
+
+function snapshotLogical(state) {
+  return {
+    preferences: { ...state.preferences },
+    practice: state.practice.map((r) => ({ ...r })),
+    offerPauseChoice: Boolean(state.offerPauseChoice),
+  };
+}
+
+/**
+ * R07 edit learned preference: update rating for an existing practice entry without touching its
+ * timestamp or storing any text. Returns input state unchanged if lessonId is not in learned history.
+ */
+export function updatePracticeRating(state, lessonId, rating) {
+  const idx = state.practice.findIndex((r) => r.lessonId === lessonId);
+  if (idx < 0) return state;
+  const nextPractice = state.practice.map((r, i) =>
+    i === idx ? { lessonId: r.lessonId, last: r.last, rating: rating === 'ready' ? 'ready' : 'repeat' } : { ...r },
+  );
+  return {
+    preferences: { ...state.preferences },
+    practice: nextPractice,
+    offerPauseChoice: Boolean(state.offerPauseChoice),
+    sessionUndo: snapshotLogical(state),
+  };
+}
+
+/**
+ * R07 edit learned preference: remove one learned entry from history (and lessonId pointer if it
+ * pointed to that entry); keeps savedAreaId. Returns input state unchanged if not found.
+ */
+export function removePracticeEntry(state, lessonId) {
+  const exists = state.practice.some((r) => r.lessonId === lessonId);
+  if (!exists) return state;
+  const prefs = { ...state.preferences };
+  if (prefs.lessonId === lessonId) delete prefs.lessonId;
+  return {
+    preferences: prefs,
+    practice: state.practice.filter((r) => r.lessonId !== lessonId).map((r) => ({ ...r })),
+    offerPauseChoice: Boolean(state.offerPauseChoice),
+    sessionUndo: snapshotLogical(state),
+  };
+}
+
+/**
+ * R07 reset completely: learned preferences and adaptation reset to off default (clears learned
+ * history, skips, paused, lessonId and offerPauseChoice; sets adaptation=false). Keeps explicit
+ * savedAreaId (place selection is not French adaptation). Snapshot saved so Undo restores.
+ */
+export function resetLearnedPreferences(state) {
+  const prefs = { schema: 1, adaptation: false, paused: false, skips: 0 };
+  if (state.preferences.savedAreaId) prefs.savedAreaId = state.preferences.savedAreaId;
+  return {
+    preferences: prefs,
+    practice: [],
+    offerPauseChoice: false,
+    sessionUndo: snapshotLogical(state),
+  };
+}
+
+/**
+ * R07 long-absence one restart, zero debt: resets skip counter, paused flag, lessonId pointer and
+ * pending offer pause; preserves explicit adaptation choice and learned history rows. Caller keeps a
+ * session-only acknowledgement flag so the banner shows once and does not nag (session-only memory).
+ */
+export function longAbsenceRestart(state) {
+  const prefs = { ...state.preferences, paused: false, skips: 0 };
+  delete prefs.lessonId;
+  return {
+    preferences: prefs,
+    practice: state.practice.map((r) => ({ ...r })),
+    offerPauseChoice: false,
+    sessionUndo: snapshotLogical(state),
+  };
+}
+
+/**
+ * RC5 §5 offer-level French offer pause state (separate from adaptation-gated in-card skip counter in
+ * recordPracticeAction so pre-existing pause pins remain untouched). Pure in-memory state machine:
+ * consent required; only French offer skips counted; two skips queue ONE choice for the next voluntary
+ * visit (never popped mid-visit on skip); dismiss never re-nags until a fresh two-skip round.
+ */
+export function createFrenchOfferState() {
+  return {
+    consent: false,
+    skips: 0,
+    pendingPauseAtNextVisit: false,
+    pauseChoiceVisible: false,
+    choiceShownThisRound: false,
+    offersPaused: false,
+  };
+}
+
+export function reduceFrenchOfferState(state, action) {
+  const base = state && typeof state === 'object' ? state : createFrenchOfferState();
+  const next = { ...base };
+  if (!action || typeof action.type !== 'string') return next;
+  switch (action.type) {
+    case 'consent': {
+      next.consent = Boolean(action.granted);
+      if (!next.consent) {
+        next.skips = 0;
+        next.pendingPauseAtNextVisit = false;
+        next.pauseChoiceVisible = false;
+        next.choiceShownThisRound = false;
+      }
+      return next;
+    }
+    case 'skip-offer': {
+      if (!next.consent || action.activity !== 'french' || next.offersPaused) return next;
+      next.skips = Math.min(2, next.skips + 1);
+      if (next.skips >= 2 && !next.choiceShownThisRound) next.pendingPauseAtNextVisit = true;
+      return next;
+    }
+    case 'visit': {
+      if (next.pendingPauseAtNextVisit && !next.pauseChoiceVisible && !next.choiceShownThisRound) {
+        next.pendingPauseAtNextVisit = false;
+        next.pauseChoiceVisible = true;
+        next.choiceShownThisRound = true;
+      }
+      return next;
+    }
+    case 'offer-pause-choice': {
+      next.pauseChoiceVisible = false;
+      next.pendingPauseAtNextVisit = false;
+      if (action.pause === true) {
+        next.offersPaused = true;
+      } else {
+        next.skips = 0;
+        next.choiceShownThisRound = false;
+      }
+      return next;
+    }
+    case 'resume-offers': {
+      next.offersPaused = false;
+      next.skips = 0;
+      next.pendingPauseAtNextVisit = false;
+      next.pauseChoiceVisible = false;
+      next.choiceShownThisRound = false;
+      return next;
+    }
+    case 'done':
+    case 'stop': {
+      next.skips = 0;
+      next.pendingPauseAtNextVisit = false;
+      next.pauseChoiceVisible = false;
+      next.choiceShownThisRound = false;
+      return next;
+    }
+    default:
+      return next;
+  }
+}

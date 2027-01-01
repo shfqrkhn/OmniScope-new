@@ -25,14 +25,21 @@ import { commitStagedRestore, encryptPrivateExport, stageEncryptedRestore } from
 import { BUNDLED_LESSONS } from '/lib/lessons.mjs';
 import {
   checkLongAbsence,
+  createFrenchOfferState,
   createPrivateState,
   erasePrivateData,
+  longAbsenceRestart,
   practiceCompletionInPool,
   recordPracticeAction,
+  reduceFrenchOfferState,
+  removePracticeEntry,
+  resetLearnedPreferences,
   sanitizeStoredPrivateState,
   toggleAdaptation,
   undoLastSessionAction,
+  updatePracticeRating,
 } from '/lib/practice.mjs';
+import { PRACTICE_EN_STRINGS, SLE_EN_STRINGS, SLE_FR_STRINGS } from '/lib/practice-strings.mjs';
 import {
   createSleSession,
   reduceSleSession,
@@ -109,6 +116,42 @@ function invalidateRestore() {
   els.restorePreview.hidden = true;
   els.restorePreviewText.textContent = '';
   els.restoreNotices.textContent = '';
+}
+
+/**
+ * Bounded file-byte reader for file uploads. WebKit's file-upload backing bridge can intermittently
+ * reject one read method (text / arrayBuffer / FileReader) on a valid File; methods fail independently,
+ * so a short fallback chain recovers the exact same bytes without weakening downstream validation.
+ * Fails closed (throws last error) after 3 attempts per method; crypto/schema checks verify bytes after.
+ * @param {File} file
+ * @returns {Promise<string>}
+ */
+async function readFileTextResilient(file) {
+  let lastErr = null;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      return await file.text();
+    } catch (e) {
+      lastErr = e;
+    }
+    try {
+      const buf = await file.arrayBuffer();
+      return new TextDecoder('utf-8').decode(buf);
+    } catch (e) {
+      lastErr = e;
+    }
+    try {
+      return await new Promise((resolve, reject) => {
+        const r = new FileReader();
+        r.onload = () => resolve(typeof r.result === 'string' ? r.result : '');
+        r.onerror = () => reject(r.error || new Error('FileReader failed'));
+        r.readAsText(file);
+      });
+    } catch (e) {
+      lastErr = e;
+    }
+  }
+  throw lastErr instanceof Error ? lastErr : new Error('Backup file could not be read');
 }
 
 const UTC_SEC_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
@@ -240,6 +283,9 @@ function loadInitialPersisted() {
 }
 
 let state = loadInitialPersisted();
+let frenchOfferState = createFrenchOfferState();
+let longAbsenceAcknowledged = false;
+let activeTab = 'practice';
 const atomicStore = createAtomicStore({
   preferences: state.preferences,
   practice: state.practice,
@@ -297,6 +343,15 @@ const els = {
   chkAdaptation: /** @type {HTMLInputElement} */ (document.getElementById('chk-adaptation')),
   practiceSummary: document.getElementById('practice-summary'),
   practiceHistory: document.getElementById('practice-history'),
+  resetLearnedBtn: /** @type {HTMLButtonElement} */ (document.getElementById('btn-reset-learned')),
+  absenceRestartBtn: /** @type {HTMLButtonElement} */ (document.getElementById('btn-absence-restart')),
+  chkOfferSkipConsent: /** @type {HTMLInputElement} */ (document.getElementById('chk-offer-skip-consent')),
+  skipFrenchOfferBtn: /** @type {HTMLButtonElement} */ (document.getElementById('btn-skip-french-offer')),
+  resumeFrenchOffersBtn: /** @type {HTMLButtonElement} */ (document.getElementById('btn-french-offers-resume')),
+  frenchOfferPauseBanner: document.getElementById('french-offer-pause-banner'),
+  btnFrenchOfferPauseYes: /** @type {HTMLButtonElement} */ (document.getElementById('btn-french-offer-pause-yes')),
+  btnFrenchOfferPauseNo: /** @type {HTMLButtonElement} */ (document.getElementById('btn-french-offer-pause-no')),
+  frenchOfferStatus: document.getElementById('french-offer-status'),
   savedAreaSelect: /** @type {HTMLSelectElement} */ (document.getElementById('saved-area-select')),
   savedAreaStatus: document.getElementById('saved-area-status'),
   snapshotFile: /** @type {HTMLInputElement} */ (document.getElementById('snapshot-file')),
@@ -428,7 +483,7 @@ function renderLessons() {
   const active = pool.find((l) => l.id === els.lessonSelect.value) || pool[0];
   els.lessonPrompt.textContent = active.prompt;
   els.lessonMeta.textContent = `Level: ${active.level} · ${active.credit}`;
-  els.modelBox.textContent = `Model answer: ${active.model}`;
+  els.modelBox.textContent = PRACTICE_EN_STRINGS.modelAnswerPrefix + active.model;
   els.modelBox.hidden = true;
 }
 
@@ -456,14 +511,42 @@ const areaName = (id) =>
 function renderPracticeHistory() {
   if (!els.practiceHistory) return;
   if (!state.practice.length) {
-    els.practiceHistory.replaceChildren(textEl('p', 'No completed lessons recorded yet.', 'meta'));
+    els.practiceHistory.replaceChildren(textEl('p', PRACTICE_EN_STRINGS.settings.noLearnedRows, 'meta'));
     return;
   }
   const ul = document.createElement('ul');
   for (const row of [...state.practice].reverse()) {
-    ul.appendChild(textEl('li', `${lessonName(row.lessonId)} — ${row.rating} (${when(row.last)})`, 'meta'));
+    const li = document.createElement('li');
+    li.className = 'practice-history-row meta';
+    const name = lessonName(row.lessonId);
+    li.appendChild(textEl('span', `${name} — ${row.rating} (${when(row.last)})`, 'practice-history-label'));
+
+    const actions = document.createElement('span');
+    actions.className = 'practice-history-actions';
+    const editBtn = document.createElement('button');
+    editBtn.type = 'button';
+    editBtn.dataset.practiceEdit = row.lessonId;
+    editBtn.setAttribute('aria-label', PRACTICE_EN_STRINGS.settings.learnedEntryEditLabel(`${name} (${row.lessonId})`));
+    editBtn.textContent = PRACTICE_EN_STRINGS.settings.editButtonText;
+    const removeBtn = document.createElement('button');
+    removeBtn.type = 'button';
+    removeBtn.dataset.practiceRemove = row.lessonId;
+    removeBtn.setAttribute(
+      'aria-label',
+      PRACTICE_EN_STRINGS.settings.learnedEntryRemoveLabel(`${name} (${row.lessonId})`),
+    );
+    removeBtn.textContent = PRACTICE_EN_STRINGS.settings.removeButtonText;
+    actions.replaceChildren(editBtn, removeBtn);
+    li.appendChild(actions);
+    ul.appendChild(li);
   }
   els.practiceHistory.replaceChildren(ul);
+}
+
+function renderFrenchOfferUi() {
+  els.chkOfferSkipConsent.checked = Boolean(frenchOfferState.consent);
+  els.frenchOfferPauseBanner.hidden = !frenchOfferState.pauseChoiceVisible;
+  els.resumeFrenchOffersBtn.hidden = !frenchOfferState.offersPaused;
 }
 
 function renderPrivatePlace() {
@@ -527,10 +610,17 @@ function renderAll() {
   els.undoBtn.disabled = !state.sessionUndo;
   els.chkAdaptation.checked = Boolean(state.preferences.adaptation);
   els.pauseBanner.hidden = !state.offerPauseChoice;
-  els.absenceBanner.hidden = !checkLongAbsence(state, nowUtcSec());
+  els.absenceBanner.hidden = longAbsenceAcknowledged || !checkLongAbsence(state, nowUtcSec());
   const comp = practiceCompletionInPool(state.practice, lessons);
   const poolNote = comp.done === comp.totalRecords ? '' : ' (in current lesson set)';
-  els.practiceSummary.textContent = `Completed lessons: ${comp.done}/${comp.total}${poolNote} · Adaptation: ${state.preferences.adaptation ? 'ON' : 'OFF'} · Paused: ${state.preferences.paused ? 'Yes' : 'No'}`;
+  els.practiceSummary.textContent = PRACTICE_EN_STRINGS.practiceSummary(
+    comp.done,
+    comp.total,
+    poolNote,
+    state.preferences.adaptation,
+    state.preferences.paused,
+  );
+  renderFrenchOfferUi();
   renderLessons();
   renderPracticeHistory();
   renderPrivatePlace();
@@ -547,7 +637,8 @@ els.skipBtn.addEventListener('click', () => {
 
 document.querySelectorAll('[data-tab]').forEach((btn) => {
   btn.addEventListener('click', () => {
-    const tab = btn.getAttribute('data-tab');
+    const tab = btn.getAttribute('data-tab') || 'practice';
+    const previousTab = activeTab;
     const applyTab = () => {
       document.querySelectorAll('[data-tab]').forEach((b) => {
         b.setAttribute('aria-pressed', String(b === btn));
@@ -561,6 +652,11 @@ document.querySelectorAll('[data-tab]').forEach((btn) => {
       const headingBounds = heading?.getBoundingClientRect();
       if (headingBounds && (headingBounds.top < 0 || headingBounds.bottom > visibleBottom)) {
         heading.scrollIntoView({ block: 'start' });
+      }
+      activeTab = tab;
+      if (tab === 'practice' && previousTab !== 'practice') {
+        frenchOfferState = reduceFrenchOfferState(frenchOfferState, { type: 'visit' });
+        renderFrenchOfferUi();
       }
     };
     const reduceMotion = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -585,7 +681,7 @@ function finishLesson(rating) {
   syncLatestFromStorage();
   state = recordPracticeAction(state, { type: 'done', lessonId, rating, nowIso: nowUtcSec() });
   if (persistState()) {
-    setStatus(`Self-rating (${rating}) recorded for ${lessonName(lessonId)}. Draft cleared.${sessionNote}`);
+    setStatus(PRACTICE_EN_STRINGS.finishLessonStatus(rating, lessonName(lessonId), sessionNote));
   }
   renderAll();
 }
@@ -598,7 +694,7 @@ document.getElementById('btn-skip-lesson').addEventListener('click', () => {
   syncLatestFromStorage();
   state = recordPracticeAction(state, { type: 'skip', lessonId: els.lessonSelect.value });
   if (persistState()) {
-    setStatus('Lesson skipped.');
+    setStatus(PRACTICE_EN_STRINGS.skipLessonStatus);
   }
   renderAll();
 });
@@ -607,7 +703,7 @@ document.getElementById('btn-pause-yes').addEventListener('click', () => {
   syncLatestFromStorage();
   state = recordPracticeAction(state, { type: 'pause' });
   if (persistState()) {
-    setStatus(`Practice prompts paused.${sessionNote}`);
+    setStatus(PRACTICE_EN_STRINGS.pausePromptsStatus(sessionNote));
   }
   renderAll();
 });
@@ -623,18 +719,114 @@ els.chkAdaptation.addEventListener('change', () => {
   syncLatestFromStorage();
   state = toggleAdaptation(state, enabled);
   if (persistState()) {
-    setStatus(
-      `${enabled ? 'Local adaptation enabled.' : 'Local adaptation disabled and skip counter reset.'}${sessionNote}`,
-    );
+    setStatus(PRACTICE_EN_STRINGS.adaptationStatus(enabled, sessionNote));
   }
   renderAll();
+});
+
+els.practiceHistory.addEventListener('click', (e) => {
+  const btn = e.target instanceof Element ? e.target.closest('button') : null;
+  if (!btn) return;
+  const editId = btn.getAttribute('data-practice-edit');
+  const removeId = btn.getAttribute('data-practice-remove');
+  if (editId) {
+    const cur = state.practice.find((r) => r.lessonId === editId);
+    if (!cur) return;
+    const nextRating = cur.rating === 'ready' ? 'repeat' : 'ready';
+    syncLatestFromStorage();
+    state = updatePracticeRating(state, editId, nextRating);
+    persistState();
+    renderAll();
+    setStatus(`${PRACTICE_EN_STRINGS.settings.statusEdited}${sessionNote}`);
+    focusSleEl(`#practice-history button[data-practice-edit="${editId}"]`);
+  } else if (removeId) {
+    syncLatestFromStorage();
+    state = removePracticeEntry(state, removeId);
+    persistState();
+    renderAll();
+    setStatus(`${PRACTICE_EN_STRINGS.settings.statusRemoved}${sessionNote}`);
+    // Row was removed; focus the first remaining row control, or reset-learned when list is now empty:
+    const nextBtn = document.querySelector('#practice-history button[data-practice-edit]');
+    const target = nextBtn instanceof HTMLElement ? nextBtn : els.resetLearnedBtn;
+    target.focus({ preventScroll: true });
+  }
+});
+
+els.resetLearnedBtn.addEventListener('click', () => {
+  syncLatestFromStorage();
+  state = resetLearnedPreferences(state);
+  frenchOfferState = reduceFrenchOfferState(frenchOfferState, { type: 'done' });
+  persistState();
+  renderAll();
+  setStatus(`${PRACTICE_EN_STRINGS.settings.statusReset}${sessionNote}`);
+  els.resetLearnedBtn.focus({ preventScroll: true });
+});
+
+els.absenceRestartBtn.addEventListener('click', () => {
+  syncLatestFromStorage();
+  state = longAbsenceRestart(state);
+  frenchOfferState = reduceFrenchOfferState(frenchOfferState, { type: 'stop' });
+  longAbsenceAcknowledged = true;
+  els.draftInput.value = '';
+  persistState();
+  renderAll();
+  setStatus(`${PRACTICE_EN_STRINGS.settings.statusAbsenceRestart}${sessionNote}`);
+  els.lessonSelect.focus({ preventScroll: true });
+});
+
+els.chkOfferSkipConsent.addEventListener('change', () => {
+  frenchOfferState = reduceFrenchOfferState(frenchOfferState, {
+    type: 'consent',
+    granted: els.chkOfferSkipConsent.checked,
+  });
+  renderFrenchOfferUi();
+  els.frenchOfferStatus.textContent = frenchOfferState.consent
+    ? PRACTICE_EN_STRINGS.offerPause.statusConsentOn
+    : PRACTICE_EN_STRINGS.offerPause.statusConsentOff;
+});
+
+els.skipFrenchOfferBtn.addEventListener('click', () => {
+  const wasConsent = frenchOfferState.consent;
+  const wasPaused = frenchOfferState.offersPaused;
+  frenchOfferState = reduceFrenchOfferState(frenchOfferState, { type: 'skip-offer', activity: 'french' });
+  renderFrenchOfferUi();
+  const msg = !wasConsent
+    ? PRACTICE_EN_STRINGS.offerPause.statusNoConsent
+    : wasPaused
+      ? PRACTICE_EN_STRINGS.offerPause.statusPausedNoCount
+      : frenchOfferState.pendingPauseAtNextVisit
+        ? PRACTICE_EN_STRINGS.offerPause.statusPendingVisit
+        : PRACTICE_EN_STRINGS.offerPause.statusFirstSkip;
+  els.frenchOfferStatus.textContent = msg;
+  els.skipFrenchOfferBtn.focus({ preventScroll: true });
+});
+
+els.btnFrenchOfferPauseYes.addEventListener('click', () => {
+  frenchOfferState = reduceFrenchOfferState(frenchOfferState, { type: 'offer-pause-choice', pause: true });
+  renderFrenchOfferUi();
+  els.frenchOfferStatus.textContent = PRACTICE_EN_STRINGS.offerPause.statusPausedDone;
+  els.resumeFrenchOffersBtn.focus({ preventScroll: true });
+});
+
+els.btnFrenchOfferPauseNo.addEventListener('click', () => {
+  frenchOfferState = reduceFrenchOfferState(frenchOfferState, { type: 'offer-pause-choice', pause: false });
+  renderFrenchOfferUi();
+  els.frenchOfferStatus.textContent = PRACTICE_EN_STRINGS.offerPause.statusDismissed;
+  els.skipFrenchOfferBtn.focus({ preventScroll: true });
+});
+
+els.resumeFrenchOffersBtn.addEventListener('click', () => {
+  frenchOfferState = reduceFrenchOfferState(frenchOfferState, { type: 'resume-offers' });
+  renderFrenchOfferUi();
+  els.frenchOfferStatus.textContent = PRACTICE_EN_STRINGS.offerPause.statusResumed;
+  els.skipFrenchOfferBtn.focus({ preventScroll: true });
 });
 
 els.undoBtn.addEventListener('click', () => {
   syncLatestFromStorage();
   state = undoLastSessionAction(state);
   if (persistState()) {
-    setStatus('Reverted last session action.');
+    setStatus(PRACTICE_EN_STRINGS.undoStatus);
   }
   renderAll();
 });
@@ -768,6 +960,8 @@ const eraseChannel = typeof BroadcastChannel === 'function' ? new BroadcastChann
 // fallback must both drop in-memory state, not only transient inputs.
 function applyRemoteErase() {
   clearTransientInputs();
+  frenchOfferState = createFrenchOfferState();
+  longAbsenceAcknowledged = false;
   state = loadInitialPersisted();
   atomicStore.replaceAtomic({ preferences: state.preferences, practice: state.practice });
   renderAll();
@@ -780,6 +974,8 @@ globalThis.addEventListener('pagehide', clearTransientInputs);
 
 document.getElementById('btn-erase').addEventListener('click', () => {
   clearTransientInputs();
+  frenchOfferState = createFrenchOfferState();
+  longAbsenceAcknowledged = false;
   state = erasePrivateData();
   let removed = true;
   if (!PERSIST_PRIVATE) {
@@ -814,6 +1010,7 @@ document.getElementById('btn-erase').addEventListener('click', () => {
     );
   }
   renderAll();
+  els.frenchOfferStatus.textContent = '';
 });
 
 els.savedAreaSelect.addEventListener('change', () => {
@@ -1699,7 +1896,7 @@ els.snapshotFile.addEventListener('change', async () => {
   const file = els.snapshotFile.files?.[0];
   if (!file) return;
   try {
-    const raw = await file.text();
+    const raw = await readFileTextResilient(file);
     const parsed = parseStrictJson(raw, 640_000);
     if (!parsed.ok) throw new Error(parsed.error);
     const { authorityRaw, manifestRaw, bundleRaw } = parsed.value;
@@ -1902,7 +2099,7 @@ document.getElementById('btn-stage-restore').addEventListener('click', async () 
     return;
   }
   try {
-    const raw = await file.text();
+    const raw = await readFileTextResilient(file);
     if (version !== restoreVersion) return;
     const validAreas = new Set([...els.savedAreaSelect.options].map((o) => o.value).filter(Boolean));
     const validLessons = new Set(lessons.map((l) => l.id));
@@ -1969,12 +2166,7 @@ renderAll();
 
 // Separate SLE practice track controller (DOM-only APIs: Trusted Types clean, zero innerHTML).
 let sleTrackSession = createSleSession();
-const sleLevelOptions = [
-  { id: 'all', label: 'All practice levels' },
-  { id: 'C', label: 'C target' },
-  { id: 'B', label: 'B bridge' },
-  { id: 'A', label: 'A foundation' },
-];
+const sleLevelOptions = SLE_EN_STRINGS.levelLabels;
 const sleText = (id) => /** @type {HTMLElement} */ (document.getElementById(id));
 const sleDraftInput = () => /** @type {HTMLTextAreaElement} */ (document.getElementById('sle-track-draft'));
 
@@ -1989,7 +2181,7 @@ function resetSleTrackSession() {
 // DOM-node instruction renderer (Trusted Types clean, zero innerHTML) with lang="fr" span on official French option.
 function setSleInstruction(text) {
   const el = sleText('sle-track-instruction');
-  const needle = 'Aucun des choix offerts';
+  const needle = SLE_FR_STRINGS.aucunDesChoixOfferts;
   const idx = text.indexOf(needle);
   if (idx === -1) {
     el.textContent = text;
@@ -2053,10 +2245,8 @@ function renderSleTrack() {
   const resumeBtn = sleText('btn-sle-track-resume');
 
   if (s.ended) {
-    sleText('sle-track-meta').textContent = 'Session paused · offline';
-    setSleInstruction(
-      'Session ended — no draft was saved. Press Resume to continue from this point, or choose a filter above.',
-    );
+    sleText('sle-track-meta').textContent = SLE_EN_STRINGS.meta.pausedOffline;
+    setSleInstruction(SLE_EN_STRINGS.endedInstruction);
     ctxEl.textContent = '';
     ctxEl.hidden = true;
     promptEl.textContent = '';
@@ -2077,9 +2267,9 @@ function renderSleTrack() {
   resumeBtn.hidden = true;
   rateRow.hidden = false;
   if (!item) {
-    sleText('sle-track-meta').textContent = '0 items';
+    sleText('sle-track-meta').textContent = SLE_EN_STRINGS.meta.emptyItems;
     promptEl.textContent = '';
-    setSleInstruction('No items for this filter.');
+    setSleInstruction(SLE_EN_STRINGS.emptyInstruction);
     ctxEl.textContent = '';
     ctxEl.hidden = true;
     optsBox.replaceChildren();
@@ -2094,9 +2284,12 @@ function renderSleTrack() {
     return;
   }
 
-  sleText('sle-track-meta').textContent =
-    `${s.pos + 1} / ${deck.length} · Practice level ${item.level}` +
-    `${item.level === 'C' ? ' (SLE C target)' : item.level === 'B' ? ' (B bridge)' : ' (foundation)'} · ${sleTrackKindLabel(item)}`;
+  sleText('sle-track-meta').textContent = SLE_EN_STRINGS.meta.line(
+    s.pos + 1,
+    deck.length,
+    item.level,
+    sleTrackKindLabel(item),
+  );
   setSleInstruction(sleInstructionFor(item));
   ctxEl.textContent = item.context || '';
   ctxEl.hidden = !item.context;
@@ -2128,9 +2321,14 @@ function renderSleTrack() {
   } else {
     const res = sleTrackEvaluate(item, s.choice);
     if (item.strand === 'oral') {
-      verdictEl.textContent = 'Self-check your spoken answer — no official score is computed.';
+      verdictEl.textContent = SLE_EN_STRINGS.verdicts.oralSelfCheck;
     } else {
-      verdictEl.textContent = s.choice === null ? 'No option chosen.' : res.correct ? 'Correct.' : 'Incorrect.';
+      verdictEl.textContent =
+        s.choice === null
+          ? SLE_EN_STRINGS.verdicts.noneChosen
+          : res.correct
+            ? SLE_EN_STRINGS.verdicts.correct
+            : SLE_EN_STRINGS.verdicts.incorrect;
     }
     ansBox.textContent = res.model;
     ansBox.setAttribute('lang', 'fr');
@@ -2145,7 +2343,7 @@ sleText('sle-track-strands').addEventListener('click', (e) => {
   if (!b) return;
   const strandVal = b.getAttribute('data-sle-strand') || 'parcours';
   dispatchSleTrack({ type: 'strand', strand: strandVal }, true);
-  sleText('sle-track-status').textContent = 'Skill area changed — progress is session-only and non-official.';
+  sleText('sle-track-status').textContent = SLE_EN_STRINGS.statuses.strandChanged;
   focusSleEl(`#sle-track-strands button[data-sle-strand="${strandVal}"]`);
 });
 sleText('sle-track-levels').addEventListener('click', (e) => {
@@ -2153,7 +2351,7 @@ sleText('sle-track-levels').addEventListener('click', (e) => {
   if (!b) return;
   const levelVal = b.getAttribute('data-sle-level') || 'all';
   dispatchSleTrack({ type: 'level', level: levelVal }, true);
-  sleText('sle-track-status').textContent = 'Practice level filter changed — non-official labels.';
+  sleText('sle-track-status').textContent = SLE_EN_STRINGS.statuses.levelChanged;
   focusSleEl(`#sle-track-levels button[data-sle-level="${levelVal}"]`);
 });
 sleText('sle-track-options').addEventListener('click', (e) => {
@@ -2161,43 +2359,43 @@ sleText('sle-track-options').addEventListener('click', (e) => {
   if (!b || sleTrackSession.ended || sleTrackSession.revealed) return;
   const idxVal = b.getAttribute('data-sle-index') || '0';
   dispatchSleTrack({ type: 'choose', index: Number(idxVal) }, false);
-  sleText('sle-track-status').textContent = 'Option selected — reveal the model answer to compare.';
+  sleText('sle-track-status').textContent = SLE_EN_STRINGS.statuses.optionSelected;
   focusSleEl(`#sle-track-options button[data-sle-index="${idxVal}"]`);
 });
 sleText('btn-sle-track-reveal').addEventListener('click', () => {
   if (sleTrackSession.ended) {
-    sleText('sle-track-status').textContent = 'Session ended — press Resume to continue.';
+    sleText('sle-track-status').textContent = SLE_EN_STRINGS.statuses.sessionEndedResumeHint;
     return;
   }
   dispatchSleTrack({ type: 'reveal' }, false);
-  sleText('sle-track-status').textContent = 'Model answer shown — non-official practice feedback.';
+  sleText('sle-track-status').textContent = SLE_EN_STRINGS.statuses.revealed;
 });
 sleText('btn-sle-track-skip').addEventListener('click', () => {
   if (sleTrackSession.ended) {
-    sleText('sle-track-status').textContent = 'Session ended — press Resume to continue.';
+    sleText('sle-track-status').textContent = SLE_EN_STRINGS.statuses.sessionEndedResumeHint;
     return;
   }
   dispatchSleTrack({ type: 'skip' }, true);
-  sleText('sle-track-status').textContent = 'Skipped (neutral — no rating, not a miss) — non-official practice.';
+  sleText('sle-track-status').textContent = SLE_EN_STRINGS.statuses.skippedNeutral;
 });
 sleText('btn-sle-track-repeat').addEventListener('click', () => {
   dispatchSleTrack({ type: 'rate', rating: 'repeat' }, true);
-  sleText('sle-track-status').textContent = 'Self-rating noted for this session only (non-official, not saved).';
+  sleText('sle-track-status').textContent = SLE_EN_STRINGS.statuses.ratingNoted;
   focusSleEl('#sle-track-options button');
 });
 sleText('btn-sle-track-ready').addEventListener('click', () => {
   dispatchSleTrack({ type: 'rate', rating: 'ready' }, true);
-  sleText('sle-track-status').textContent = 'Self-rating noted for this session only (non-official, not saved).';
+  sleText('sle-track-status').textContent = SLE_EN_STRINGS.statuses.ratingNoted;
   focusSleEl('#sle-track-options button');
 });
 sleText('btn-sle-track-done').addEventListener('click', () => {
   dispatchSleTrack({ type: 'done' }, true);
-  sleText('sle-track-status').textContent = 'Session ended (Done) — draft cleared.';
+  sleText('sle-track-status').textContent = SLE_EN_STRINGS.statuses.doneEnded;
   focusSleEl('#btn-sle-track-resume');
 });
 sleText('btn-sle-track-resume').addEventListener('click', () => {
   dispatchSleTrack({ type: 'resume' }, false);
-  sleText('sle-track-status').textContent = 'Session resumed — non-official practice.';
+  sleText('sle-track-status').textContent = SLE_EN_STRINGS.statuses.resumed;
   focusSleEl('#sle-track-options button');
 });
 

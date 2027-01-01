@@ -248,6 +248,204 @@ try {
         document.documentElement.style.fontSize = '';
       });
       await layoutPage.close();
+
+      // GC-SLE 5.4 + 2.4 (OS half): R07 learned edit/remove/undo/reset, one-restart long absence and consent offer-pause UI.
+      const r07Page = await ctx.newPage();
+      r07Page.setDefaultTimeout(8000);
+      try {
+        await r07Page.goto(privateOrigin, { waitUntil: 'networkidle' });
+        assert.equal(await r07Page.isChecked('#chk-offer-skip-consent'), false, 'offer skip consent off by default');
+        assert.equal(await r07Page.locator('#french-offer-pause-banner').isHidden(), true);
+
+        // Complete two H9 lessons to create learned rows.
+        await r07Page.selectOption('#lesson-select', 'fr_01');
+        await r07Page.click('#btn-rate-ready');
+        await r07Page.selectOption('#lesson-select', 'fr_02');
+        await r07Page.click('#btn-rate-repeat');
+        assert.match(await r07Page.innerText('#practice-summary'), /2\/12/);
+        assert.equal(await r07Page.locator('#practice-history li').count(), 2);
+        const lesson2Text = () =>
+          r07Page.evaluate(
+            () =>
+              [...document.querySelectorAll('#practice-history li')]
+                .map((li) => li.textContent)
+                .find((t) => t.includes('Lesson 2 —')) || '',
+          );
+        assert.match(await lesson2Text(), /Lesson 2 — repeat/);
+
+        // Edit learned rating via row control -> repeat becomes ready; global Undo reverts.
+        await r07Page.locator('button[data-practice-edit="fr_02"]').click();
+        assert.match(await lesson2Text(), /Lesson 2 — ready/, 'learned rating edited in history row');
+        await r07Page.click('#btn-undo');
+        assert.match(await lesson2Text(), /Lesson 2 — repeat/, 'undo reverts learned rating edit');
+
+        // Remove learned entry -> row gone; Undo restores.
+        await r07Page.locator('button[data-practice-remove="fr_01"]').click();
+        assert.equal(
+          await r07Page.locator('#practice-history li').count(),
+          1,
+          'removed learned entry removed from list',
+        );
+        await r07Page.click('#btn-undo');
+        assert.equal(await r07Page.locator('#practice-history li').count(), 2, 'undo restores removed learned row');
+
+        // Dedicated reset-learned control resets adaptation off and learned history, keeping undo available.
+        await r07Page.check('#chk-adaptation');
+        await r07Page.click('#btn-reset-learned');
+        assert.equal(await r07Page.isChecked('#chk-adaptation'), false, 'reset-learned resets adaptation off');
+        assert.match(await r07Page.innerText('#practice-summary'), /0\/12/);
+        assert.match(await r07Page.innerText('#practice-summary'), /Adaptation: OFF/);
+        assert.match(await r07Page.innerText('#status-live'), /Learned preferences|reset/i);
+        await r07Page.click('#btn-undo');
+        assert.equal(
+          await r07Page.locator('#practice-history li').count(),
+          2,
+          'undo restores learned rows after reset',
+        );
+        assert.equal(await r07Page.isChecked('#chk-adaptation'), true, 'undo restores prior adaptation opt-in');
+        assert.equal(
+          await r07Page.evaluate(() => localStorage.getItem('omniscope_private_v1')),
+          null,
+          'R07 actions write no localStorage',
+        );
+
+        // Offer-pause consent rule: no count without consent -> 2 skips + consent on -> 2 skips -> banner hidden until next voluntary visit.
+        await r07Page.click('#btn-skip-french-offer');
+        assert.match(await r07Page.innerText('#french-offer-status'), /consent is off/i);
+        assert.equal(await r07Page.locator('#french-offer-pause-banner').isHidden(), true);
+        await r07Page.check('#chk-offer-skip-consent');
+        await r07Page.click('#btn-skip-french-offer');
+        await r07Page.click('#btn-skip-french-offer');
+        assert.equal(
+          await r07Page.locator('#french-offer-pause-banner').isHidden(),
+          true,
+          'no immediate pause popup after 2nd offer skip',
+        );
+        const offerStatusBeforeInCardSkip = await r07Page.innerText('#french-offer-status');
+        await r07Page.click('#btn-skip-lesson');
+        assert.equal(
+          await r07Page.innerText('#french-offer-status'),
+          offerStatusBeforeInCardSkip,
+          'in-card lesson skip is separate from offer skip',
+        );
+
+        // Voluntary visit: switch to Place tab then back to Practice tab.
+        await r07Page.click('[data-tab="place"]');
+        await r07Page.locator('#view-place').waitFor({ state: 'visible' });
+        await r07Page.click('[data-tab="practice"]');
+        await r07Page.locator('#french-offer-pause-banner').waitFor({ state: 'visible' });
+
+        // Pause acceptance + focus restoration to visible Resume offers button.
+        await r07Page.click('#btn-french-offer-pause-yes');
+        assert.equal(await r07Page.locator('#french-offer-pause-banner').isHidden(), true);
+        assert.equal(await r07Page.locator('#btn-french-offers-resume').isVisible(), true);
+        assert.equal(
+          await r07Page.evaluate(() => document.activeElement?.id),
+          'btn-french-offers-resume',
+          'focus moves to visible Resume French offers after pausing',
+        );
+        await r07Page.click('#btn-skip-french-offer');
+        assert.equal(await r07Page.locator('#french-offer-pause-banner').isHidden(), true, 'no choice while paused');
+        await r07Page.click('#btn-french-offers-resume');
+        assert.equal(await r07Page.locator('#btn-french-offers-resume').isHidden(), true);
+
+        // Dismiss path never nags without two fresh skips.
+        await r07Page.click('#btn-skip-french-offer');
+        await r07Page.click('#btn-skip-french-offer');
+        await r07Page.click('[data-tab="place"]');
+        await r07Page.locator('#view-place').waitFor({ state: 'visible' });
+        await r07Page.click('[data-tab="practice"]');
+        await r07Page.locator('#french-offer-pause-banner').waitFor({ state: 'visible' });
+        await r07Page.click('#btn-french-offer-pause-no');
+        await r07Page.locator('#french-offer-pause-banner').waitFor({ state: 'hidden' });
+        await r07Page.click('[data-tab="place"]');
+        await r07Page.locator('#view-place').waitFor({ state: 'visible' });
+        await r07Page.click('[data-tab="practice"]');
+        await r07Page.locator('#view-practice').waitFor({ state: 'visible' });
+        assert.equal(
+          await r07Page.locator('#french-offer-pause-banner').isHidden(),
+          true,
+          'dismissed choice does not nag',
+        );
+
+        // Erase clears offer consent/skip state too (R13 learned state).
+        await r07Page.click('#btn-erase');
+        assert.equal(await r07Page.isChecked('#chk-offer-skip-consent'), false, 'Erase resets offer consent');
+        assert.equal(await r07Page.locator('#btn-french-offers-resume').isHidden(), true, 'Erase clears paused offers');
+        assert.equal(await r07Page.innerText('#french-offer-status'), '', 'Erase clears offer status text');
+
+        // 320px / 200% text bounding-rect & 44px target checks on new R07/offer controls:
+        await r07Page.setViewportSize({ width: 320, height: 568 });
+        await r07Page.evaluate(() => {
+          document.documentElement.style.fontSize = '200%';
+        });
+        await r07Page.selectOption('#lesson-select', 'fr_01');
+        await r07Page.click('#btn-rate-ready');
+        const newCtrlGeom = await r07Page.evaluate(() => {
+          const sels = ['#btn-reset-learned', '#btn-skip-french-offer', '#practice-history button'];
+          const bad = [];
+          for (const sel of sels) {
+            for (const el of document.querySelectorAll(sel)) {
+              const r = el.getBoundingClientRect();
+              if (r.width === 0 || r.height === 0) continue;
+              if (r.left < -1 || r.right > window.innerWidth + 1 || r.height < 44 || r.width < 44)
+                bad.push([sel, r.left, r.right, r.width, r.height]);
+            }
+          }
+          return bad;
+        });
+        assert.deepEqual(
+          newCtrlGeom,
+          [],
+          `new R07/offer controls within 320px viewport and >=44px targets: ${JSON.stringify(newCtrlGeom)}`,
+        );
+      } finally {
+        await r07Page.close();
+      }
+
+      // Long-absence UI flow with fixture-dated saved record loaded from pre-existing localStorage (isolated context):
+      const absCtx = await browser.newContext();
+      try {
+        await absCtx.addInitScript(() => {
+          if (!sessionStorage.getItem('__abs_seeded')) {
+            sessionStorage.setItem('__abs_seeded', '1');
+            localStorage.setItem(
+              'omniscope_private_v1',
+              JSON.stringify({
+                preferences: { schema: 1, adaptation: true, paused: true, skips: 2, lessonId: 'fr_03' },
+                practice: [{ lessonId: 'fr_03', last: '2020-01-01T00:00:00Z', rating: 'ready' }],
+                offerPauseChoice: false,
+                sessionUndo: null,
+              }),
+            );
+          }
+        });
+        const absPage = await absCtx.newPage();
+        absPage.setDefaultTimeout(8000);
+        await absPage.goto(privateOrigin, { waitUntil: 'networkidle' });
+        assert.equal(
+          await absPage.locator('#absence-banner').isVisible(),
+          true,
+          '14+ day old practice record shows absence banner',
+        );
+        await absPage.click('#btn-absence-restart');
+        assert.equal(await absPage.locator('#absence-banner').isHidden(), true, 'one restart dismisses absence banner');
+        assert.match(await absPage.innerText('#status-live'), /zero debt|Fresh session/i);
+        assert.match(
+          await absPage.innerText('#practice-summary'),
+          /1\/12/,
+          'absence restart keeps learned history rows',
+        );
+        await absPage.click('#btn-skip-lesson'); // trigger a render to confirm banner does not re-nag
+        assert.equal(
+          await absPage.locator('#absence-banner').isHidden(),
+          true,
+          'banner stays dismissed on subsequent renders',
+        );
+      } finally {
+        await absCtx.close();
+      }
+
       await ctx.setOffline(true);
       assert.deepEqual(outbound, []);
       console.log(
@@ -275,6 +473,7 @@ writeRunRecord('practice-flow', {
       langTagsChecked: true,
       method: '200% root font-size (lighthouse-qa convention) + per-element bounding rects + 44px target checks',
       sleCItemsChecked: 9,
+      r07AndOfferPauseUiChecked: true,
     },
   },
 });

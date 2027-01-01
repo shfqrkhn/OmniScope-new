@@ -28,7 +28,10 @@
     </p>
 
     <div id="absence-banner" class="banner" hidden>
-      Welcome back. Returning after 14+ days starts fresh with zero overdue debt.
+      <p>Welcome back. Returning after 14+ days starts fresh with zero overdue debt.</p>
+      <div class="btn-row">
+        <button id="btn-absence-restart" type="button">Start fresh session (zero debt)</button>
+      </div>
     </div>
 
     <div id="pause-banner" class="banner banner--warn" hidden>
@@ -100,7 +103,7 @@
 
       <div class="card" id="french-ref-citations">
         <h3>External French assessment references</h3>
-        <p class="meta">This private workspace is network-isolated and contains no outbound links. To practise with official or external material, open these references separately in your browser (each site applies its own privacy policy and terms): Public Service Commission — second language self-assessment (canada.ca); TV5MONDE — <span lang="fr">Apprendre le français</span> (apprendre.tv5monde.com); Mauril (mauril.ca). RFI is not listed because direct access is unverified. BonjourBureaucrat (legacy library reference shelf for PSC/TV5MONDE) is not migrated here; legacy behavioural parity remains NOT_RUN.</p>
+        <p class="meta">This private workspace is network-isolated and contains no outbound links (anchor elements are forbidden by Private policy, and clickable link-out UI NOT_RUN in this alpha; Public view-sources also uses non-interactive citations in alpha). To practise with official or external material, open these references separately in your browser (each site applies its own privacy policy and terms): Public Service Commission — second language self-assessment (canada.ca); TV5MONDE — <span lang="fr">Apprendre le français</span> (apprendre.tv5monde.com); Mauril (mauril.ca). RFI is not listed because direct access is unverified. BonjourBureaucrat (moved route library/bonjourbureaucrat, destination Library): source inspection found the retired pre-retirement blob 4d2c9971 was a travel phrases, emergency-numbers and menu-allergy pocket card (not an exam trainer, removed before pin bda00437); RC5 maps the route to Library with PSC/TV5MONDE as external reference target. It is not migrated here and legacy behavioural parity remains NOT_RUN.</p>
       </div>
 
       <div class="card">
@@ -111,6 +114,26 @@
         </label>
         <p id="practice-summary" class="meta"></p>
         <div id="practice-history"></div>
+        <div class="btn-row">
+          <button id="btn-reset-learned" type="button">Reset learned preferences only</button>
+        </div>
+        <p class="meta">French offer pauses (offer-level skips only — in-card lesson Skip is separate and never stored):</p>
+        <label class="check-row">
+          <input id="chk-offer-skip-consent" type="checkbox">
+          <span>Count skipped French offers to offer a pause choice (with my consent, nothing saved)</span>
+        </label>
+        <div class="btn-row">
+          <button id="btn-skip-french-offer" type="button">Skip French offer</button>
+          <button id="btn-french-offers-resume" type="button" hidden>Resume French offers</button>
+        </div>
+        <div id="french-offer-pause-banner" class="banner banner--warn" role="status" hidden>
+          <p>You skipped two French offers (with your consent). Would you like to pause French offers? Optional — nothing is saved.</p>
+          <div class="btn-row">
+            <button id="btn-french-offer-pause-yes" type="button" class="btn-primary">Pause French offers</button>
+            <button id="btn-french-offer-pause-no" type="button">Keep French offers</button>
+          </div>
+        </div>
+        <p id="french-offer-status" class="meta" role="status" aria-live="polite"></p>
         <div class="btn-row">
           <button id="btn-erase" type="button">Erase all private data</button>
         </div>

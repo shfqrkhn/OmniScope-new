@@ -18,7 +18,7 @@ Companion to `docs/MPES.md` (spec = intent; this file = as-built behavior). A co
 
 | Purpose | Command | Expected |
 |---|---|---|
-| Full Node suite (unit/schema3/client/publisher/privacy/private/property/tools/public/e2e) | `npm test` | 337 pass, 0 fail at the French SLE convergence freeze (335 at `678a909`; binding count per freeze in receipt); writes bound record `tmp/runs/node-suite.json` |
+| Full Node suite (unit/schema3/client/publisher/privacy/private/property/tools/public/e2e) | `npm test` | 347 pass, 0 fail at the R07/offer-pause/strings slice (337 at `5c63b56`; 335 at `678a909`; binding count per freeze in receipt); writes bound record `tmp/runs/node-suite.json` |
 | Lint (Biome) | `npm run lint` | 0 errors (warnings may remain; see MPES §9) |
 | Dead code (Knip) | `npm run knip` | 0 unused files/exports/dependencies |
 | Typecheck (TS 7 checkJs, no emit) | `npm run typecheck` | exit 0 |

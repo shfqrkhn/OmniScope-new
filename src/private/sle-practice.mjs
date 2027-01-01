@@ -8,6 +8,8 @@
  * checked 2026-12-31). Pure data + pure reducer/grader; zero DOM/storage/network.
  */
 
+import { SLE_EN_STRINGS, SLE_FR_STRINGS } from './practice-strings.mjs';
+
 const CREDIT =
   'OmniScope original SLE-oriented French practice item (author-reviewed only; independent linguistic review NOT_RUN)';
 
@@ -287,12 +289,9 @@ export const SLE_TRACK_ITEMS = Object.freeze(
   ),
 );
 
-export const SLE_TRACK_STRANDS = Object.freeze([
-  Object.freeze({ id: 'parcours', label: 'Path (foundations → C)' }),
-  Object.freeze({ id: 'lecture', label: 'Reading' }),
-  Object.freeze({ id: 'ecrit', label: 'Writing' }),
-  Object.freeze({ id: 'oral', label: 'Oral' }),
-]);
+export const SLE_TRACK_STRANDS = Object.freeze(
+  SLE_EN_STRINGS.strandLabels.map((s) => Object.freeze({ id: s.id, label: s.label })),
+);
 
 const STRAND_IDS = /** @type {Set<string>} */ (new Set(SLE_TRACK_STRANDS.map((s) => s.id)));
 const LEVEL_RANK = { A: 0, B: 1, C: 2 };
@@ -312,25 +311,53 @@ export function sleTrackDeck(strand = 'parcours', level = 'all') {
 }
 
 export function sleTrackKindLabel(item) {
-  if (item.strand === 'oral') return 'Oral situation (progressive interview)';
-  if (item.kind === 'erreur') return 'Error identification (writing)';
-  if (item.strand === 'lecture')
-    return item.kind === 'cloze' ? 'Fill in the blank (reading)' : 'Text question (reading)';
-  return 'Complete the sentence (writing)';
+  if (item.strand === 'oral') return SLE_EN_STRINGS.kindLabels.oral;
+  if (item.kind === 'erreur') return SLE_EN_STRINGS.kindLabels.erreur;
+  if (item.strand === 'lecture') {
+    return item.kind === 'cloze' ? SLE_EN_STRINGS.kindLabels.lectureCloze : SLE_EN_STRINGS.kindLabels.lectureQuestion;
+  }
+  return SLE_EN_STRINGS.kindLabels.ecritCloze;
 }
 
 export function sleInstructionFor(item) {
   if (!item || typeof item !== 'object') return '';
-  if (item.strand === 'oral') {
-    return 'Speak your answer aloud privately — no microphone or recording is used. Then reveal an example answer and self-check against the criteria.';
-  }
-  if (item.kind === 'erreur') {
-    return 'Segments A, B and C are excerpts from the sentence above, in order. Choose the segment containing an error, or "Aucun des choix offerts" (no error in any segment).';
-  }
-  return item.kind === 'cloze'
-    ? 'Choose the best option to complete the sentence. Tap an option, then reveal the model answer.'
-    : 'Read the text above and choose the best answer to the question. Tap an option, then reveal the model answer.';
+  if (item.strand === 'oral') return SLE_EN_STRINGS.instructions.oral;
+  if (item.kind === 'erreur') return SLE_EN_STRINGS.instructions.erreur(SLE_FR_STRINGS.aucunDesChoixOfferts);
+  return item.kind === 'cloze' ? SLE_EN_STRINGS.instructions.cloze : SLE_EN_STRINGS.instructions.question;
 }
+
+function sleTrackCompetency(item) {
+  if (item.strand === 'oral') return 'SLE Oral practice (non-official): progressive spoken expression and self-check';
+  if (item.kind === 'erreur') return 'SLE Written practice (non-official): error identification / no-error control';
+  if (item.kind === 'cloze')
+    return (
+      'SLE fill-in-the-blank practice (non-official): ' +
+      (item.strand === 'lecture' ? 'reading' : 'written') +
+      ' form choice'
+    );
+  return 'SLE text-question practice (non-official): reading comprehension';
+}
+
+export const SLE_TRACK_PROVENANCE = Object.freeze({
+  author: 'OmniScope cleanroom original',
+  licenceSpdx: 'MIT',
+  reviewStatus: 'author-reviewed (independent linguistic review NOT_RUN)',
+});
+
+export const SLE_TRACK_ITEM_REGISTER = Object.freeze(
+  SLE_TRACK_ITEMS.map((item) =>
+    Object.freeze({
+      id: item.id,
+      strand: item.strand,
+      level: item.level,
+      kind: item.kind,
+      competency: sleTrackCompetency(item),
+      author: SLE_TRACK_PROVENANCE.author,
+      licenceSpdx: SLE_TRACK_PROVENANCE.licenceSpdx,
+      reviewStatus: SLE_TRACK_PROVENANCE.reviewStatus,
+    }),
+  ),
+);
 
 export function sleTrackEvaluate(item, picked) {
   if (!item || typeof item !== 'object') return { correct: null, model: '', explain: '' };
