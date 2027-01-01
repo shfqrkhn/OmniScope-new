@@ -3,6 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; require-trusted-types-for 'script'; trusted-types default; img-src 'none'; font-src 'none'; media-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
   <title>OmniScope — Selected World Developments (Alpha)</title>
   <link rel="manifest" href="manifest.webmanifest">
   <!-- MapLibre CSS loads with the deferred globe (globe.mjs injects it at start)
@@ -23,19 +25,20 @@
     <div>
       <h1>OmniScope</h1>
       <p class="meta">Selected developments · Stateless public briefing</p>
+      <p id="fixture-notice" class="banner banner--warn"><strong>Synthetic fixture preview — not live data.</strong> Warnings and dates are simulated test content for interface preview, not official alerts; do not rely on this page for safety.</p>
     </div>
     <div class="header-actions">
       <button id="btn-refresh" type="button"><svg class="icon" data-icon="refresh-cw"></svg>Refresh</button>
-      <button id="btn-export-bundle" type="button" class="btn-primary"><svg class="icon" data-icon="download"></svg>Export verified bundle</button>
+      <button id="btn-export-bundle" type="button" class="btn-primary" disabled><svg class="icon" data-icon="download"></svg>Export verified bundle</button>
     </div>
   </header>
 
   <section id="globe-stage" aria-label="3D globe">
     <div id="globe-map"></div>
     <div class="globe-controls">
-      <button id="btn-zoom-in" type="button" aria-label="Zoom in"><svg class="icon" data-icon="plus"></svg></button>
-      <button id="btn-zoom-out" type="button" aria-label="Zoom out"><svg class="icon" data-icon="minus"></svg></button>
-      <button id="btn-whole-world" type="button" aria-label="Show whole world"><svg class="icon" data-icon="earth"></svg></button>
+      <button id="btn-zoom-in" type="button" aria-label="Zoom in" disabled><svg class="icon" data-icon="plus"></svg></button>
+      <button id="btn-zoom-out" type="button" aria-label="Zoom out" disabled><svg class="icon" data-icon="minus"></svg></button>
+      <button id="btn-whole-world" type="button" aria-label="Show whole world" disabled><svg class="icon" data-icon="earth"></svg></button>
     </div>
     <ul class="globe-legend" aria-label="Marker colours">
       <li class="key-confirmed">Confirmed</li>

@@ -12,7 +12,7 @@ Owner direction (2026-12-31): use user-alternative methods — the automated acc
   - Zero WCAG AA text contrast failures (`>= 4.5:1` computed ratio on all visible text and controls).
   - Zero heading level skips and zero unlabeled form inputs.
   - Zero text/URL clipping inside `.card` / `.meta` / `.verbatim` at `320px` and `200%` zoom.
-  - Service Worker (`omniscope-public-v6-icons`) registered and cached all shell & verification modules (`21` cached entries).
+  - Service Worker (`omniscope-public-v7-relative-<16-hex-digest>` — digest-stamped cache name per `src/public/sw.js` and `tools/sw-cache.mjs`) registered and cached all shell & verification modules (`21` shell entries; cache digest changes whenever shell assets change).
   - Private workspace blocked `fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource`, and `navigator.sendBeacon` under `default-src 'none'; connect-src 'none'`.
 - **Automated accessibility:** `axe-core` (devDependency) runs inside the Chromium + WebKit browser suites (`tests/browser/mcp-browser-qa.mjs`, `tests/browser/ui-modernization.mjs`) with WCAG 2.2 tags and zero violations required. `pa11y` is not used. Live physical screen readers (NVDA / VoiceOver / TalkBack) remain **not run** — see §2.
 
@@ -21,11 +21,11 @@ Owner direction (2026-12-31): use user-alternative methods — the automated acc
 Run each check on **both** a physical Android Chrome device and a physical iOS Safari device over a local TLS/HTTP proxy (e.g., mitmproxy):
 
 - [ ] **Two-profile outbound traffic check (R08):**
-  - Profile A: save Place = `CA_QC`, enable Practice adaptation, complete 2 French lessons.
+  - Profile A: select Place = `CA_QC` and enable Practice adaptation in memory (saving stays off while `PERSIST_PRIVATE=false`), complete 2 French lessons.
   - Profile B: empty Private workspace.
   - Capture all outbound requests from Public origin on both devices. Confirm identical paths, headers, and zero query strings, cookies, referers, or `Range` requests.
 - [ ] **Private workspace zero-network check (P5):**
-  - With Private origin loaded on its separate origin, complete French practice, import a verified public snapshot file, export an encrypted backup, and stage-restore it.
+  - With Private origin loaded on its separate origin, complete French practice and import a verified public snapshot file (session-only). Also export an encrypted backup and stage-restore it ONLY IF the owner has explicitly enabled backup export (`PERSIST_PRIVATE` / export switch): both are currently OFF, so that export/restore sub-step is `NOT_RUN` and must be logged `NOT_RUN` (skipped due to disabled export) rather than marked passed.
   - Confirm **0** outbound network requests from the Private origin in the proxy log.
 - [ ] **True airplane-mode offline reload (P4):**
   - Load Public origin once online, enable Airplane Mode, force-close and reopen browser.

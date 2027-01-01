@@ -18,8 +18,10 @@ const SYNC_STORAGE_KEY = 'omniscope_public_sync_v3';
 // worker and the globe's worker; there is no HTML or script policy, so those sinks throw.
 const SCRIPT_URLS = new Set(['sw.js', 'vendor/maplibre-gl-worker.mjs'].map((p) => new URL(p, document.baseURI).href));
 /** @type {any} */ (globalThis).trustedTypes?.createPolicy('default', {
-  createScriptURL: (/** @type {string} */ value) =>
-    SCRIPT_URLS.has(new URL(value, globalThis.location.origin).href) ? value : null,
+  createScriptURL: (/** @type {string} */ value) => {
+    const href = new URL(value, document.baseURI).href;
+    return SCRIPT_URLS.has(href) ? href : null;
+  },
 });
 
 const els = {
@@ -37,6 +39,10 @@ const els = {
   exportBtn: /** @type {HTMLButtonElement} */ (document.getElementById('btn-export-bundle')),
   returnNowBtn: document.getElementById('btn-return-now'),
   stage: document.getElementById('globe-stage'),
+  zoomInBtn: /** @type {HTMLButtonElement} */ (document.getElementById('btn-zoom-in')),
+  zoomOutBtn: /** @type {HTMLButtonElement} */ (document.getElementById('btn-zoom-out')),
+  wholeWorldBtn: /** @type {HTMLButtonElement} */ (document.getElementById('btn-whole-world')),
+  fixtureNotice: document.getElementById('fixture-notice'),
   globeMap: document.getElementById('globe-map'),
   globeNote: document.getElementById('globe-note'),
 };
@@ -129,6 +135,9 @@ async function startGlobe() {
     updateGlobe(globeEvents);
     if (globeAreaId) globe.focusArea(globeAreaId);
     els.stage.dataset.state = 'ready';
+    els.zoomInBtn.disabled = false;
+    els.zoomOutBtn.disabled = false;
+    els.wholeWorldBtn.disabled = false;
   } catch (err) {
     try {
       globe?.remove?.();
@@ -296,7 +305,15 @@ function renderReportCard(report, areaMap, decisionList, asmtByReportId) {
     details.appendChild(textEl('p', `Verification basis (${asmt.basis}): ${asmt.rationale}`, 'meta'));
   }
   if (report.verbatimAlert) {
-    details.appendChild(textEl('p', 'Verbatim official warning:', 'meta'));
+    details.appendChild(
+      textEl(
+        'p',
+        CLOCK_MODE === 'fixture'
+          ? 'Verbatim synthetic fixture text (NOT an official warning — simulated preview):'
+          : 'Verbatim official warning:',
+        'meta',
+      ),
+    );
     details.appendChild(textEl('pre', report.verbatimAlert, 'verbatim'));
   }
   details.appendChild(textEl('p', `Source: ${sourceName(report.sourceId)} · Citation: ${report.url}`, 'meta'));
@@ -713,6 +730,14 @@ if ('serviceWorker' in navigator) {
       els.status.textContent = `Offline shell incomplete: ${failed} asset(s) failed to cache (offline reload may be unavailable).`;
     }
   });
+}
+
+if (els.fixtureNotice) {
+  if (CLOCK_MODE !== 'fixture') {
+    els.fixtureNotice.hidden = true;
+  } else if (FIXTURE_CLOCK_ISO) {
+    els.fixtureNotice.textContent = `Synthetic fixture preview — not live data (fixture clock ${when(FIXTURE_CLOCK_ISO)}). Warnings and dates are simulated test content, not official alerts; do not rely on this page for safety.`;
+  }
 }
 
 loadBriefing();
