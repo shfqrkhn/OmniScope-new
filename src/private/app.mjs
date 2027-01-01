@@ -1982,7 +1982,32 @@ function resetSleTrackSession() {
   sleTrackSession = createSleSession();
   const d = sleDraftInput();
   if (d) d.value = '';
+  sleText('sle-track-status').textContent = '';
   renderSleTrack();
+}
+
+// DOM-node instruction renderer (Trusted Types clean, zero innerHTML) with lang="fr" span on official French option.
+function setSleInstruction(text) {
+  const el = sleText('sle-track-instruction');
+  const needle = 'Aucun des choix offerts';
+  const idx = text.indexOf(needle);
+  if (idx === -1) {
+    el.textContent = text;
+    return;
+  }
+  const span = document.createElement('span');
+  span.setAttribute('lang', 'fr');
+  span.textContent = needle;
+  el.replaceChildren(
+    document.createTextNode(text.slice(0, idx)),
+    span,
+    document.createTextNode(text.slice(idx + needle.length)),
+  );
+}
+
+function focusSleEl(selector) {
+  const el = document.querySelector(selector);
+  if (el && typeof el.focus === 'function') el.focus({ preventScroll: true });
 }
 
 function dispatchSleTrack(action, clearDraft) {
@@ -2029,11 +2054,12 @@ function renderSleTrack() {
 
   if (s.ended) {
     sleText('sle-track-meta').textContent = 'Session paused · offline';
-    sleText('sle-track-instruction').textContent =
-      'Press Resume to continue from this point, or choose a filter above.';
+    setSleInstruction(
+      'Session ended — no draft was saved. Press Resume to continue from this point, or choose a filter above.',
+    );
     ctxEl.textContent = '';
     ctxEl.hidden = true;
-    promptEl.textContent = 'Session ended — no draft was saved.';
+    promptEl.textContent = '';
     optsBox.replaceChildren();
     verdictEl.textContent = '';
     ansBox.textContent = '';
@@ -2052,16 +2078,26 @@ function renderSleTrack() {
   rateRow.hidden = false;
   if (!item) {
     sleText('sle-track-meta').textContent = '0 items';
-    promptEl.textContent = 'No items for this filter.';
+    promptEl.textContent = '';
+    setSleInstruction('No items for this filter.');
+    ctxEl.textContent = '';
+    ctxEl.hidden = true;
     optsBox.replaceChildren();
+    verdictEl.textContent = '';
+    ansBox.textContent = '';
+    ansBox.hidden = true;
+    expEl.textContent = '';
+    expEl.hidden = true;
     draftWrap.hidden = true;
+    rateRow.hidden = true;
+    resumeBtn.hidden = true;
     return;
   }
 
   sleText('sle-track-meta').textContent =
     `${s.pos + 1} / ${deck.length} · Practice level ${item.level}` +
     `${item.level === 'C' ? ' (SLE C target)' : item.level === 'B' ? ' (B bridge)' : ' (foundation)'} · ${sleTrackKindLabel(item)}`;
-  sleText('sle-track-instruction').textContent = sleInstructionFor(item);
+  setSleInstruction(sleInstructionFor(item));
   ctxEl.textContent = item.context || '';
   ctxEl.hidden = !item.context;
   promptEl.textContent = item.prompt;
@@ -2107,46 +2143,62 @@ function renderSleTrack() {
 sleText('sle-track-strands').addEventListener('click', (e) => {
   const b = e.target instanceof Element ? e.target.closest('button[data-sle-strand]') : null;
   if (!b) return;
-  dispatchSleTrack({ type: 'strand', strand: b.getAttribute('data-sle-strand') }, true);
+  const strandVal = b.getAttribute('data-sle-strand') || 'parcours';
+  dispatchSleTrack({ type: 'strand', strand: strandVal }, true);
   sleText('sle-track-status').textContent = 'Skill area changed — progress is session-only and non-official.';
+  focusSleEl(`#sle-track-strands button[data-sle-strand="${strandVal}"]`);
 });
 sleText('sle-track-levels').addEventListener('click', (e) => {
   const b = e.target instanceof Element ? e.target.closest('button[data-sle-level]') : null;
   if (!b) return;
-  dispatchSleTrack({ type: 'level', level: b.getAttribute('data-sle-level') }, true);
+  const levelVal = b.getAttribute('data-sle-level') || 'all';
+  dispatchSleTrack({ type: 'level', level: levelVal }, true);
   sleText('sle-track-status').textContent = 'Practice level filter changed — non-official labels.';
+  focusSleEl(`#sle-track-levels button[data-sle-level="${levelVal}"]`);
 });
 sleText('sle-track-options').addEventListener('click', (e) => {
   const b = e.target instanceof Element ? e.target.closest('button[data-sle-index]') : null;
-  if (!b) return;
-  dispatchSleTrack({ type: 'choose', index: Number(b.getAttribute('data-sle-index')) }, false);
-  if (!sleTrackSession.revealed) {
-    sleText('sle-track-status').textContent = 'Option selected — reveal the model answer to compare.';
-  }
+  if (!b || sleTrackSession.ended || sleTrackSession.revealed) return;
+  const idxVal = b.getAttribute('data-sle-index') || '0';
+  dispatchSleTrack({ type: 'choose', index: Number(idxVal) }, false);
+  sleText('sle-track-status').textContent = 'Option selected — reveal the model answer to compare.';
+  focusSleEl(`#sle-track-options button[data-sle-index="${idxVal}"]`);
 });
 sleText('btn-sle-track-reveal').addEventListener('click', () => {
+  if (sleTrackSession.ended) {
+    sleText('sle-track-status').textContent = 'Session ended — press Resume to continue.';
+    return;
+  }
   dispatchSleTrack({ type: 'reveal' }, false);
   sleText('sle-track-status').textContent = 'Model answer shown — non-official practice feedback.';
 });
 sleText('btn-sle-track-skip').addEventListener('click', () => {
+  if (sleTrackSession.ended) {
+    sleText('sle-track-status').textContent = 'Session ended — press Resume to continue.';
+    return;
+  }
   dispatchSleTrack({ type: 'skip' }, true);
   sleText('sle-track-status').textContent = 'Skipped (neutral — no rating, not a miss) — non-official practice.';
 });
 sleText('btn-sle-track-repeat').addEventListener('click', () => {
   dispatchSleTrack({ type: 'rate', rating: 'repeat' }, true);
   sleText('sle-track-status').textContent = 'Self-rating noted for this session only (non-official, not saved).';
+  focusSleEl('#sle-track-options button');
 });
 sleText('btn-sle-track-ready').addEventListener('click', () => {
   dispatchSleTrack({ type: 'rate', rating: 'ready' }, true);
   sleText('sle-track-status').textContent = 'Self-rating noted for this session only (non-official, not saved).';
+  focusSleEl('#sle-track-options button');
 });
 sleText('btn-sle-track-done').addEventListener('click', () => {
   dispatchSleTrack({ type: 'done' }, true);
   sleText('sle-track-status').textContent = 'Session ended (Done) — draft cleared.';
+  focusSleEl('#btn-sle-track-resume');
 });
 sleText('btn-sle-track-resume').addEventListener('click', () => {
   dispatchSleTrack({ type: 'resume' }, false);
   sleText('sle-track-status').textContent = 'Session resumed — non-official practice.';
+  focusSleEl('#sle-track-options button');
 });
 
 renderSleTrack();

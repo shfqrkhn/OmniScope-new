@@ -106,9 +106,37 @@ try {
       await page.click('#btn-sle-track-reveal');
       assert.equal(await page.locator('#sle-track-answer').isVisible(), true);
       await page.click('#btn-sle-track-done');
-      assert.match((await page.innerText('#sle-track-prompt')) || '', /Session ended/);
+      assert.match((await page.innerText('#sle-track-instruction')) || '', /Session ended/);
+      assert.equal(await page.locator('#sle-track-prompt').innerText(), '', 'no English text inside lang=fr prompt');
       await page.click('#btn-sle-track-resume');
       assert.equal(await page.locator('#btn-sle-track-resume').isHidden(), true);
+      await page.locator('#sle-track-strands button[data-sle-strand="lecture"]').click();
+      await page.locator('#sle-track-options button').nth(0).focus();
+      await page.keyboard.press('Enter');
+      assert.equal(
+        await page.evaluate(() => document.activeElement?.getAttribute('data-sle-index')),
+        '0',
+        'keyboard focus stays on chosen SLE option',
+      );
+      await page.click('#btn-sle-track-done');
+      await page.click('#btn-sle-track-skip');
+      assert.equal(
+        await page.locator('#btn-sle-track-resume').isVisible(),
+        true,
+        'Skip after Done must not silently resume session',
+      );
+      await page.click('#btn-sle-track-resume');
+      await page.locator('#sle-track-strands button[data-sle-strand="oral"]').focus();
+      await page.keyboard.press('Enter');
+      assert.equal(
+        await page.evaluate(() => document.activeElement?.getAttribute('data-sle-strand')),
+        'oral',
+        'focus restored on strand chip',
+      );
+      await page.click('#btn-sle-track-done');
+      assert.notEqual(await page.innerText('#sle-track-status'), '');
+      await page.click('#btn-erase');
+      assert.equal(await page.innerText('#sle-track-status'), '', 'SLE status cleared on Erase/reset');
       assert.equal(await read(), null, 'SLE track writes nothing to localStorage');
       await draft.fill(marker);
       await page.close();
@@ -170,12 +198,50 @@ try {
         assert.equal(layout.promptLang, 'fr');
         assert.equal(layout.modelVisible, true);
         assert.ok(layout.modelRight <= 321, `${lesson.id} model box extends past viewport (${layout.modelRight})`);
+        const rectsBad = await layoutPage.evaluate(() =>
+          ['#lesson-prompt', '#model-box', '#draft-input'].filter((s) => {
+            const el = document.querySelector(s);
+            if (!el) return false;
+            const r = el.getBoundingClientRect();
+            return r.width > 0 && (r.left < -1 || r.right > window.innerWidth + 1);
+          }),
+        );
+        assert.deepEqual(rectsBad, [], `${lesson.id} element rect outside viewport: ${JSON.stringify(rectsBad)}`);
       }
       await layoutPage.click('#sle-track-levels button[data-sle-level="C"]');
       for (let i = 0; i < 9; i++) {
         await layoutPage.click('#btn-sle-track-reveal');
-        const sleOv = await layoutPage.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
-        assert.equal(sleOv, false, `SLE C item overflowed at 320px/200% (${i})`);
+        const geom = await layoutPage.evaluate(() => {
+          const sels = [
+            '#sle-track-context',
+            '#sle-track-prompt',
+            '#sle-track-instruction',
+            '#sle-track-answer',
+            '#sle-track-options button',
+            '#french-ref-citations p',
+          ];
+          const bad = [];
+          for (const sel of sels) {
+            for (const el of document.querySelectorAll(sel)) {
+              const r = el.getBoundingClientRect();
+              if (r.width > 0 && (r.left < -1 || r.right > window.innerWidth + 1)) bad.push([sel, r.left, r.right]);
+              if (el.matches('button') && (r.height < 44 || r.width < 44))
+                bad.push([sel + ' target', r.width, r.height]);
+            }
+          }
+          return {
+            bad,
+            ansVisible: !document.getElementById('sle-track-answer')?.hidden,
+            ansLang: document.getElementById('sle-track-answer')?.getAttribute('lang'),
+          };
+        });
+        assert.deepEqual(
+          geom.bad,
+          [],
+          `SLE element out of viewport or <44px target at item ${i}: ${JSON.stringify(geom.bad)}`,
+        );
+        assert.equal(geom.ansVisible, true);
+        assert.equal(geom.ansLang, 'fr');
         await layoutPage.click('#btn-sle-track-skip');
       }
       await layoutPage.evaluate(() => {
@@ -207,6 +273,8 @@ writeRunRecord('practice-flow', {
       textZoom: '200%',
       lessonsChecked: BUNDLED_LESSONS.length,
       langTagsChecked: true,
+      method: '200% root font-size (lighthouse-qa convention) + per-element bounding rects + 44px target checks',
+      sleCItemsChecked: 9,
     },
   },
 });

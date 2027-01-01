@@ -261,7 +261,7 @@ const RAW_ITEMS = [
     prompt:
       'Êtes-vous favorable à une semaine de travail comprimée en quatre jours pour les services publics ? Puis réagissez à cette hypothèse : si une partie des usagers s’y opposait parce que les bureaux seraient fermés le vendredi, comment répondriez-vous à leurs critiques ?',
     model:
-      'Je serais favorable à l’idée uniquement si la continuité du service était garantie sur cinq jours. La semaine comprimée peut améliorer le bien-être des agents sans réduire leurs heures totales, mais une fermeture du vendredi pénaliserait les personnes qui travaillent en semaine ailleurs. Face à ces critiques, je proposerais un roulement des équipes pour maintenir une présence physique le vendredi tout en offrant l’avantage à une partie du personnel.',
+      'Je serais favorable à l’idée uniquement si la continuité du service était garantie sur cinq jours. La semaine comprimée peut améliorer le bien-être des agents sans réduire leurs heures totales, mais une fermeture du vendredi pénaliserait les personnes qui travaillent ailleurs en semaine. Face à ces critiques, je proposerais un roulement des équipes pour maintenir une présence physique le vendredi tout en offrant l’avantage à une partie du personnel.',
     explain:
       'Self-check criteria (level C): qualified opinion sustained with arguments, hypothetical response with si + imperfect / conditional, abstract vocabulary and natural flow.',
   },
@@ -365,7 +365,7 @@ export function createSleSession() {
  * a draft response); draft lives only in the DOM input and is cleared by the UI
  * handler on item-changing actions. Skip is neutral (no rating, no penalty).
  */
-export function reduceSleSession(state, action) {
+function applySleSession(state, action) {
   const base = state && typeof state === 'object' ? state : createSleSession();
   const next = { ...base, ratings: { ...base.ratings } };
   if (!action || typeof action.type !== 'string') return next;
@@ -404,6 +404,7 @@ export function reduceSleSession(state, action) {
       return next;
     }
     case 'skip': {
+      if (base.ended || currentDeck().length === 0) return next;
       const deck = currentDeck();
       next.pos = deck.length > 0 ? (base.pos + 1) % deck.length : 0;
       next.revealed = false;
@@ -436,4 +437,16 @@ export function reduceSleSession(state, action) {
     default:
       return next;
   }
+}
+
+/**
+ * Clamped public entry: every returned session has an integer pos within the
+ * active deck bounds (defensive against synthetic out-of-range state).
+ */
+export function reduceSleSession(state, action) {
+  const out = applySleSession(state, action);
+  const deck = sleTrackDeck(out.strand, out.level);
+  const pos = Number.isInteger(out.pos) ? out.pos : 0;
+  out.pos = deck.length > 0 ? Math.max(0, Math.min(pos, deck.length - 1)) : 0;
+  return out;
 }

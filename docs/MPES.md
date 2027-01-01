@@ -172,7 +172,7 @@ Evidence is recorded per run with commit + dist-artifact binding (`tools/generat
 
 | Evidence | Actual result and boundary |
 |---|---|
-| Node suite (pinned v26.15.1) | 335 tests pass, 0 fail at the Private SLE-track freeze (331 at `840c98b`; 318 at qqz Class R `ff97177`) — domain selection, schema 3, client sync, publisher, privacy, private, property, tools, public, e2e. Binding count per freeze lives in the receipt. |
+| Node suite (pinned v26.15.1) | 337 tests pass, 0 fail at the French SLE convergence freeze (335 at `678a909`; 331 at `840c98b`; 318 at qqz Class R `ff97177`) — domain selection, schema 3, client sync, publisher, privacy, private, property, tools, public, e2e. Binding count per freeze lives in the receipt. |
 | Release hygiene | PASS; negative controls 6/6; runtime dep count 2; provenance 57 ledger entries (53 shipped sources + 4 generated edge files; typecheck-only shims excluded); public JS gzip in target (binding bytes in receipt); globe gzip in target (§9). |
 | Typecheck / knip | PASS (`tsc` checkJs, 0 unused). Biome: 0 errors; warnings/infos remain (triage in §9 scope; intentional patterns retained). |
 | Release receipt at `a4fa69f` (pre-adoption) | **HOLD** — mutation, Chromium, WebKit, R08, P4, and Lighthouse records were bound to earlier commits (`STALE`). |

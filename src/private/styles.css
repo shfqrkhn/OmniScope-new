@@ -350,3 +350,7 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
+
+html {
+  scroll-padding-bottom: 96px;
+}

@@ -43,6 +43,8 @@ test('Private practice markup tags French draft lang="fr" with spellcheck off an
   const draftTag = (html.match(/<textarea[^>]*id="draft-input"[^>]*>/) || [''])[0];
   assert.match(draftTag, /lang="fr"/, draftTag);
   assert.match(draftTag, /spellcheck="false"/);
+  assert.match(draftTag, /autocorrect="off"/);
+  assert.match(draftTag, /autocapitalize="off"/);
   assert.match(draftTag, /autocomplete="off"/);
   const audit = auditPrivateDocumentHtml(html);
   assert.equal(audit.ok, true, JSON.stringify(audit.violations));

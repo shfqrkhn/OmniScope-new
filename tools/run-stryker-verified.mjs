@@ -27,7 +27,8 @@ let total = 0;
 let mutatedFiles = [];
 
 const reportPath = resolve(ROOT, 'tmp/stryker-report.json');
-if (existsSync(reportPath)) {
+// Only read report after a clean Stryker exit (never mix exit failure with a stale report file).
+if (proc.status === 0 && existsSync(reportPath)) {
   const raw = JSON.parse(readFileSync(reportPath, 'utf8'));
   if (raw?.files) {
     mutatedFiles = Object.keys(raw.files).sort();

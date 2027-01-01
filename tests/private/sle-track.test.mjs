@@ -1,6 +1,7 @@
 // GC-SLE checklist 5.1 (Path A): separate Private-only SLE practice track.
 // Pure bank + session reducer + grader; H9 BUNDLED_LESSONS and wire Lesson schema untouched.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { BUNDLED_LESSONS } from '../../src/private/lessons.mjs';
 import {
@@ -107,4 +108,34 @@ test('sleTrackEvaluate: strict MCQ grading, neutral oral self-assessment (never 
   const oral = SLE_TRACK_ITEMS.find((x) => x.strand === 'oral');
   assert.equal(sleTrackEvaluate(oral, 0).correct, null);
   assert.ok(sleTrackEvaluate(oral, 0).model.length > 20);
+});
+
+test('convergence OS-1: skip when ended is a no-op and reducer clamps synthetic out-of-range pos', () => {
+  let s = createSleSession();
+  s = reduceSleSession(s, { type: 'done' });
+  assert.equal(s.ended, true);
+  const afterSkip = reduceSleSession(s, { type: 'skip' });
+  assert.equal(afterSkip.ended, true, 'skip must NOT revive an ended session');
+  assert.equal(afterSkip.pos, s.pos);
+  assert.equal(
+    reduceSleSession(s, { type: 'choose', index: 1 }).choice,
+    null,
+    'choose while ended must not set a choice',
+  );
+  const wild = reduceSleSession({ ...createSleSession(), pos: 999 }, { type: 'done' });
+  assert.ok(wild.pos >= 0 && wild.pos < sleTrackDeck(wild.strand, wild.level).length);
+  const wildSkip = reduceSleSession({ ...createSleSession(), pos: 999 }, { type: 'skip' });
+  assert.ok(wildSkip.pos >= 0 && wildSkip.pos < sleTrackDeck(wildSkip.strand, wildSkip.level).length);
+});
+
+test('convergence OS-3: Private practice buttons have unique exact accessible texts and draft/citation hygiene', () => {
+  const html = readFileSync(new URL('../../src/private/index.html', import.meta.url), 'utf8');
+  const vp = html.match(/<section id="view-practice"[\s\S]*?<section id="view-place"/)[0];
+  const texts = [...vp.matchAll(/<button\b[^>]*>([^<]+)<\/button>/g)].map((m) => m[1].trim());
+  assert.equal(new Set(texts).size, texts.length, 'duplicate button texts in #view-practice: ' + texts.join(' | '));
+  const draftTag = (html.match(/<textarea[^>]*id="draft-input"[^>]*>/) || [''])[0];
+  assert.match(draftTag, /autocorrect="off"/);
+  assert.match(draftTag, /autocapitalize="off"/);
+  assert.match(html, /TV5MONDE — <span lang="fr">Apprendre le français<\/span>/);
+  assert.ok(SLE_TRACK_ITEMS.find((x) => x.id === 'st_or_c2').model.includes('travaillent ailleurs en semaine'));
 });
